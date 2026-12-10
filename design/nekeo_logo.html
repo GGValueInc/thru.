@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<style>
+  @font-face{font-family:M;src:url('/home/hermes/.fonts/montserrat_var.ttf')}
+  *{box-sizing:border-box;margin:0}
+  :root{--ink:#0B0E12;--panel:#12171E;--line:#212A35;--txt:#EDF1F5;--sub:#7E8B9A;
+        --mint:#5BE49B;--deep:#13452E;--paper:#F2EEE6}
+  body{background:var(--ink);color:var(--txt);font-family:M,system-ui,sans-serif;
+       padding:40px 44px;width:1400px}
+  h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--sub)}
+  .head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:22px}
+  .head .r{font-size:12px;color:#4C5866}
+  .row{background:var(--panel);border:1px solid var(--line);border-radius:20px;
+       padding:34px 38px;margin-bottom:16px;display:flex;align-items:center;gap:40px}
+  .art{flex:1;min-height:132px;display:flex;align-items:center;justify-content:center;gap:56px}
+  .meta{width:240px;flex:none}
+  .meta b{display:block;font-size:14px;font-weight:640;margin-bottom:6px}
+  .meta span{font-size:12px;line-height:1.55;color:var(--sub)}
+  .wm{font-size:96px;font-weight:620;letter-spacing:-.038em;line-height:1;color:var(--txt)}
+  .lock{display:flex;align-items:center;gap:24px}
+  .small{display:flex;flex-direction:column;gap:12px;align-items:center}
+  .small span{font-size:9.5px;color:#4C5866;letter-spacing:.1em;text-transform:uppercase}
+  .light{background:var(--paper);border-radius:14px;padding:20px 26px;display:flex;align-items:center;gap:18px}
+  .light .wm{color:#0B0E12;font-size:64px}
+  .icons{display:flex;gap:20px;align-items:center}
+  .app{width:118px;height:118px;border-radius:27px;background:linear-gradient(160deg,#17251E,#0B0E12 72%);
+       border:1px solid #24382C;display:flex;align-items:center;justify-content:center;
+       box-shadow:0 16px 34px #00000055}
+  .app.paper{background:linear-gradient(160deg,#FFFFFF,#EAE4D6 72%);border-color:#DCD5C6}
+</style></head>
+<body>
+
+<div class="head">
+  <h1>nekeo — Logoentwürfe</h1>
+  <div class="r">drei Richtungen · 10.12.2026</div>
+</div>
+
+<!-- A -->
+<div class="row">
+  <div class="art">
+    <div class="lock">
+      <svg width="92" height="92" viewBox="0 0 92 92" fill="none">
+        <path d="M22 70 V44 a23 23 0 0 1 46 0 V62" stroke="#5BE49B" stroke-width="9"
+              stroke-linecap="round"/>
+        <circle cx="22" cy="70" r="10.5" fill="#5BE49B"/>
+        <circle cx="68" cy="62" r="7" fill="#5BE49B"/>
+      </svg>
+      <div class="wm">nekeo</div>
+    </div>
+    <div class="small">
+      <svg width="34" height="34" viewBox="0 0 92 92" fill="none">
+        <path d="M22 70 V44 a23 23 0 0 1 46 0 V62" stroke="#5BE49B" stroke-width="13" stroke-linecap="round"/>
+        <circle cx="22" cy="70" r="12" fill="#5BE49B"/><circle cx="68" cy="62" r="8" fill="#5BE49B"/>
+      </svg>
+      <span>32 px</span>
+    </div>
+  </div>
+  <div class="meta">
+    <b>A · Weg als n</b>
+    <span>Der Buchstabe ist der Weg: großer Punkt als Start, Bogen, kleinerer Punkt als Ankunft.
+    Zwei Orte, eine Linie — und es bleibt ein lesbares n.</span>
+  </div>
+</div>
+
+<!-- B -->
+<div class="row">
+  <div class="art">
+    <div class="lock">
+      <svg width="76" height="76" viewBox="0 0 76 76" fill="none">
+        <path d="M20 58 C20 34 38 30 38 18" stroke="#5BE49B" stroke-width="8" stroke-linecap="round"/>
+        <circle cx="20" cy="58" r="10" fill="#5BE49B"/>
+        <circle cx="38" cy="18" r="6.5" fill="#5BE49B" opacity=".55"/>
+      </svg>
+      <div class="wm">nekeo</div>
+    </div>
+    <div class="small">
+      <svg width="32" height="32" viewBox="0 0 76 76" fill="none">
+        <path d="M20 58 C20 34 38 30 38 18" stroke="#5BE49B" stroke-width="11" stroke-linecap="round"/>
+        <circle cx="20" cy="58" r="12" fill="#5BE49B"/>
+      </svg>
+      <span>32 px</span>
+    </div>
+  </div>
+  <div class="meta">
+    <b>B · Aufbruch</b>
+    <span>Ein Punkt, der sich löst und nach oben zieht — die Bewegung selbst, ohne Kette.
+    Ruhiger als A, aber ohne Buchstabenbezug.</span>
+  </div>
+</div>
+
+<!-- C -->
+<div class="row">
+  <div class="art">
+    <div class="lock">
+      <div class="wm">neke</div>
+      <svg width="72" height="72" viewBox="0 0 72 72" fill="none" style="margin-left:-14px">
+        <circle cx="36" cy="50" r="20" stroke="#5BE49B" stroke-width="9"/>
+        <circle cx="36" cy="50" r="5.5" fill="#5BE49B"/>
+      </svg>
+    </div>
+    <div class="small">
+      <svg width="30" height="30" viewBox="0 0 72 72" fill="none">
+        <circle cx="36" cy="36" r="26" stroke="#5BE49B" stroke-width="10"/>
+        <circle cx="36" cy="36" r="7" fill="#5BE49B"/>
+      </svg>
+      <span>32 px</span>
+    </div>
+  </div>
+  <div class="meta">
+    <b>C · Ortsmarke als o</b>
+    <span>Nur Schrift, aber das o ist ein Ring mit Mittelpunkt: die Markierung auf der Karte.
+    Das Zeichen steckt im Wort und braucht keins daneben.</span>
+  </div>
+</div>
+
+<!-- Anwendung -->
+<div class="row" style="gap:30px">
+  <div class="art" style="justify-content:flex-start;gap:26px">
+    <div class="app">
+      <svg width="66" height="66" viewBox="0 0 92 92" fill="none">
+        <path d="M22 70 V44 a23 23 0 0 1 46 0 V62" stroke="#5BE49B" stroke-width="9" stroke-linecap="round"/>
+        <circle cx="22" cy="70" r="10.5" fill="#5BE49B"/><circle cx="68" cy="62" r="7" fill="#5BE49B"/>
+      </svg>
+    </div>
+    <div class="app paper">
+      <svg width="66" height="66" viewBox="0 0 92 92" fill="none">
+        <path d="M22 70 V44 a23 23 0 0 1 46 0 V62" stroke="#13452E" stroke-width="9" stroke-linecap="round"/>
+        <circle cx="22" cy="70" r="10.5" fill="#13452E"/><circle cx="68" cy="62" r="7" fill="#13452E"/>
+      </svg>
+    </div>
+    <div class="light">
+      <svg width="42" height="42" viewBox="0 0 92 92" fill="none">
+        <path d="M22 70 V44 a23 23 0 0 1 46 0 V62" stroke="#13452E" stroke-width="10" stroke-linecap="round"/>
+        <circle cx="22" cy="70" r="11" fill="#13452E"/><circle cx="68" cy="62" r="7.5" fill="#13452E"/>
+      </svg>
+      <div class="wm">nekeo</div>
+    </div>
+  </div>
+  <div class="meta">
+    <b>A im Einsatz</b>
+    <span>Dunkles und helles Icon, dazu der Lockup auf Papier. Der Test bei 32 Pixeln
+    steht daneben — dort entscheidet sich, ob der Punkt noch Punkt ist.</span>
+  </div>
+</div>
+
+</body></html>

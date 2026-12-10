@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="de.flo.timeline">
+
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Schritte aus Health Connect: der Nutzer erteilt die Freigabe selbst. -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+
+    <!-- Health Connect fragt diese Seite nach dem Grund der Freigabe. -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+        <intent>
+            <action android:name="androidx.health.ACTION_REQUEST_PERMISSIONS" />
+        </intent>
+    </queries>
+
+    <!--
+      Internet nur für Kartenpakete. Die Berechtigung vergibt Android beim
+      Installieren, nicht je Download — deshalb steht sie hier. Genutzt wird sie
+      ausschließlich vom Paket-Download (Fetcher.java); Standorte werden nie gesendet.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+
+    <!--
+      Schnittstelle für andere Apps auf diesem Telefon. Die erste Berechtigung
+      vergibt Android beim Installieren, ohne Dialog; die drei Lese-Berechtigungen
+      fragt die fremde App beim Nutzer ab. Geschrieben wird nie.
+    -->
+    <permission android:name="de.flo.timeline.permission.READ"
+                android:protectionLevel="normal" />
+    <permission android:name="de.flo.timeline.permission.READ_VISITS"
+                android:protectionLevel="dangerous"
+                android:label="Timeline: visits" />
+    <permission android:name="de.flo.timeline.permission.READ_TRIPS"
+                android:protectionLevel="dangerous"
+                android:label="Timeline: trips" />
+    <permission android:name="de.flo.timeline.permission.READ_SAMPLES"
+                android:protectionLevel="dangerous"
+                android:label="Timeline: raw points" />
+
+    <application
+        android:label="Timeline"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          Health Connect führt nur Apps in seiner Liste, die zwei Seiten anbieten:
+          die Begründung (androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE) und eine
+          Activity auf ACTION_VIEW_PERMISSION_USAGE mit der Kategorie
+          android.intent.category.HEALTH_PERMISSIONS. Fehlt eines davon, taucht die
+          App im Freigabedialog gar nicht erst auf.
+        -->
+        <activity
+            android:name=".Rationale"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".Rationale"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
+        <service
+            android:name=".TrackService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="location" />
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name=".TimelineProvider"
+            android:authorities="de.flo.timeline.provider"
+            android:exported="true"
+            android:readPermission="de.flo.timeline.permission.READ"
+            android:enabled="true" />
+    </application>
+</manifest>

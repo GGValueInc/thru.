@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Timeline als WebView-APK: javac -> d8 -> aapt2 (mit -A assets) -> dex-Injektion
+# -> zipalign -> apksigner. Gradle-frei, keine Ressourcen ausser assets.
+set -euo pipefail
+
+VERSION_CODE=18
+VERSION_NAME="0.12.3"
+
+BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$BASE_DIR"
+
+ANDROID_SDK="/home/hermes/opt/android-sdk"
+JDK="/home/hermes/opt/jdk17"
+JAVA_HOME="$JDK"
+PATH="$JDK/bin:$PATH"
+export JAVA_HOME PATH
+
+BUILD_TOOLS="$ANDROID_SDK/android-14"
+ANDROID_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
+OUT="deploy/Timeline-v${VERSION_NAME}.apk"
+
+rm -rf build
+mkdir -p build/classes build/dex deploy
+
+find src -name '*.java' > build/sources.txt
+"$JDK/bin/javac" --release 8 -cp "$ANDROID_JAR" -d build/classes @build/sources.txt
+
+find build/classes -name '*.class' > build/classes.txt
+"$JDK/bin/java" -cp "$BUILD_TOOLS/lib/d8.jar" com.android.tools.r8.D8 \
+    --release --min-api 28 --lib "$ANDROID_JAR" --output build/dex @build/classes.txt
+
+"$BUILD_TOOLS/aapt2" compile --dir res -o build/res.zip
+
+"$BUILD_TOOLS/aapt2" link -o build/unsigned.apk -I "$ANDROID_JAR" \
+    --manifest AndroidManifest.xml build/res.zip \
+    -A assets \
+    --min-sdk-version 28 --target-sdk-version 34 \
+    --version-code "$VERSION_CODE" --version-name "$VERSION_NAME"
+
+cd build/dex
+python3 - "$BASE_DIR/build/unsigned.apk" "classes.dex" <<'PY'
+import sys, zipfile
+apk_path = sys.argv[1]
+entry = sys.argv[2]
+with zipfile.ZipFile(apk_path, 'a', compression=zipfile.ZIP_STORED) as zf:
+    zf.write(entry, entry)
+PY
+cd "$BASE_DIR"
+unzip -l build/unsigned.apk | grep -E 'classes.dex|assets/'
+
+"$BUILD_TOOLS/zipalign" -f 4 build/unsigned.apk build/aligned.apk
+
+if [ ! -f debug.keystore ]; then
+    "$JDK/bin/keytool" -genkeypair -v -keystore debug.keystore -alias app \
+        -keyalg RSA -keysize 2048 -validity 10000 \
+        -storepass timeline -keypass timeline \
+        -dname "CN=Timeline, OU=Flo, O=privat"
+fi
+
+"$BUILD_TOOLS/apksigner" sign --ks debug.keystore --ks-pass pass:timeline \
+    --v1-signing-enabled true --v2-signing-enabled true \
+    --out "$OUT" build/aligned.apk
+"$BUILD_TOOLS/apksigner" verify --print-certs "$OUT"
+"$BUILD_TOOLS/aapt2" dump badging "$OUT" | head -5
+ls -lh "$OUT"
