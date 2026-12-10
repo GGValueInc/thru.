@@ -1,0 +1,81 @@
+# Where your day went — but on your phone
+
+An offline-first location timeline for Android. The app records where you are, groups the
+day into stays and trips, names the places, and keeps everything in a local database. There
+is no account, no server, and no upload.
+
+Status: **0.12.3** (December 2026), private testing on a Xiaomi device with Android 15.
+
+## What it does
+
+- **Stays and trips.** Raw GPS and network fixes become stops (a circle on the map) and
+  trips (a line). A gap rule of 120 seconds separates a pause from a new segment.
+- **Places with names.** The map package carries 358 place names for the built-in area;
+  the user can rename any place, and the name sticks to the position from then on.
+- **Steps from Health Connect.** Per stay and per trip, read locally, never transmitted.
+- **Map packages.** One JSON file per area: city, state or country. The list is sorted by
+  the distance to the first position the app ever recorded, so the nearest package is on
+  top. Downloading a package is the only moment the app opens a connection.
+- **Export.** The day as JSON or GPX through the Android share sheet.
+- **Local API.** A read-only `ContentProvider` (`de.flo.timeline.provider`) with the paths
+  `visits`, `trips`, `samples` and `days`, protected by one install-time and three runtime
+  permissions. No writes, no network, every query is logged. See `docs/Timeline_API.md`.
+
+## What it does not do
+
+- No cloud, no telemetry, no analytics, no crash reporting.
+- No Google Play Services and no Google Maps; the map is drawn from the package's own
+  street data.
+- Health Connect is Google code, but it is a local aggregator on the device: the user
+  decides, and the data stays in the app's own database.
+
+## Build
+
+No Gradle. The build script runs `javac`, `d8`, `aapt2`, `zipalign` and `apksigner`
+directly, which keeps the APK small and the toolchain transparent.
+
+```bash
+cd android
+bash build.sh          # writes deploy/<name>-v<version>.apk
+```
+
+Requirements:
+
+- JDK 17
+- Android SDK platform 34 (`android.jar`) and build-tools with `aapt2`, `d8`, `zipalign`,
+  `apksigner`
+- A signing keystore; `build.sh` expects `build/debug.keystore`
+
+Paths at the top of `build.sh` are absolute and need to be adjusted for another machine.
+The keystore is deliberately **not** part of this repository.
+
+## Versioning
+
+`MAJOR.MINOR.PATCH`, with the version code increasing independently:
+
+- `X.0.0` — a major step
+- `0.X.0` — a new feature
+- `0.0.X` — a bug fix
+
+## Test pages
+
+`test/` contains the WebView markup with stubbed Android bindings, so the user interface can
+be opened in a desktop browser without a phone:
+
+- `app_packs.html` — map package list and its distance sorting
+- `app_places.html` — renaming a place
+- `app_setup.html` — the four onboarding pages
+- `app_health.html` — the Health Connect card
+
+## Layout
+
+```
+android/src/de/flo/timeline/   Java sources (service, database, bridge, provider, setup)
+android/assets/app.html        the whole user interface, one file
+android/assets/pack_vilsbiburg.json   built-in map package
+packs/                         package sources and the catalog
+tools/                         generators for packages, place lists and the launcher icon
+docs/                          API contract and the running development notes
+design/                        screenshots and logo drafts
+test/                          browser test pages with stubs
+```

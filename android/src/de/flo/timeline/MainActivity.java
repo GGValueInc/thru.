@@ -1,0 +1,94 @@
+package de.flo.timeline;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+public class MainActivity extends Activity {
+
+    private WebView web;
+    private Db db;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Log.init(this);
+        Log.w("APP", "opened");
+        db = new Db(this);
+
+        web = new WebView(this);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient());
+        web.setBackgroundColor(0xFF0E1116);
+        web.addJavascriptInterface(new Bridge(this, db), "Android");
+        setContentView(web);
+        web.loadUrl("file:///android_asset/app.html");
+
+        // Beim ersten Start führt die Oberfläche selbst durch die Berechtigungen.
+        if (Setup.isDone(this)) requestNeededPermissions();
+    }
+
+    private void requestNeededPermissions() {
+        if (Build.VERSION.SDK_INT < 23) return;
+        java.util.List<String> need = new java.util.ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            need.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            need.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        if (Build.VERSION.SDK_INT >= 29
+                && checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED)
+            need.add(Manifest.permission.ACTIVITY_RECOGNITION);
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            need.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (!need.isEmpty()) {
+            Log.w("PERM", "asking for " + need.size() + " permission(s)");
+            requestPermissions(need.toArray(new String[0]), 7);
+        } else {
+            Log.w("PERM", "all permissions already granted");
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        for (int i = 0; i < perms.length && i < res.length; i++) {
+            Log.w("PERM", perms[i].replace("android.permission.", "") + " -> "
+                    + (res[i] == PackageManager.PERMISSION_GRANTED ? "granted" : "DENIED"));
+        }
+        // Nicht neu laden: die Oberfläche fragt den Zustand selbst ab und zeichnet neu.
+        if (web != null) web.evaluateJavascript("window.__onResume&&window.__onResume()", null);
+    }
+
+    /** Läuft die Aufzeichnung laut Einstellung, aber der Dienst nicht, hier wieder anwerfen. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        boolean wasRunning = getSharedPreferences("timeline", MODE_PRIVATE).getBoolean("running", false);
+        if (wasRunning && !TrackService.isRunning()) {
+            Log.w("APP", "recording was on, service missing, restarting it");
+            try {
+                android.content.Intent i = new android.content.Intent(this, TrackService.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                else startService(i);
+            } catch (Exception e) {
+                Log.w("APP", "restart of service failed: " + e);
+            }
+        }
+        // Nach den Einstellungen zurück: Oberfläche soll den neuen Zustand zeigen.
+        if (web != null) web.evaluateJavascript("window.__onResume&&window.__onResume()", null);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+}

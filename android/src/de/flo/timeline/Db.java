@@ -1,0 +1,216 @@
+package de.flo.timeline;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Lokale Ablage: eine Tabelle mit Rohpunkten, nichts verlässt das Gerät. */
+public class Db extends SQLiteOpenHelper {
+
+    private static final String NAME = "timeline.db";
+    private static final int VERSION = 3;
+
+    public Db(Context ctx) {
+        super(ctx, NAME, null, VERSION);
+    }
+
+    @Override
+    public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE points (" +
+                "ts INTEGER PRIMARY KEY," +
+                "lat REAL, lon REAL, acc REAL, spd REAL, cad INTEGER, mot REAL)");
+        db.execSQL("CREATE INDEX idx_points_ts ON points(ts)");
+        createFixes(db);
+        createPlaces(db);
+    }
+
+    /** Handkorrekturen: Zeitraum, gewünschte Art und die automatisch erkannte Art. */
+    private static void createFixes(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS fixes (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "start INTEGER, end INTEGER, mode TEXT, auto TEXT)");
+    }
+
+    /** Eigene Namen für Orte: der Nutzer benennt einmal, die App merkt es sich. */
+    private static void createPlaces(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS places (" +
+                "lat REAL NOT NULL, lon REAL NOT NULL, name TEXT, ts INTEGER, " +
+                "PRIMARY KEY(lat, lon))");
+    }
+
+    @Override
+    public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
+        if (oldV < 2) createFixes(db);
+        if (oldV < 3) createPlaces(db);
+    }
+
+    // ---- Handkorrekturen ----------------------------------------------------
+
+    /** Legt eine Korrektur für einen Zeitraum ab; die alte automatische Art wird mitgespeichert. */
+    public void putFix(long start, long end, String mode, String auto) {
+        ContentValues v = new ContentValues();
+        v.put("start", start);
+        v.put("end", end);
+        v.put("mode", mode);
+        v.put("auto", auto);
+        getWritableDatabase().insert("fixes", null, v);
+    }
+
+    /** Löscht Korrekturen, die diesen Zeitraum berühren. */
+    public void clearFix(long start, long end) {
+        getWritableDatabase().delete("fixes", "start < ? AND end > ?",
+                new String[]{String.valueOf(end), String.valueOf(start)});
+    }
+
+    /** Korrekturen eines Tages: je Eintrag {start, end, mode, auto}. */
+    public List<String[]> fixes(long fromMs, long toMs) {
+        List<String[]> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT start,end,mode,auto FROM fixes WHERE end >= ? AND start < ? ORDER BY id",
+                new String[]{String.valueOf(fromMs), String.valueOf(toMs)});
+        while (c.moveToNext()) {
+            out.add(new String[]{String.valueOf(c.getLong(0)), String.valueOf(c.getLong(1)),
+                    c.getString(2), c.getString(3)});
+        }
+        c.close();
+        return out;
+    }
+
+    public int fixCount() {
+        Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM fixes", null);
+        int n = c.moveToFirst() ? c.getInt(0) : 0;
+        c.close();
+        return n;
+    }
+
+    public void insert(long ts, double lat, double lon, double acc, double spd, int cad, double mot) {
+        ContentValues v = new ContentValues();
+        v.put("ts", ts);
+        v.put("lat", lat);
+        v.put("lon", lon);
+        v.put("acc", acc);
+        v.put("spd", spd);
+        v.put("cad", cad);
+        v.put("mot", mot);
+        getWritableDatabase().insertWithOnConflict("points", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /** Punkte zwischen zwei Zeitstempeln, aufsteigend. */
+    public List<Seg.P> range(long fromMs, long toMs) {
+        List<Seg.P> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT ts,lat,lon,acc,spd,cad,mot FROM points WHERE ts>=? AND ts<? ORDER BY ts",
+                new String[]{String.valueOf(fromMs), String.valueOf(toMs)});
+        while (c.moveToNext()) {
+            Seg.P p = new Seg.P();
+            p.ts = c.getLong(0);
+            p.lat = c.getDouble(1);
+            p.lon = c.getDouble(2);
+            p.acc = c.getDouble(3);
+            p.spd = c.getDouble(4);
+            p.cad = c.getInt(5);
+            p.mot = c.getDouble(6);
+            out.add(p);
+        }
+        c.close();
+        return out;
+    }
+
+    /**
+     * Erster je gespeicherter Punkt. Dient als Anker für Vorschläge: das Gebiet,
+     * in dem die App zum ersten Mal geortet hat, gilt als Zuhause.
+     */
+    public Seg.P first() {
+        return edge("ASC");
+    }
+
+    /** Neuester Punkt; Rückfall, solange der erste noch fehlt. */
+    public Seg.P last() {
+        return edge("DESC");
+    }
+
+    private Seg.P edge(String dir) {
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT ts,lat,lon,acc,spd,cad,mot FROM points ORDER BY ts " + dir + " LIMIT 1", null);
+        Seg.P p = null;
+        if (c.moveToFirst()) {
+            p = new Seg.P();
+            p.ts = c.getLong(0);
+            p.lat = c.getDouble(1);
+            p.lon = c.getDouble(2);
+            p.acc = c.getDouble(3);
+            p.spd = c.getDouble(4);
+            p.cad = c.getInt(5);
+            p.mot = c.getDouble(6);
+        }
+        c.close();
+        return p;
+    }
+
+    // ---- Eigene Ortsnamen ---------------------------------------------------
+
+    /** Rundet auf fünf Nachkommastellen, also gut einen Meter — der Schlüssel eines Ortes. */
+    private static double key(double v) {
+        return Math.round(v * 100000d) / 100000d;
+    }
+
+    /** Legt einen Namen ab; ein leerer Name löscht ihn wieder. */
+    public void putPlace(double lat, double lon, String name) {
+        double la = key(lat), lo = key(lon);
+        if (name == null || name.trim().isEmpty()) {
+            getWritableDatabase().delete("places", "lat=? AND lon=?",
+                    new String[]{String.valueOf(la), String.valueOf(lo)});
+            return;
+        }
+        ContentValues v = new ContentValues();
+        v.put("lat", la);
+        v.put("lon", lo);
+        v.put("name", name.trim());
+        v.put("ts", System.currentTimeMillis());
+        getWritableDatabase().insertWithOnConflict("places", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /** Alle eigenen Namen als {lat, lon, name}. */
+    public List<String[]> places() {
+        List<String[]> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT lat,lon,name FROM places ORDER BY ts", null);
+        while (c.moveToNext()) {
+            out.add(new String[]{String.valueOf(c.getDouble(0)), String.valueOf(c.getDouble(1)), c.getString(2)});
+        }
+        c.close();
+        return out;
+    }
+
+    public int count() {
+        Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM points", null);
+        int n = c.moveToFirst() ? c.getInt(0) : 0;
+        c.close();
+        return n;
+    }
+
+    /** Tage mit Daten, neueste zuerst, als JJJJ-MM-TT in lokaler Zeit. */
+    public List<String> days() {
+        List<String> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT DISTINCT strftime('%Y-%m-%d', ts/1000, 'unixepoch', 'localtime') d " +
+                        "FROM points ORDER BY d DESC", null);
+        while (c.moveToNext()) out.add(c.getString(0));
+        c.close();
+        return out;
+    }
+
+    public void purge(int keepDays) {
+        long cut = System.currentTimeMillis() - keepDays * 86400000L;
+        getWritableDatabase().delete("points", "ts < ?", new String[]{String.valueOf(cut)});
+    }
+
+    public void clear() {
+        getWritableDatabase().delete("points", null, null);
+        getWritableDatabase().delete("fixes", null, null);
+    }
+}

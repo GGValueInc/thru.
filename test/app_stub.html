@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Timeline</title>
+<style>
+  :root{
+    --bg:#0E1116; --card:#161B22; --line:#232B36;
+    --txt:#E8EDF2; --sub:#8A96A6; --acc:#5BE49B;
+    --walk:#5BE49B; --run:#F2C14E; --bike:#56CCF2; --vehicle:#B08BFF;
+    --still:#5B6675; --unknown:#3A424E;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{color-scheme:dark}
+  html,body{margin:0;height:100%}
+  ::-webkit-scrollbar{width:0;height:0}
+  body{
+    background:var(--bg); color:var(--txt);
+    font:15px/1.45 -apple-system,Roboto,"Segoe UI",sans-serif;
+    padding:22px 18px 40px; max-width:560px; margin:0 auto;
+  }
+  h1{font-size:21px; font-weight:650; margin:0}
+  .sub{color:var(--sub); font-size:13px; margin:2px 0 0}
+  .top{display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:18px}
+  .pill{
+    border:1px solid var(--line); border-radius:999px; padding:6px 11px;
+    font-size:12px; color:var(--sub); white-space:nowrap
+  }
+  .pill.on{color:#08210F; background:var(--acc); border-color:var(--acc); font-weight:650}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px}
+  .big{font-size:40px; font-weight:680; letter-spacing:-1px; line-height:1.05}
+  .big small{font-size:15px; font-weight:500; color:var(--sub); letter-spacing:0}
+  .row{display:flex; gap:16px; align-items:baseline; margin-top:10px; flex-wrap:wrap}
+  .chip{font-size:13px; color:var(--sub); display:flex; align-items:center; gap:6px}
+  .dot{width:9px; height:9px; border-radius:50%; display:inline-block; flex:none}
+  canvas{width:100%; height:250px; display:block; border-radius:12px; background:#11161D; touch-action:none}
+  .mapmeta{display:flex; justify-content:space-between; font-size:10px; color:#4C5866; padding:6px 4px 0}
+  button{
+    width:100%; border:0; border-radius:14px; padding:15px 16px; font-size:16px;
+    font-weight:650; color:#08210F; background:var(--acc); font-family:inherit;
+  }
+  button.stop{background:#F2555A; color:#2A0507}
+  button.ghost{background:transparent; color:var(--sub); border:1px solid var(--line); font-weight:500; font-size:14px; padding:12px}
+  .seg{display:flex; align-items:center; gap:11px; padding:11px 0; border-bottom:1px solid var(--line)}
+  .seg:last-child{border-bottom:0}
+  .seg .what{flex:1; min-width:0}
+  .seg .what b{font-weight:620; font-size:14px}
+  .seg .what span{display:block; color:var(--sub); font-size:12px}
+  .seg .dist{color:var(--sub); font-size:13px; white-space:nowrap; display:flex; align-items:center; gap:8px}
+  .seg .revert{width:auto; background:#1B222C; border:1px solid #2C3644; border-radius:7px;
+               color:#98A4B2; font-size:11px; font-weight:600; padding:4px 7px; margin:0}
+  .seg select{
+    appearance:none; -webkit-appearance:none;
+    background-color:#151B23; border:1px solid #2C3644; border-radius:8px;
+    color:#E8EDF2; font-family:inherit; font-size:13.5px; font-weight:600;
+    padding:5px 24px 5px 9px; margin:0; max-width:150px;
+    background-image:linear-gradient(45deg,transparent 50%,#98A4B2 50%),
+                     linear-gradient(135deg,#98A4B2 50%,transparent 50%);
+    background-position:right 10px top 13px, right 4px top 13px;
+    background-size:6px 6px, 6px 6px; background-repeat:no-repeat;
+  }
+  .seg select:focus{outline:1px solid #3A4757}
+  .empty{color:var(--sub); font-size:13px; text-align:center; padding:18px 0}
+  .warn{border-color:#4A3B12; background:#1C1710}
+  .warn b{color:#F2C14E; font-size:14px}
+  .warn p{color:var(--sub); font-size:13px; margin:6px 0 12px}
+  .diag{border:1px solid var(--line); border-radius:14px; padding:14px 16px; background:var(--card)}
+  .diag h3{font-size:13px; font-weight:600; color:var(--sub); text-transform:uppercase;
+           letter-spacing:.06em; margin:0 0 10px}
+  .diag .l{display:flex; justify-content:space-between; gap:12px; font-size:13px;
+           padding:5px 0; border-bottom:1px solid var(--line)}
+  .diag .l:last-of-type{border-bottom:0}
+  .diag .l span:last-child{color:var(--sub); font-variant-numeric:tabular-nums}
+  .diag .ok{color:var(--acc) !important}
+  .diag .bad{color:#F2C14E !important}
+  .diag .btns{display:flex; gap:8px; margin-top:12px}
+  .diag button{flex:1; margin:0; padding:11px 6px; font-size:12.5px; font-weight:600;
+               background:#232C38; color:#E8EDF2; border:1px solid #2C3644; border-radius:10px}
+  .diag button#btnLogClear{background:transparent; color:#98A4B2; font-weight:500}
+  .diag .hint{color:#7E8A99; font-size:11px; line-height:1.5; margin:10px 0 0}
+  .note{color:var(--sub); font-size:12px; text-align:center; margin-top:20px; line-height:1.6}
+  .note b{color:var(--acc); font-weight:600}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div>
+    <h1>Timeline</h1>
+    <p class="sub" id="dateLine">today</p>
+  </div>
+  <div class="pill" id="statePill">off</div>
+</div>
+
+<div class="card">
+  <div class="big"><span id="distBig">0.0</span> <small>km today</small></div>
+  <div class="row" id="chips"></div>
+</div>
+
+<div class="card" style="padding:10px">
+  <canvas id="map" width="1040" height="600"></canvas>
+  <div class="mapmeta"><span id="mapName">Vilsbiburg</span><span>© OpenStreetMap</span></div>
+</div>
+
+<div class="card" style="padding:6px 16px">
+  <div id="segs"></div>
+</div>
+
+<button id="btnToggle">Start recording</button>
+
+<div class="diag" id="diagCard">
+  <h3>Logger</h3>
+  <div id="diagLines"></div>
+  <div class="btns">
+    <button id="btnLog">Send log</button>
+    <button id="btnBattery">Turn off</button>
+    <button id="btnLogClear">Clear log</button>
+  </div>
+  <p class="hint">The log stays on this phone. “Send log” opens the share sheet and you pick the app it goes to.</p>
+</div>
+
+<div class="card warn" id="approxCard" style="display:none">
+  <b>Location is only approximate</b>
+  <p>Android handed out “approximate” instead of “precise”. With that, the GPS is refused
+     and no distance can be measured. Switch it back to precise in the app settings.</p>
+  <button class="ghost" id="btnPrecise">Open app settings</button>
+</div>
+
+<div class="card warn" id="bgCard" style="display:none">
+  <b>Keep recording after a restart</b>
+  <p>Right now the track stops when the phone reboots. Allow location
+     <b>all&nbsp;the&nbsp;time</b> and it picks up again by itself.</p>
+  <button class="ghost" id="btnBg">Allow all the time</button>
+</div>
+<p class="note">
+  <b>No internet permission.</b><br>
+  This app cannot send anything, even if it wanted to.
+</p>
+
+<script src="map_vilsbiburg.js"></script>
+<script>
+window.__segs = [
+  {mode:"still",  auto:"still",  start:1765361400000, end:1765362300000, dist:0},
+  {mode:"unknown",auto:"unknown",start:1765362900000, end:1765363800000, dist:839},
+  {mode:"vehicle",auto:"vehicle",start:1765363800000, end:1765364400000, dist:4280}
+];
+window.__calls = [];
+window.Android = {
+  today: () => {
+    const t = {walk:0,run:0,bike:0,vehicle:0,still:0,unknown:0};
+    for (const s of window.__segs) t[s.mode] += Math.round((s.end-s.start)/1000);
+    return JSON.stringify({date:"2026-12-10",running:true,bg:true,points:428,
+      segments:window.__segs, totals:t,
+      path:[[48.4490,12.3300,1],[48.4524,12.3408,4],[48.4553,12.3496,4]]});
+  },
+  setMode: (a,b,c) => {
+    window.__calls.push([a,b,c]);
+    const s = window.__segs.find(x => String(x.start)===String(a));
+    if (s) s.mode = (c==='auto' ? s.auto : c);
+    return "ok";
+  },
+  diag: () => JSON.stringify({recording:true,fine:true,coarse:true,bg:true,gps:true,net:true,
+    pointsToday:428,fixes:37,drops:4,gaps:1,fixAge:42,corrections:window.__calls.filter(c=>c[2]!=='auto').length,
+    battery:true,bridged:1998,logBytes:48211}),
+  shareLog:()=>"ok", requestUnrestricted:()=>"ok", clearLog:()=>{}, logTail:()=>"",
+  running:()=>true, start:()=>"ok", stop:()=>"ok", openSettings:()=>"ok", clear:()=>{}, pointCount:()=>428
+};
+</script>
+<script>
+(() => {
+  const A = window.Android || null;
+  const $ = id => document.getElementById(id);
+  const MODES = {
+    walk:    {label:'Walk',    color:'#5BE49B'},
+    run:     {label:'Run',     color:'#F2C14E'},
+    bike:    {label:'Bike',    color:'#56CCF2'},
+    vehicle: {label:'Drive',   color:'#B08BFF'},
+    still:   {label:'Staying', color:'#5B6675'},
+    unknown: {label:'Unclear', color:'#3A424E'}
+  };
+
+  // Im Browser ohne Android: erfundene Daten, damit die Oberfläche prüfbar bleibt
+  const demo = () => ({
+    date: new Date().toISOString().slice(0,10),
+    running: false,
+    bg: false,
+    points: 260,
+    segments: [
+      {mode:'walk',    start: Date.now()-9*3600e3, end: Date.now()-8.6*3600e3, dist: 640},
+      {mode:'vehicle', start: Date.now()-8.6*3600e3, end: Date.now()-8.2*3600e3, dist: 12400},
+      {mode:'walk',    start: Date.now()-8.2*3600e3, end: Date.now()-8*3600e3, dist: 210},
+      {mode:'still',   start: Date.now()-8*3600e3, end: Date.now()-4.5*3600e3, dist: 0},
+      {mode:'bike',    start: Date.now()-4.5*3600e3, end: Date.now()-4.1*3600e3, dist: 3100},
+      {mode:'walk',    start: Date.now()-4.1*3600e3, end: Date.now()-3.9*3600e3, dist: 180}
+    ],
+    totals: {walk: 2340, run: 0, bike: 1440, vehicle: 1440, still: 12600, unknown: 0},
+    path: Array.from({length:120},(_,i)=>[48.44+Math.sin(i/14)*0.006, 12.35+Math.cos(i/11)*0.009])
+  });
+
+  const read = (fn, arg) => {
+    if (!A) return demo();
+    try { return JSON.parse(arg === undefined ? A[fn]() : A[fn](arg)); }
+    catch (e) { return demo(); }
+  };
+
+  const hhmm = ts => new Date(ts).toTimeString().slice(0,5);
+  const dur = s => {
+    if (s < 60) return s + ' s';
+    const m = Math.round(s/60);
+    if (m < 60) return m + ' min';
+    return Math.floor(m/60) + ' h ' + String(m%60).padStart(2,'0');
+  };
+  const km = m => (m/1000).toFixed(m < 1000 ? 2 : 1);
+
+  // ---- Karte: Straßennetz aus dem Asset, ohne Netz und ohne Kartenbibliothek ----
+  const MAP = window.MAPDATA || null;
+  const view = { k: 1, ox: 0, oy: 0, base: 1, w: 0, h: 0 };
+  let proj = [];
+
+  function project() {
+    if (!MAP) return;
+    const [la1, lo1, la2, lo2] = MAP.bbox;
+    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
+    proj = MAP.roads.map(([tier, pts]) => [tier, pts.map(([la, lo]) => [(lo - lo1) * kx, (la2 - la)])]);
+  }
+  project();
+
+  function fit(w, h) {
+    if (!proj.length) { view.base = 1; view.ox = 0; view.oy = 0; return; }
+    let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for (const [, pts] of proj) for (const [x, y] of pts) {
+      if (x < minx) minx = x; if (x > maxx) maxx = x;
+      if (y < miny) miny = y; if (y > maxy) maxy = y;
+    }
+    const pad = 10;
+    view.base = Math.min((w - 2*pad) / (maxx - minx || 1), (h - 2*pad) / (maxy - miny || 1));
+    view.ox = (w - (maxx + minx) * view.base) / 2;
+    view.oy = (h - (maxy + miny) * view.base) / 2;
+  }
+
+  let fitted = false;
+
+  /** Zoomschritt so wählen, dass der Tagesweg gut im Bild liegt (mindestens ~1 km Kantenlänge). */
+  function focusOn(path) {
+    const [la1, lo1, la2, lo2] = MAP.bbox;
+    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
+    let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    const add = (x, y) => {
+      if (x < minx) minx = x; if (x > maxx) maxx = x;
+      if (y < miny) miny = y; if (y > maxy) maxy = y;
+    };
+    if (path && path.length > 1) {
+      for (const [la, lo] of path) add((lo - lo1) * kx, (la2 - la));
+    } else {
+      // ohne Weg: Mitte des Ortes, rund zwei Kilometer breit
+      const cx = (12.3536 - lo1) * kx, cy = (la2 - 48.4483);
+      add(cx - 0.011, cy - 0.009); add(cx + 0.011, cy + 0.009);
+    }
+    const minSpan = 0.010;   // rund 1,1 km, damit ein kurzer Weg nicht riesig gezoomt wird
+    if (maxx - minx < minSpan) { const m = (minx + maxx) / 2; minx = m - minSpan/2; maxx = m + minSpan/2; }
+    if (maxy - miny < minSpan) { const m = (miny + maxy) / 2; miny = m - minSpan/2; maxy = m + minSpan/2; }
+    const pad = 0.12;
+    const sx = (maxx - minx) * (1 + pad), sy = (maxy - miny) * (1 + pad);
+    view.base = Math.min(view.w / sx, view.h / sy);
+    view.ox = view.w / 2 - (minx + maxx) / 2 * view.base;
+    view.oy = view.h / 2 - (miny + maxy) / 2 * view.base;
+    view.k = 1;
+  }
+
+  function drawMap(path) {
+    const cv = $('map'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) {
+      cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+    }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#11161D'; g.fillRect(0, 0, w, h);
+    if (view.w !== w || view.h !== h) { view.w = w; view.h = h; fitted = false; }
+    if (!fitted && proj.length) { fitted = true; focusOn(path); }
+
+    const k = view.base * view.k;
+    const X = x => x * k + view.ox, Y = y => y * k + view.oy;
+
+    // Straßen, breite zuerst
+    const style = [
+      [0, '#8FA3B8', 3.0],
+      [1, '#6B7A8B', 2.1],
+      [2, '#4C5866', 1.4]
+    ];
+    for (const [tier, color, width] of style) {
+      g.strokeStyle = color;
+      g.lineWidth = Math.max(0.6, width * Math.min(1.6, view.k));
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath();
+      for (const [t, pts] of proj) {
+        if (t !== tier) continue;
+        g.moveTo(X(pts[0][0]), Y(pts[0][1]));
+        for (let i = 1; i < pts.length; i++) g.lineTo(X(pts[i][0]), Y(pts[i][1]));
+      }
+      g.stroke();
+    }
+
+    // eigener Weg, abschnittsweise in der Farbe der Fortbewegungsart
+    if (path && path.length > 1 && MAP) {
+      const [la1, lo1] = MAP.bbox;
+      const kx = Math.cos((la1 + MAP.bbox[2]) / 2 * Math.PI / 180);
+      const P = path.map(p => [
+        X((p[1] - lo1) * kx), Y((MAP.bbox[2] - p[0])), p[2] === undefined ? 1 : p[2]
+      ]);
+      const COL = ['#5B6675', '#5BE49B', '#F2C14E', '#56CCF2', '#B08BFF', '#6B7683'];
+      g.lineWidth = 3.2; g.lineJoin = 'round'; g.lineCap = 'round';
+      for (let i = 1; i < P.length; i++) {
+        g.beginPath();
+        g.moveTo(P[i-1][0], P[i-1][1]);
+        g.lineTo(P[i][0], P[i][1]);
+        g.strokeStyle = COL[P[i][2]] || '#5BE49B';
+        g.stroke();
+      }
+      const st = P[0], en = P[P.length-1];
+      g.beginPath(); g.arc(st[0], st[1], 4, 0, 7);
+      g.fillStyle = '#11161D'; g.fill();
+      g.strokeStyle = '#8A96A6'; g.lineWidth = 2; g.stroke();
+      g.beginPath(); g.arc(en[0], en[1], 4.5, 0, 7); g.fillStyle = '#5BE49B'; g.fill();
+    } else if (!MAP) {
+      g.fillStyle = '#4C5663'; g.font = '13px sans-serif'; g.textAlign = 'center';
+      g.fillText('no map data', w/2, h/2);
+    }
+  }
+
+  // Verschieben und Zoomen
+  (() => {
+    const cv = $('map');
+    let drag = null, pinch = null;
+    const pos = e => e.touches ? [e.touches[0].clientX, e.touches[0].clientY] : [e.clientX, e.clientY];
+    const start = e => {
+      if (e.touches && e.touches.length === 2) {
+        pinch = { d: Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY), k: view.k };
+      } else {
+        const [x, y] = pos(e);
+        drag = { x, y, ox: view.ox, oy: view.oy };
+      }
+    };
+    const move = e => {
+      if (pinch && e.touches && e.touches.length === 2) {
+        const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+        view.k = Math.max(0.8, Math.min(8, pinch.k * d / pinch.d));
+        drawMap(lastPath);
+        e.preventDefault(); return;
+      }
+      if (!drag) return;
+      const [x, y] = pos(e);
+      view.ox = drag.ox + (x - drag.x);
+      view.oy = drag.oy + (y - drag.y);
+      drawMap(lastPath);
+      e.preventDefault();
+    };
+    const end = () => { drag = null; pinch = null; };
+    cv.addEventListener('touchstart', start, {passive: true});
+    cv.addEventListener('touchmove', move, {passive: false});
+    cv.addEventListener('touchend', end);
+    cv.addEventListener('mousedown', start);
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', end);
+    cv.addEventListener('wheel', e => {
+      view.k = Math.max(0.8, Math.min(8, view.k * (e.deltaY < 0 ? 1.15 : 0.87)));
+      drawMap(lastPath); e.preventDefault();
+    }, {passive: false});
+    cv.addEventListener('dblclick', () => { focusOn(lastPath); drawMap(lastPath); });
+  })();
+
+  let lastPath = [];
+
+  let running = false;
+
+  function render(d) {
+    running = !!d.running;
+    $('dateLine').textContent = d.date;
+    const pill = $('statePill');
+    pill.textContent = running ? 'recording' : 'off';
+    pill.className = 'pill' + (running ? ' on' : '');
+    $('btnToggle').textContent = running ? 'Stop recording' : 'Start recording';
+    $('btnToggle').className = running ? 'stop' : '';
+
+    const t = d.totals || {};
+    const moved = (d.segments || []).reduce((a,s)=> a + (s.mode==='still'?0:s.dist), 0);
+    $('distBig').textContent = km(moved);
+
+    const kmOf = {};
+    for (const s of (d.segments || [])) kmOf[s.mode] = (kmOf[s.mode] || 0) + (s.dist || 0);
+    $('chips').innerHTML = ['walk','bike','vehicle']
+      .filter(m => (t[m]||0) > 0)
+      .map(m => `<span class="chip"><i class="dot" style="background:${MODES[m].color}"></i>${MODES[m].label} ${dur(t[m])}${kmOf[m] ? ' · '+km(kmOf[m])+' km' : ''}</span>`)
+      .join('') || `<span class="chip">nothing recorded yet</span>`;
+
+    const segs = (d.segments || []).slice().reverse();
+    $('segs').innerHTML = segs.length
+      ? segs.map(s => {
+          const M = MODES[s.mode] || MODES.unknown;
+          const edited = s.auto && s.auto !== s.mode;
+          const opts = ['walk','run','bike','vehicle','still','unknown']
+            .map(m => `<option value="${m}"${m === s.mode ? ' selected' : ''}>${MODES[m].label}</option>`)
+            .join('');
+          return `<div class="seg" data-start="${s.start}" data-end="${s.end}">
+            <i class="dot" style="background:${M.color}"></i>
+            <div class="what">
+              <b><select class="modesel">${opts}</select></b>
+              <span>${hhmm(s.start)} – ${hhmm(s.end)} · ${dur(Math.round((s.end-s.start)/1000))}${edited ? ' · auto: '+(MODES[s.auto]||MODES.unknown).label.toLowerCase() : ''}</span>
+            </div>
+            <div class="dist">${s.dist ? km(s.dist)+' km' : ''}${edited ? '<button class="revert" aria-label="back to automatic">undo</button>' : ''}</div>
+          </div>`;
+        }).join('')
+      : `<div class="empty">Nothing here yet. Start recording and this fills up.</div>`;
+
+    lastPath = d.path || [];
+    drawMap(lastPath);
+
+    const bgCard = $('bgCard');
+    bgCard.style.display = (d.bg === false) ? 'block' : 'none';
+
+    renderDiag();
+  }
+
+  let diagCache = null;
+
+  function renderDiag() {
+    if (!A || !A.diag) { $('diagCard').style.display = 'none'; return; }
+    let g;
+    try { g = JSON.parse(A.diag()); } catch (e) { return; }
+    diagCache = g;
+    const yes = (v, on, off) => `<span class="${v ? 'ok' : 'bad'}">${v ? on : off}</span>`;
+    const age = g.fixAge < 0 ? 'none yet' : (g.fixAge < 90 ? g.fixAge + ' s ago' : Math.round(g.fixAge/60) + ' min ago');
+    $('approxCard').style.display = (!g.fine && g.coarse) ? 'block' : 'none';
+    $('diagLines').innerHTML = [
+      ['Recording',        yes(g.recording, 'on', 'off')],
+      ['Location access',  g.fine ? '<span class="ok">precise</span>'
+                           : g.coarse ? '<span class="bad">approximate only</span>'
+                           : '<span class="bad">not allowed</span>'],
+      ['Background',       yes(g.bg, 'allowed', 'while in use')],
+      ['GPS / network',    `${g.gps ? 'on' : 'off'} / ${g.net ? 'on' : 'off'}`],
+      ['Points today',     String(g.pointsToday)],
+      ['Fixes this run',   `${g.fixes} · ${g.drops} dropped`],
+      ['Gaps over 2 min',  g.gaps ? `<span class="bad">${g.gaps}</span>` : '0'],
+      ['Last fix',         age],
+      ['Bridged over gaps', g.bridged ? Math.round(g.bridged/100)/10 + ' km' : '—'],
+      ['Corrections',      String(g.corrections || 0)],
+      ['Battery saver',    yes(g.battery, 'off (good)', 'on — may stop it')],
+      ['Log size',         Math.round(g.logBytes/1024) + ' KB']
+    ].map(([k, v]) => `<div class="l"><span>${k}</span><span>${v}</span></div>`).join('');
+  }
+
+  $('btnPrecise').onclick = () => {
+    if (!A || !A.openSettings) { alert('Only works in the app.'); return; }
+    A.openSettings();
+  };
+
+  // Änderung an einem Abschnitt: Art von Hand setzen
+  $('segs').addEventListener('change', e => {
+    const sel = e.target.closest('.modesel');
+    if (!sel) return;
+    const row = sel.closest('.seg');
+    if (!A || !A.setMode) { alert('Only works in the app.'); return; }
+    sel.disabled = true;                       // zweite Meldung durch das Neurendern verhindern
+    busyUntil = Date.now() + 1200;
+    A.setMode(row.dataset.start, row.dataset.end, sel.value);
+    setTimeout(() => { busyUntil = 0; refresh(true); }, 450);
+  });
+
+  // Zurück auf die automatische Erkennung
+  $('segs').addEventListener('click', e => {
+    const b = e.target.closest('.revert');
+    if (!b) return;
+    const row = b.closest('.seg');
+    if (!A || !A.setMode) return;
+    busyUntil = Date.now() + 1200;
+    A.setMode(row.dataset.start, row.dataset.end, 'auto');
+    setTimeout(() => { busyUntil = 0; refresh(true); }, 450);
+  });
+
+  $('btnBattery').onclick = () => {
+    if (!A || !A.requestUnrestricted) { alert('Only works in the app.'); return; }
+    A.requestUnrestricted();
+  };
+
+  $('btnLog').onclick = () => {
+    if (!A || !A.shareLog) { alert('Only works in the app.'); return; }
+    A.shareLog();
+  };
+
+  $('btnLogClear').onclick = () => {
+    if (!A || !A.clearLog) return;
+    if (!confirm('Delete the log?')) return;
+    A.clearLog();
+    refresh();
+  };
+
+  let busyUntil = 0;      // während einer Handkorrektur nicht neu aufbauen
+
+  function refresh(force) {
+    if (!A) { render(demo()); return; }
+    if (!force) {
+      if (Date.now() < busyUntil) return;
+      // nicht neu aufbauen, solange die Auswahlliste offen sein kann
+      const open = document.activeElement;
+      if (open && open.classList && open.classList.contains('modesel')) return;
+    }
+    render(read('today'));
+  }
+
+  $('btnBg').onclick = () => {
+    if (!A) { alert('Only works in the app.'); return; }
+    if (A.openSettings) A.openSettings();
+  };
+
+  $('btnToggle').onclick = () => {
+    if (!A) { alert('Recording only works in the app.'); return; }
+    if (running) A.stop(); else A.start();
+    setTimeout(refresh, 600);
+  };
+
+  window.addEventListener('resize', refresh);
+  refresh();
+  let timer = null;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { clearInterval(timer); timer = null; }
+    else if (!timer) { refresh(); timer = setInterval(refresh, 4000); }
+  });
+  timer = setInterval(refresh, 4000);
+})();
+</script>
+</body>
+</html>

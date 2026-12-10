@@ -1,0 +1,812 @@
+package de.flo.timeline;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
+import android.net.Uri;
+import android.provider.Settings;
+import android.os.Build;
+import android.os.PowerManager;
+import android.webkit.JavascriptInterface;
+
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Locale;
+
+/** Brücke zwischen der HTML-Oberfläche und den Android-Daten. */
+public class Bridge {
+
+    private final Context ctx;
+    private final Db db;
+
+    // ---- Ortsverzeichnis und Schritte --------------------------------------
+
+    /** Einmal geladenes Ortsverzeichnis aus dem Datenpaket im Paket. */
+    private static List<Places.Place> places = null;
+    /** Zuletzt gelesene Schritte des Systems, für den gezeigten Tag. */
+    private static List<Health.Chunk> steps = null;
+    private static long stepsFrom = 0, stepsAt = 0;
+    private static boolean stepsLoading = false;
+    private static String stepsError = null;
+
+    public Bridge(Context ctx, Db db) {
+        this.ctx = ctx;
+        this.db = db;
+    }
+
+    /**
+     * Ankerpunkt für die Paket-Vorschläge: der erste je gespeicherte Ort.
+     * Solange es keinen gibt, der neueste; ohne Punkte bleibt der Anker leer.
+     * Liefert {"lat":…,"lon":…,"ts":…} oder {}.
+     */
+    @JavascriptInterface
+    public String home() {
+        Seg.P p = db.first();
+        if (p == null) p = db.last();
+        if (p == null || (p.lat == 0 && p.lon == 0)) return "{}";
+        return "{\"lat\":\"" + round5(p.lat) + "\",\"lon\":\"" + round5(p.lon) +
+                "\",\"ts\":" + p.ts + "}";
+    }
+
+    // ---- Einrichtung beim ersten Start -------------------------------------
+
+    private void ui(Runnable r) {
+        if (ctx instanceof Activity) ((Activity) ctx).runOnUiThread(r);
+        else r.run();
+    }
+
+    /** Was schon erlaubt ist und ob die Einrichtung abgeschlossen wurde. */
+    @JavascriptInterface
+    public String setupState() {
+        return Setup.state(ctx);
+    }
+
+    /** Fragt Meldungen, Standort und Bewegungsmelder ab. */
+    @JavascriptInterface
+    public void askCore() {
+        if (ctx instanceof Activity) ui(() -> Setup.askCore((Activity) ctx));
+    }
+
+    /** Öffnet die App-Einstellungen, wo „Immer zulassen" gesetzt wird. */
+    @JavascriptInterface
+    public void openBackground() {
+        if (ctx instanceof Activity) ui(() -> Setup.openBackground((Activity) ctx));
+    }
+
+    /** Öffnet die Autostart-Seite des Herstellers, sonst die App-Einstellungen. */
+    @JavascriptInterface
+    public void openAutostart() {
+        if (ctx instanceof Activity) ui(() -> Setup.openAutostart((Activity) ctx));
+    }
+
+    @JavascriptInterface
+    public void setupDone() {
+        Setup.setDone(ctx, true);
+        Log.w("SETUP", "finished");
+    }
+
+    /** Nur zum Nachsehen: Einrichtung wieder auf Anfang. */
+    @JavascriptInterface
+    public void setupReset() {
+        Setup.setDone(ctx, false);
+        Log.w("SETUP", "reset");
+    }
+
+    @JavascriptInterface
+    public String today() {
+        Calendar c = Calendar.getInstance();
+        return dayJson(c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    @JavascriptInterface
+    public String day(String date) {
+        try {
+            String[] p = date.split("-");
+            return dayJson(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]));
+        } catch (Exception e) {
+            return today();
+        }
+    }
+
+    @JavascriptInterface
+    public String days() {
+        StringBuilder sb = new StringBuilder("[");
+        List<String> ds = db.days();
+        for (int i = 0; i < ds.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append('"').append(ds.get(i)).append('"');
+        }
+        return sb.append(']').toString();
+    }
+
+    @JavascriptInterface
+    public boolean running() {
+        return TrackService.isRunning();
+    }
+
+    @JavascriptInterface
+    public String start() {
+        // Läuft der Dienst schon, ist ein zweiter Start nur Lärm im Protokoll.
+        if (TrackService.isRunning()) return "running";
+        Intent i = new Intent(ctx, TrackService.class);
+        if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
+        else ctx.startService(i);
+        return "ok";
+    }
+
+    @JavascriptInterface
+    public String stop() {
+        ctx.stopService(new Intent(ctx, TrackService.class));
+        return "ok";
+    }
+
+    /** Ist der Standort auch im Hintergrund erlaubt? */
+    @JavascriptInterface
+    public boolean bgGranted() {
+        if (Build.VERSION.SDK_INT < 29) return true;
+        return ctx.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /**
+     * Fordert "Immer erlauben" an. Ab Android 11 zeigt das System keinen Dialog mehr,
+     * sondern schickt den Nutzer in die App-Einstellungen.
+     */
+    @JavascriptInterface
+    public String requestBackground() {
+        if (!(ctx instanceof Activity)) return "noactivity";
+        final Activity act = (Activity) ctx;
+        act.runOnUiThread(new Runnable() {
+            public void run() {
+                if (bgGranted()) { openAppSettings(act); return; }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    act.requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 9);
+                }
+            }
+        });
+        return "ok";
+    }
+
+    @JavascriptInterface
+    public String openSettings() {
+        if (!(ctx instanceof Activity)) return "noactivity";
+        final Activity act = (Activity) ctx;
+        act.runOnUiThread(new Runnable() {
+            public void run() { openAppSettings(act); }
+        });
+        return "ok";
+    }
+
+    private static void openAppSettings(Activity act) {
+        try {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + act.getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+        } catch (Exception ignored) { }
+    }
+
+    @JavascriptInterface
+    public void clear() {
+        db.clear();
+    }
+
+    @JavascriptInterface
+    public int pointCount() {
+        return db.count();
+    }
+
+    // ---- Handkorrekturen ----------------------------------------------------
+
+    /**
+     * Setzt die Fortbewegungsart eines Abschnitts von Hand. mode "auto" nimmt die
+     * Korrektur zurück. Jede Änderung landet im Protokoll und dient als Rückmeldung,
+     * wie gut die automatische Erkennung lag.
+     */
+    @JavascriptInterface
+    public String setMode(String startStr, String endStr, String mode) {
+        try {
+            long start = Long.parseLong(startStr);
+            long end = Long.parseLong(endStr);
+            Log.w("MODE", "request " + start + "-" + end + " -> " + mode);
+            if (end <= start) return "badrange";
+            if ("auto".equals(mode)) {
+                db.clearFix(start, end);
+                Log.w("MODE", "range " + start + "-" + end + " back to automatic");
+                return "ok";
+            }
+            if (!isMode(mode)) return "badmode";
+            String auto = autoModeFor(start, end);
+            db.clearFix(start, end);
+            db.putFix(start, end, mode, auto);
+            Log.w("MODE", "range " + start + "-" + end + " set to " + mode
+                    + " (automatic said " + auto + ")");
+            return "ok";
+        } catch (Exception e) {
+            Log.w("MODE", "failed: " + e);
+            return "error: " + e;
+        }
+    }
+
+    private static boolean isMode(String m) {
+        return Seg.STILL.equals(m) || Seg.WALK.equals(m) || Seg.RUN.equals(m)
+                || Seg.BIKE.equals(m) || Seg.VEHICLE.equals(m) || Seg.UNKNOWN.equals(m);
+    }
+
+    /** Welche Art hatte die Automatik für diesen Zeitraum? Für die Rückmeldung. */
+    private String autoModeFor(long start, long end) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(start);
+        c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
+        long dayStart = c.getTimeInMillis();
+        List<Seg.S> segs = Seg.build(db.range(dayStart, dayStart + 86400000L));
+        for (Seg.S s : segs) {
+            if (s.start <= end && s.end >= start) return s.mode;
+        }
+        return Seg.UNKNOWN;
+    }
+
+    // ---- Protokoll und Diagnose --------------------------------------------
+
+    /** Strecke der zuletzt berechneten Tagesauswertung, die über Lücken überbrückt wurde. */
+    private static long bridgedMeters = 0;
+
+    private boolean batteryUnrestricted() {
+        try {
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            return pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Ein Klick, damit Android die Aufzeichnung nicht im Schlaf abschaltet. */
+    @JavascriptInterface
+    public String requestUnrestricted() {
+        if (!(ctx instanceof Activity)) return "noactivity";
+        final Activity act = (Activity) ctx;
+        act.runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    if (Build.VERSION.SDK_INT >= 23) {
+                        Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Uri.parse("package:" + act.getPackageName()));
+                        act.startActivity(i);
+                        Log.w("BATT", "asked for unrestricted battery");
+                    }
+                } catch (Exception e) {
+                    Log.w("BATT", "request failed: " + e);
+                    openAppSettings(act);
+                }
+            }
+        });
+        return "ok";
+    }
+
+    /** Zustand in einem Satz je Zeile, für die Diagnose-Karte im UI. */
+    @JavascriptInterface
+    public String diag() {
+        boolean fine = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+        boolean gps = false, net = false;
+        try { gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER); } catch (Exception ignored) { }
+        try { net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER); } catch (Exception ignored) { }
+
+        Calendar c = Calendar.getInstance();
+        c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
+        int today = db.range(c.getTimeInMillis(), c.getTimeInMillis() + 86400000L).size();
+
+        long age = TrackService.lastFixMs == 0 ? -1
+                : (System.currentTimeMillis() - TrackService.lastFixMs) / 1000;
+
+        StringBuilder sb = new StringBuilder(256);
+        sb.append('{');
+        sb.append("\"recording\":").append(TrackService.isRunning()).append(',');
+        sb.append("\"fine\":").append(fine).append(',');
+        sb.append("\"coarse\":").append(coarse).append(',');
+        sb.append("\"bg\":").append(bgGranted()).append(',');
+        sb.append("\"gps\":").append(gps).append(',');
+        sb.append("\"net\":").append(net).append(',');
+        sb.append("\"pointsToday\":").append(today).append(',');
+        sb.append("\"fixes\":").append(TrackService.fixes).append(',');
+        sb.append("\"drops\":").append(TrackService.drops).append(',');
+        sb.append("\"gaps\":").append(TrackService.gaps).append(',');
+        sb.append("\"fixAge\":").append(age).append(',');
+        sb.append("\"battery\":").append(batteryUnrestricted()).append(',');
+        sb.append("\"bridged\":").append(bridgedMeters).append(',');
+        sb.append("\"corrections\":").append(db.fixCount()).append(',');
+        sb.append("\"logBytes\":").append(Log.size());
+        return sb.append('}').toString();
+    }
+
+    /** Die letzten Zeilen des Protokolls. */
+    @JavascriptInterface
+    public String logTail(int bytes) {
+        return Log.tail(bytes <= 0 ? 200000 : bytes);
+    }
+
+    @JavascriptInterface
+    public void clearLog() {
+        Log.clear();
+    }
+
+    /** Öffnet das Teilen-Menü mit dem Protokoll als Text, z. B. an Telegram. */
+    @JavascriptInterface
+    public void shareLog() {
+        if (!(ctx instanceof Activity)) return;
+        final Activity act = (Activity) ctx;
+        final String text = "Timeline log (" + Log.size() + " bytes)\n\n" + Log.tail(200000);
+        act.runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("text/plain");
+                    i.putExtra(Intent.EXTRA_SUBJECT, "Timeline log");
+                    i.putExtra(Intent.EXTRA_TEXT, text);
+                    Intent c = Intent.createChooser(i, "Send log");
+                    c.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    act.startActivity(c);
+                    Log.w("LOG", "share sheet opened");
+                } catch (Exception e) {
+                    Log.w("LOG", "share failed: " + e);
+                }
+            }
+        });
+    }
+
+    // ---- Schritte aus Health Connect ---------------------------------------
+
+    /** Zustand der Schrittzählung: ok, denied, unavailable oder error. */
+    @JavascriptInterface
+    public String stepsState() {
+        String s = Health.state(ctx);
+        if ("ok".equals(s) && steps == null && stepsError != null) return "error";
+        return s;
+    }
+
+    /** Öffnet die Freigabeseite von Health Connect. */
+    @JavascriptInterface
+    public String requestSteps() {
+        if (!(ctx instanceof Activity)) return "noactivity";
+        if (!Health.available(ctx)) return "unavailable";
+        // Ist die Freigabeseite nicht da, führt der Knopf in den Store statt ins Nichts.
+        if (!Health.appInstalled(ctx)) {
+            Health.request((Activity) ctx);
+            return "missing";
+        }
+        Health.request((Activity) ctx);
+        return "ok";
+    }
+
+    /**
+     * Liest die Schritte des Tages im Hintergrund. Die Oberfläche fragt im Takt von
+     * wenigen Sekunden neu ab, deshalb reicht es, die Abfrage anzustoßen.
+     */
+    private void ensureSteps(final long from, final long to) {
+        if (!Health.granted(ctx)) { stepsError = "denied"; return; }
+        long now = System.currentTimeMillis();
+        boolean sameDay = steps != null && stepsFrom == from;
+        if (stepsLoading) return;
+        if (sameDay && now - stepsAt < 60000) return;
+        stepsLoading = true;
+        Health.read(ctx, from, to, new Health.Callback() {
+            public void done(List<Health.Chunk> chunks, String error) {
+                stepsLoading = false;
+                stepsAt = System.currentTimeMillis();
+                stepsFrom = from;
+                if (error != null) { stepsError = error; steps = null; return; }
+                stepsError = null;
+                steps = chunks;
+            }
+        });
+    }
+
+    /** Schritte in einem Zeitfenster, -1 wenn unbekannt. */
+    private long stepsBetween(long from, long to) {
+        if (steps == null) return -1;
+        return Health.share(steps, from, to);
+    }
+
+    /** Das Ortsverzeichnis aus dem Paket, einmal je Lauf. */
+    private List<Places.Place> places() {
+        if (places != null) return places;
+        List<Places.Place> out = new java.util.ArrayList<>();
+        try {
+            java.io.InputStream in = ctx.getAssets().open("places_vilsbiburg.txt");
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(in, "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.isEmpty() || line.startsWith("#")) continue;
+                String[] f = line.split(",", 4);
+                if (f.length < 4) continue;
+                Places.Place p = new Places.Place();
+                p.lat = Double.parseDouble(f[0]);
+                p.lon = Double.parseDouble(f[1]);
+                p.kind = f[2];
+                p.name = f[3];
+                out.add(p);
+            }
+            r.close();
+        } catch (Exception e) {
+            // Kein Fehler: die Ortsliste aus dem Paket trägt den Namen ohnehin.
+            Log.w("PLACE", "no plain place list, names come from the map package");
+        }
+        // Ortsverzeichnis aus allen installierten Kartenpaketen ergänzen
+        for (String id : Packs.ids(ctx)) {
+            String json = Packs.read(ctx, id);
+            if (json == null) continue;
+            int i = json.indexOf("\"places\":[");
+            if (i < 0) continue;
+            int j = i + 10;
+            int depth = 1;
+            int end = j;
+            while (end < json.length() && depth > 0) {
+                char c = json.charAt(end);
+                if (c == '[') depth++;
+                else if (c == ']') depth--;
+                end++;
+            }
+            String arr = json.substring(j, Math.max(j, end - 1));
+            // Zeilenweise: [lat,lon,"art","name"],[…]
+            int k = 0;
+            while (true) {
+                int a = arr.indexOf('[', k);
+                if (a < 0) break;
+                int b = arr.indexOf(']', a);
+                if (b < 0) break;
+                String row = arr.substring(a + 1, b);
+                k = b + 1;
+                String[] f = row.split(",", 4);
+                if (f.length < 4) continue;
+                try {
+                    Places.Place pl = new Places.Place();
+                    pl.lat = Double.parseDouble(f[0].trim());
+                    pl.lon = Double.parseDouble(f[1].trim());
+                    pl.kind = f[2].replace("\"", "").trim();
+                    pl.name = f[3].replace("\"", "").trim();
+                    out.add(pl);
+                } catch (Exception ignored) { }
+            }
+        }
+        places = out;
+        Log.w("PLACE", "Ortsverzeichnis geladen: " + out.size());
+        return out;
+    }
+
+    /**
+     * Benennt die Aufenthalte. Erst das Verzeichnis, dann die Regel: der längste
+     * Aufenthalt am Tagesrand ist die eigene Wohnung.
+     */
+    private void nameStops(List<Places.Item> chain) {
+        List<Places.Place> poi = places();
+        Places.Stop longest = null;
+        for (Places.Item it : chain) {
+            if (!it.stop) continue;
+            Places.Place near = Places.nearest(poi, it.at.lat, it.at.lon, 40);
+            if (near != null) { it.at.name = near.name; it.at.kind = near.kind; }
+            if (longest == null || it.at.durMs() > longest.durMs()) longest = it.at;
+        }
+        if (longest == null) return;
+        boolean edge = chain.get(0).stop ? chain.get(0).at == longest
+                : (chain.get(chain.size() - 1).stop && chain.get(chain.size() - 1).at == longest);
+        if ((longest.name == null || longest.name.isEmpty()) && longest.durMs() >= 3 * 3600000L && edge) {
+            longest.name = "Home";
+            longest.kind = "home";
+        }
+        // Eigene Namen schlagen Verzeichnis und Regel: was der Nutzer einmal
+        // benannt hat, bleibt so — auch ein selbst vergebenes „Home".
+        List<String[]> mine = db.places();
+        for (Places.Item it : chain) {
+            if (!it.stop) continue;
+            String own = nearestOwn(mine, it.at.lat, it.at.lon);
+            if (own != null) { it.at.name = own; it.at.kind = "own"; }
+        }
+        for (Places.Item it : chain) {
+            if (!it.stop) continue;
+            if (it.at.name == null || it.at.name.isEmpty()) it.at.name = "Unknown place";
+        }
+    }
+
+    /** Nächster eigener Name innerhalb von 80 Metern, sonst null. */
+    private static String nearestOwn(List<String[]> mine, double lat, double lon) {
+        String best = null;
+        double bestD = 80;
+        for (String[] r : mine) {
+            try {
+                double d = Seg.dist(lat, lon, Double.parseDouble(r[0]), Double.parseDouble(r[1]));
+                if (d < bestD) { bestD = d; best = r[2]; }
+            } catch (Exception ignored) { }
+        }
+        return best;
+    }
+
+
+    /**
+     * Benennt den Ort an dieser Stelle. Leerer Name nimmt die Benennung zurück.
+     * Der Name bleibt auf dem Gerät und gilt für alle Tage.
+     */
+    @JavascriptInterface
+    public String setPlaceName(String latS, String lonS, String name) {
+        try {
+            double lat = Double.parseDouble(latS);
+            double lon = Double.parseDouble(lonS);
+            db.putPlace(lat, lon, name == null ? "" : name.trim());
+            Log.w("PLACE", (name == null || name.trim().isEmpty())
+                    ? "name cleared" : "named " + name.trim());
+            return "ok";
+        } catch (Exception e) {
+            Log.w("PLACE", "rename failed: " + e);
+            return "bad";
+        }
+    }
+
+    // ---- Kartenpakete ------------------------------------------------------
+
+    /** Alle Gebiete, die die App kennt: eingebaut und heruntergeladen. */
+    @JavascriptInterface
+    public String packs() {
+        return Packs.list(ctx);
+    }
+
+    /** Der Inhalt eines Gebiets (Straßen und Orte). */
+    @JavascriptInterface
+    public String packData(String id) {
+        return Packs.read(ctx, id);
+    }
+
+    @JavascriptInterface
+    public String deletePack(String id) {
+        if (Packs.builtin(ctx, id)) return "builtin";
+        return Packs.delete(ctx, id) ? "ok" : "no";
+    }
+
+    /** Katalog der Gebiete, die zum Herunterladen bereitstehen. */
+    @JavascriptInterface
+    public String catalog() {
+        return Fetcher.catalogCache();
+    }
+
+    /** Stößt das Laden des Katalogs an; die Oberfläche fragt danach im Takt. */
+    @JavascriptInterface
+    public String refreshCatalog() {
+        if (!Fetcher.configured()) return "noserver";
+        Fetcher.catalog(ctx, new Fetcher.Callback() {
+            public void done(String result, String error) { }
+        });
+        return "started";
+    }
+
+    @JavascriptInterface
+    public String downloadPack(String id) {
+        if (!Fetcher.configured()) return "noserver";
+        Fetcher.download(ctx, id, new Fetcher.Callback() {
+            public void done(String result, String error) { }
+        });
+        return "ok";
+    }
+
+    @JavascriptInterface
+    public String downloadState() {
+        return Fetcher.stateJson();
+    }
+
+    /** Den Tag als Datei teilen — für andere Apps oder einen Bot. */
+    @JavascriptInterface
+    public void exportDay(String format) {
+        if (!(ctx instanceof Activity)) return;
+        final Activity act = (Activity) ctx;
+        final String text;
+        try {
+            text = Export.day(ctx, db, "gpx".equals(format));
+        } catch (Exception e) {
+            Log.w("EXPORT", "failed: " + e);
+            return;
+        }
+        act.runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("gpx".equals(format) ? "application/gpx+xml" : "application/json");
+                    i.putExtra(Intent.EXTRA_SUBJECT, "Timeline export");
+                    i.putExtra(Intent.EXTRA_TEXT, text);
+                    Intent c = Intent.createChooser(i, "Export day");
+                    c.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    act.startActivity(c);
+                    Log.w("EXPORT", "share sheet opened (" + format + ", " + text.length() + " bytes)");
+                } catch (Exception e) {
+                    Log.w("EXPORT", "share failed: " + e);
+                }
+            }
+        });
+    }
+
+    // ---- Für die API anderer Apps ------------------------------------------
+
+    /**
+     * Tageskette aus bereits geladenen Punkten, samt Handkorrekturen und Namen.
+     * Der Provider reicht das Ergebnis an fremde Apps weiter; deshalb dieselbe
+     * Rechnung wie in der Oberfläche, damit beide dasselbe zeigen.
+     */
+    public List<Places.Item> chainBetween(long start, long end, List<Seg.P> pts) {
+        List<Seg.S> segs = Seg.build(pts);
+        applyFixes(segs, start, end);
+        List<Places.Item> chain = Places.build(segs, pts);
+        nameStops(chain);
+        return chain;
+    }
+
+    /** Schritte aus dem Zwischenspeicher der App; -1, solange nichts gelesen wurde. */
+    public long cachedSteps(long from, long to) {
+        return stepsBetween(from, to);
+    }
+
+    /** Stößt das Lesen der Schritte an, damit ein späterer Aufruf Werte hat. */
+    public void warmSteps(long from, long to) {
+        ensureSteps(from, to);
+    }
+
+    // ---- Aufbau der Tagesantwort -------------------------------------------
+
+    private String dayJson(int year, int month, int dayOfMonth) {
+        Calendar from = Calendar.getInstance();
+        from.set(year, month, dayOfMonth, 0, 0, 0);
+        from.set(Calendar.MILLISECOND, 0);
+        long start = from.getTimeInMillis();
+        long end = start + 86400000L;
+
+        List<Seg.P> pts = db.range(start, end);
+        List<Seg.S> segs = Seg.build(pts);
+        bridgedMeters = Math.round(Seg.bridged);
+        java.util.Map<Seg.S, String> autos = applyFixes(segs, start, end);
+        int corrected = 0;
+        for (Seg.S s : segs) if (!s.mode.equals(autos.get(s))) corrected++;
+
+        ensureSteps(start, end);
+        List<Places.Item> chain = Places.build(segs, pts);
+        nameStops(chain);
+
+        long walk = 0, bike = 0, vehicle = 0, still = 0, unknown = 0, run = 0;
+        for (Seg.S s : segs) {
+            if (Seg.WALK.equals(s.mode)) walk += s.durMs();
+            else if (Seg.RUN.equals(s.mode)) run += s.durMs();
+            else if (Seg.BIKE.equals(s.mode)) bike += s.durMs();
+            else if (Seg.VEHICLE.equals(s.mode)) vehicle += s.durMs();
+            else if (Seg.STILL.equals(s.mode)) still += s.durMs();
+            else unknown += s.durMs();
+        }
+
+        StringBuilder sb = new StringBuilder(1024);
+        sb.append('{');
+        sb.append("\"date\":\"").append(new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(from.getTime())).append("\",");
+        sb.append("\"running\":").append(TrackService.isRunning()).append(',');
+        sb.append("\"bg\":").append(bgGranted()).append(',');
+        sb.append("\"points\":").append(pts.size()).append(',');
+        sb.append("\"segments\":[");
+        for (int i = 0; i < segs.size(); i++) {
+            Seg.S s = segs.get(i);
+            if (i > 0) sb.append(',');
+            sb.append("{\"mode\":\"").append(s.mode).append("\",\"auto\":\"").append(autos.get(s))
+              .append("\",\"start\":").append(s.start)
+              .append(",\"end\":").append(s.end)
+              .append(",\"dist\":").append(Math.round(s.dist)).append('}');
+        }
+        sb.append("],");
+        sb.append("\"chain\":[");
+        for (int i = 0; i < chain.size(); i++) {
+            Places.Item it = chain.get(i);
+            if (i > 0) sb.append(',');
+            if (it.stop) {
+                boolean conf = it.at.name != null && !it.at.name.equals("Unknown place");
+                sb.append("{\"stop\":1,\"name\":\"").append(esc(it.at.name))
+                  .append("\",\"conf\":").append(conf ? 1 : 0)
+                  .append("\",\"kind\":\"").append(esc(it.at.kind == null ? "" : it.at.kind))
+                  .append("\",\"start\":").append(it.at.start)
+                  .append(",\"end\":").append(it.at.end)
+                  .append(",\"lat\":").append(round5(it.at.lat))
+                  .append(",\"lon\":").append(round5(it.at.lon))
+                  .append(",\"steps\":").append(stepsBetween(it.at.start, it.at.end))
+                  .append('}');
+            } else {
+                sb.append("{\"stop\":0,\"mode\":\"").append(it.leg.mode)
+                  .append("\",\"start\":").append(it.leg.start)
+                  .append(",\"end\":").append(it.leg.end)
+                  .append(",\"dist\":").append(Math.round(it.leg.dist))
+                  .append(",\"steps\":").append(stepsBetween(it.leg.start, it.leg.end))
+                  .append(",\"parts\":[");
+                for (int k = 0; k < it.leg.parts.size(); k++) {
+                    Seg.S ps = it.leg.parts.get(k);
+                    if (k > 0) sb.append(',');
+                    sb.append("{\"mode\":\"").append(ps.mode)
+                      .append("\",\"start\":").append(ps.start)
+                      .append(",\"end\":").append(ps.end)
+                      .append(",\"dist\":").append(Math.round(ps.dist))
+                      .append(",\"auto\":\"").append(autos.get(ps)).append("\"}");
+                }
+                sb.append("]}");
+            }
+        }
+        sb.append("],\"stepsState\":\"").append(stepsState()).append("\",");
+        sb.append("\"totals\":{\"walk\":").append(walk / 1000)
+          .append(",\"run\":").append(run / 1000)
+          .append(",\"bike\":").append(bike / 1000)
+          .append(",\"vehicle\":").append(vehicle / 1000)
+          .append(",\"still\":").append(still / 1000)
+          .append(",\"unknown\":").append(unknown / 1000).append("},");
+        sb.append("\"corrected\":").append(corrected).append(',');
+        sb.append("\"path\":[");
+        int step = Math.max(1, pts.size() / 400);
+        boolean first = true;
+        for (int i = 0; i < pts.size(); i += step) {
+            Seg.P p = pts.get(i);
+            if (!first) sb.append(',');
+            first = false;
+            sb.append('[').append(round5(p.lat)).append(',').append(round5(p.lon))
+              .append(',').append(modeCode(p.ts, segs)).append(']');
+        }
+        sb.append("]}");
+        return sb.toString();
+    }
+
+    /**
+     * Wendet gespeicherte Handkorrekturen an und liefert je Abschnitt die Art, die die
+     * Automatik erkannt hatte — damit die Oberfläche „korrigiert" markieren kann.
+     * Eine Korrektur gilt immer für den Abschnitt mit der größten zeitlichen Überdeckung,
+     * damit eine gesetzte Art nicht auf Nachbarabschnitte überspringt.
+     */
+    private java.util.Map<Seg.S, String> applyFixes(List<Seg.S> segs, long from, long to) {
+        java.util.Map<Seg.S, String> autos = new java.util.HashMap<>();
+        for (Seg.S s : segs) autos.put(s, s.mode);
+        List<String[]> fixes = db.fixes(from, to);
+        for (String[] f : fixes) {
+            long fs = Long.parseLong(f[0]), fe = Long.parseLong(f[1]);
+            Seg.S best = null;
+            long bestOverlap = 0;
+            for (Seg.S s : segs) {
+                long overlap = Math.min(fe, s.end) - Math.max(fs, s.start);
+                if (overlap > bestOverlap) { bestOverlap = overlap; best = s; }
+            }
+            if (best != null) best.mode = f[2];
+        }
+        return autos;
+    }
+
+    /** 0 stehen, 1 gehen, 2 laufen, 3 Rad, 4 Fahrzeug, 5 unklar. */
+    private static int modeCode(long ts, List<Seg.S> segs) {
+        for (Seg.S s : segs) if (ts >= s.start && ts <= s.end) {
+            if (Seg.STILL.equals(s.mode)) return 0;
+            if (Seg.WALK.equals(s.mode)) return 1;
+            if (Seg.RUN.equals(s.mode)) return 2;
+            if (Seg.BIKE.equals(s.mode)) return 3;
+            if (Seg.VEHICLE.equals(s.mode)) return 4;
+        }
+        return 5;
+    }
+
+    /** Text für JSON säubern. */
+    private static String esc(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') b.append('\\').append(c);
+            else if (c == '\n') b.append("\\n");
+            else if (c == '\r') b.append("\\r");
+            else if (c == '\t') b.append("\\t");
+            else b.append(c);
+        }
+        return b.toString();
+    }
+
+    private static String round5(double v) {
+        return String.valueOf(Math.round(v * 100000.0) / 100000.0);
+    }
+}

@@ -1,0 +1,20 @@
+{
+ "version": 1,
+ "updated": "2026-12-10",
+ "packages": [
+  {
+   "id": "vilsbiburg",
+   "name": "Vilsbiburg",
+   "level": "city",
+   "parent": "Bayern",
+   "size": 129578,
+   "bbox": [
+    48.395,
+    12.275,
+    48.505,
+    12.44
+   ],
+   "points": 5008
+  }
+ ]
+}

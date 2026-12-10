@@ -1,0 +1,333 @@
+package de.flo.timeline;
+
+import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.location.Location;
+import android.location.LocationRequest;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+
+import java.util.ArrayDeque;
+import java.util.Iterator;
+
+/**
+ * Nimmt Ortung und Sensoren auf, solange die Aufzeichnung läuft.
+ * Nur Framework-Klassen: kein Fused Location Provider, keine Play-Dienste.
+ */
+public class TrackService extends Service implements LocationListener, SensorEventListener {
+
+    public static final String CHANNEL = "tracking";
+    private static final int NOTIF_ID = 41;
+
+    private static volatile boolean running = false;
+
+    // Zähler für das eingebaute Protokoll und die Diagnose-Anzeige
+    public static volatile int fixes = 0, drops = 0, gaps = 0;
+    public static volatile long lastFixMs = 0;
+
+    private long lastStoredMs = 0;
+    private long lastFixLogMs = 0;
+    private boolean gapOpen = false;
+    private long lastBeat = 0;
+    private final Handler beat = new Handler(Looper.getMainLooper());
+
+    private LocationManager lm;
+    private SensorManager sm;
+    private Db db;
+
+    private final ArrayDeque<Long> stepTimes = new ArrayDeque<>();   // Zeitpunkte einzelner Schritte
+    private final ArrayDeque<double[]> accelWindow = new ArrayDeque<>(); // [ts, Betrag]
+
+    private long lastStepMs = 0;
+
+    public static boolean isRunning() { return running; }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        Log.init(this);
+        Log.w("SVC", "created, android " + Build.VERSION.RELEASE + " (api " + Build.VERSION.SDK_INT + ")");
+        db = new Db(this);
+        lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        db.purge(60);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && "de.flo.timeline.STOP".equals(intent.getAction())) {
+            Log.w("SVC", "stop requested by user");
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        Log.w("SVC", "started" + (flags == 0 ? " (fresh)" : " (restarted, flags " + flags + ")"));
+        // Mehrfache Startaufrufe sind harmlos, aber sie würden die Ortung jedes Mal neu
+        // anfordern und damit doppelte Fixes erzeugen. Ein laufender Dienst bleibt wie er ist.
+        if (running) {
+            Log.w("SVC", "start ignored, service already running");
+            return START_STICKY;
+        }
+        startForeground(NOTIF_ID, buildNotification());
+        running = true;
+        prefs().edit().putBoolean("running", true).apply();
+        register();
+        startBeat();
+        return START_STICKY;
+    }
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences("timeline", MODE_PRIVATE);
+    }
+
+    private void register() {
+        // Doppelte Ortungsanfragen beim selben Anbieter liefern denselben Fix zweimal;
+        // deshalb fliegt eine alte Anmeldung raus, bevor neu angefragt wird.
+        try { lm.removeUpdates(this); } catch (Exception ignored) { }
+        boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        Log.w("PERM", "fine=" + fine + " coarse=" + coarse
+                + " background=" + (Build.VERSION.SDK_INT < 29 || checkSelfPermission(
+                        Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                + " notif=" + (Build.VERSION.SDK_INT < 33 || checkSelfPermission(
+                        Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED));
+        if (!fine && !coarse) {
+            Log.w("PERM", "no location permission at all, nothing will be recorded");
+        }
+
+        // GPS zuerst; bei feiner Berechtigung ist der Netzdienst die Rückfallebene
+        ask(LocationManager.GPS_PROVIDER);
+        ask(LocationManager.NETWORK_PROVIDER);
+        ask(LocationManager.PASSIVE_PROVIDER);
+
+        for (String p : lm.getProviders(true)) {
+            try {
+                Log.w("PROV", p + " enabled=" + lm.isProviderEnabled(p)
+                        + " lastFixAge=" + (lm.getLastKnownLocation(p) == null ? "none"
+                        : (System.currentTimeMillis() - lm.getLastKnownLocation(p).getTime()) / 1000 + "s"));
+            } catch (Exception ignored) { }
+        }
+
+        Sensor step = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
+        if (step != null) sm.registerListener(this, step, SensorManager.SENSOR_DELAY_NORMAL);
+        else Log.w("SENS", "no step detector on this device");
+        Sensor acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (acc != null) sm.registerListener(this, acc, SensorManager.SENSOR_DELAY_UI);
+        else Log.w("SENS", "no accelerometer on this device");
+    }
+
+    /** Fordert Ortung für einen Anbieter an und protokolliert, was daraus wird. */
+    private void ask(String provider) {
+        try {
+            if (lm.getProvider(provider) == null) {
+                Log.w("PROV", provider + " not present");
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 31) {
+                // Ab Android 31 nimmt das System eine LocationRequest entgegen; die alte
+                // Variante mit Millisekunden wird im Hintergrund gedrosselt. Die Güte
+                // muss zum Anbieter passen: GPS darf hochgenau, Netz nur grob.
+                boolean gps = LocationManager.GPS_PROVIDER.equals(provider);
+                LocationRequest req = new LocationRequest.Builder(gps ? 5000 : 60000)
+                        .setMinUpdateIntervalMillis(gps ? 3000 : 30000)
+                        .setMinUpdateDistanceMeters(gps ? 5 : 50)
+                        .setMaxUpdateDelayMillis(gps ? 15000 : 120000)
+                        .setQuality(gps ? LocationRequest.QUALITY_HIGH_ACCURACY
+                                        : LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
+                        .build();
+                lm.requestLocationUpdates(provider, req, getMainExecutor(), this);
+                Log.w("PROV", provider + " requested (modern, " + (gps ? "5 s / 5 m / high" : "60 s / 50 m / balanced") + ")");
+            } else {
+                lm.requestLocationUpdates(provider, 3000, 5f, this);
+                Log.w("PROV", provider + " requested (3 s / 5 m, legacy)");
+            }
+        } catch (SecurityException e) {
+            Log.w("PROV", provider + " refused: " + e.getMessage());
+        } catch (Exception e) {
+            Log.w("PROV", provider + " failed: " + e);
+        }
+    }
+
+    /** Alle 60 s ein Lebenszeichen, damit auch Funkstille erkennbar ist. */
+    private void startBeat() {
+        beat.removeCallbacksAndMessages(null);
+        beat.postDelayed(new Runnable() {
+            public void run() {
+                if (!running) return;
+                long age = lastFixMs == 0 ? -1 : (System.currentTimeMillis() - lastFixMs) / 1000;
+                Log.w("BEAT", "fixes=" + fixes + " drops=" + drops + " gaps=" + gaps
+                        + " lastFixAge=" + (age < 0 ? "none" : age + "s")
+                        + " points=" + db.count());
+                // Eine Lücke wird notiert, wenn sie beginnt. Sonst sieht man im Protokoll
+                // nur, dass irgendwann wieder etwas kam, aber nicht, seit wann es fehlt.
+                if (age > 300 && !gapOpen) {
+                    gapOpen = true;
+                    Log.w("GAP", "no accepted fix for " + age + " s (open)");
+                }
+                beat.postDelayed(this, 60000);
+            }
+        }, 60000);
+    }
+
+    private void unregister() {
+        try { lm.removeUpdates(this); } catch (Exception ignored) { }
+        sm.unregisterListener(this);
+    }
+
+    @Override
+    public void onDestroy() {
+        Log.w("SVC", "destroyed after " + fixes + " fixes, " + drops + " dropped, " + gaps + " gaps");
+        beat.removeCallbacksAndMessages(null);
+        running = false;
+        prefs().edit().putBoolean("running", false).apply();
+        unregister();
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) { return null; }
+
+    /** Wird gerufen, wenn die App aus der Übersicht gewischt wird. */
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        Log.w("SVC", "task removed from recents, recording=" + prefs().getBoolean("running", false));
+        super.onTaskRemoved(rootIntent);
+    }
+
+    // ---- Ortung -------------------------------------------------------------
+
+    @Override
+    public void onLocationChanged(Location loc) {
+        long ts = loc.getTime() == 0 ? System.currentTimeMillis() : loc.getTime();
+        if (!loc.hasAccuracy()) { drops++; Log.w("DROP", "no accuracy, " + loc.getProvider()); return; }
+        // Güte-Grenze wandert mit der Wartezeit: solange feine Punkte kommen, bleibt sie
+        // streng; nach Minuten ohne Punkt wird auch ein grober Fix genommen, sonst
+        // entstehen Löcher, in denen drinnen gar nichts mehr gespeichert wird.
+        long sinceStore = lastStoredMs == 0 ? Long.MAX_VALUE : ts - lastStoredMs;
+        double limit = 120;
+        if (sinceStore > 420000) limit = 500;
+        else if (sinceStore > 180000) limit = 250;
+        if (loc.getAccuracy() > limit) {
+            drops++;
+            Log.w("DROP", "accuracy " + Math.round(loc.getAccuracy()) + " m, " + loc.getProvider()
+                    + " (limit " + Math.round(limit) + ")");
+            return;
+        }
+        if (lastStoredMs > 0 && ts - lastStoredMs > 120000) {
+            gaps++;
+            Log.w("GAP", "no fix for " + ((ts - lastStoredMs) / 1000) + " s, next fix from " + loc.getProvider());
+        }
+        lastStoredMs = ts;
+        lastFixMs = System.currentTimeMillis();
+        gapOpen = false;
+        fixes++;
+        double spd = loc.hasSpeed() ? loc.getSpeed() : 0;
+        store(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(), spd);
+        // Einzelfix nur alle 15 s protokollieren, sonst läuft das Protokoll voll
+        if (System.currentTimeMillis() - lastFixLogMs > 15000) {
+            lastFixLogMs = System.currentTimeMillis();
+            Log.w("FIX", loc.getProvider() + " acc=" + Math.round(loc.getAccuracy())
+                    + " spd=" + Math.round(spd * 10) / 10.0
+                    + " cad=" + cadence(ts) + " mot=" + Math.round(motion() * 100) / 100.0);
+        }
+    }
+
+    @Override public void onProviderEnabled(String provider) { Log.w("PROV", provider + " now enabled"); }
+    @Override public void onProviderDisabled(String provider) { Log.w("PROV", provider + " now disabled"); }
+    @Override public void onStatusChanged(String provider, int status, Bundle extras) { }
+
+    private void store(long ts, double lat, double lon, double acc, double spd) {
+        db.insert(ts, lat, lon, acc, spd, cadence(ts), motion());
+    }
+
+    // ---- Sensoren -----------------------------------------------------------
+
+    @Override
+    public void onSensorChanged(SensorEvent e) {
+        long now = System.currentTimeMillis();
+        if (e.sensor.getType() == Sensor.TYPE_STEP_DETECTOR) {
+            lastStepMs = now;
+            stepTimes.addLast(now);
+            trim(now);
+        } else if (e.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
+            double x = e.values[0], y = e.values[1], z = e.values[2];
+            double mag = Math.sqrt(x * x + y * y + z * z);
+            accelWindow.addLast(new double[]{now, mag});
+            while (!accelWindow.isEmpty() && now - accelWindow.peekFirst()[0] > 2000)
+                accelWindow.removeFirst();
+        }
+    }
+
+    @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+
+    private void trim(long now) {
+        while (!stepTimes.isEmpty() && now - stepTimes.peekFirst() > 90000)
+            stepTimes.removeFirst();
+    }
+
+    /** Schritte pro Minute im letzten 60-Sekunden-Fenster. */
+    private int cadence(long now) {
+        trim(now);
+        int n = 0;
+        for (Iterator<Long> it = stepTimes.descendingIterator(); it.hasNext(); ) {
+            if (now - it.next() <= 60000) n++; else break;
+        }
+        return n;
+    }
+
+    /** Streuung der Beschleunigung im letzten Fenster: 0 ruhig, > 1 lebhaft. */
+    private double motion() {
+        int n = accelWindow.size();
+        if (n < 8) return 0;
+        double sum = 0;
+        for (double[] v : accelWindow) sum += v[1];
+        double mean = sum / n;
+        double sq = 0;
+        for (double[] v : accelWindow) { double d = v[1] - mean; sq += d * d; }
+        return Math.sqrt(sq / n);
+    }
+
+    // ---- Benachrichtigung ---------------------------------------------------
+
+    private Notification buildNotification() {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "Recording", NotificationManager.IMPORTANCE_LOW);
+            ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
+        }
+        Intent open = new Intent(this, MainActivity.class);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
+        Intent stop = new Intent(this, TrackService.class);
+        stop.setAction("de.flo.timeline.STOP");
+        PendingIntent stopPi = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_IMMUTABLE);
+
+        return new Notification.Builder(this, CHANNEL)
+                .setContentTitle("Recording your day")
+                .setContentText("Location stays on this phone.")
+                .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                .setOngoing(true)
+                .setContentIntent(pi)
+                .addAction(new Notification.Action.Builder(
+                        android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPi).build())
+                .build();
+    }
+}

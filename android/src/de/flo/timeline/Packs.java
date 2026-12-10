@@ -1,0 +1,165 @@
+package de.flo.timeline;
+
+import android.content.Context;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+
+/**
+ * Kartenpakete: ein Gebiet je Datei. Im Paket liegt ein eingebautes Gebiet
+ * (Vilsbiburg), weitere kommen über den Download oder als Datei dazu.
+ */
+public class Packs {
+
+    private static File dir(Context c) {
+        File d = new File(c.getFilesDir(), "packs");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    private static File file(Context c, String id) {
+        return new File(dir(c), id.replaceAll("[^a-zA-Z0-9_-]", "") + ".json");
+    }
+
+    /** Kennungen aller verfügbaren Gebiete, eingebaute zuerst. */
+    public static java.util.List<String> ids(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            String[] a = c.getAssets().list("");
+            if (a != null) {
+                for (String n : a) {
+                    if (n.startsWith("pack_") && n.endsWith(".json")) {
+                        out.add(n.substring(5, n.length() - 5));
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
+        File[] fs = dir(c).listFiles();
+        if (fs != null) {
+            for (File f : fs) {
+                String n = f.getName();
+                if (!n.endsWith(".json")) continue;
+                String id = n.substring(0, n.length() - 5);
+                if (!out.contains(id)) out.add(id);
+            }
+        }
+        return out;
+    }
+
+    public static long size(Context c, String id) {
+        File f = file(c, id);
+        if (f.exists()) return f.length();
+        try {
+            InputStream in = c.getAssets().open("pack_" + id + ".json");
+            long n = in.available();
+            in.close();
+            return n;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public static boolean installed(Context c, String id) {
+        return file(c, id).exists();
+    }
+
+    public static boolean builtin(Context c, String id) {
+        try {
+            InputStream in = c.getAssets().open("pack_" + id + ".json");
+            in.close();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Der Inhalt eines Pakets, oder null. */
+    public static String read(Context c, String id) {
+        try {
+            File f = file(c, id);
+            if (f.exists()) return slurp(new FileInputStream(f));
+            InputStream in = c.getAssets().open("pack_" + id + ".json");
+            return slurp(in);
+        } catch (Exception e) {
+            Log.w("PACK", "read " + id + " failed: " + e);
+            return null;
+        }
+    }
+
+    /** Legt ein Paket ab; die Kennung steht im Inhalt. */
+    public static String install(Context c, String json) {
+        String id = field(json, "id");
+        if (id == null || id.isEmpty()) return "noid";
+        try {
+            FileOutputStream o = new FileOutputStream(file(c, id));
+            o.write(json.getBytes("UTF-8"));
+            o.close();
+            Log.w("PACK", "installed " + id + " (" + json.length() / 1024 + " KB)");
+            return "ok";
+        } catch (Exception e) {
+            Log.w("PACK", "install failed: " + e);
+            return "error: " + e;
+        }
+    }
+
+    public static boolean delete(Context c, String id) {
+        boolean ok = file(c, id).delete();
+        Log.w("PACK", "delete " + id + ": " + ok);
+        return ok;
+    }
+
+    /** Liste für die Oberfläche. */
+    public static String list(Context c) {
+        StringBuilder sb = new StringBuilder("[");
+        boolean first = true;
+        for (String id : ids(c)) {
+            String head = read(c, id);
+            if (head == null) continue;
+            if (!first) sb.append(',');
+            first = false;
+            sb.append("{\"id\":\"").append(id)
+              .append("\",\"name\":\"").append(json(field(head, "name")))
+              .append("\",\"level\":\"").append(json(field(head, "level")))
+              .append("\",\"parent\":\"").append(json(field(head, "parent")))
+              .append("\",\"size\":").append(size(c, id))
+              .append(",\"builtin\":").append(builtin(c, id))
+              .append('}');
+        }
+        return sb.append(']').toString();
+    }
+
+    /** Kurzer Blick in den Kopf einer JSON-Datei, ohne sie ganz zu lesen. */
+    static String field(String json, String key) {
+        if (json == null) return "";
+        String k = "\"" + key + "\":";
+        int i = json.indexOf(k);
+        if (i < 0) return "";
+        i += k.length();
+        while (i < json.length() && json.charAt(i) == ' ') i++;
+        if (i >= json.length()) return "";
+        if (json.charAt(i) == '"') {
+            int e = json.indexOf('"', i + 1);
+            return e < 0 ? "" : json.substring(i + 1, e);
+        }
+        int e = i;
+        while (e < json.length() && "-0123456789.".indexOf(json.charAt(e)) >= 0) e++;
+        return json.substring(i, Math.min(e, json.length()));
+    }
+
+    private static String json(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    private static String slurp(InputStream in) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(65536);
+        byte[] buf = new byte[32768];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        return out.toString("UTF-8");
+    }
+}

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timeline — places</title>
+<style>
+  :root{
+    --bg:#0E1116; --card:#151B23; --line:#232B36; --text:#E8EDF2; --sub:#7E8A99;
+    --acc:#5BE49B; --veh:#B08BFF; --bike:#56CCF2;
+  }
+  *{box-sizing:border-box; -webkit-font-smoothing:antialiased}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+    padding:22px 16px 30px;
+  }
+  .top{display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px}
+  h1{font-size:23px; font-weight:700; margin:0; letter-spacing:-.02em}
+  .sub{color:var(--sub); font-size:12.5px; margin:3px 0 0}
+  .pill{
+    font-size:11.5px; font-weight:600; padding:5px 11px; border-radius:999px;
+    background:#151B23; color:#A7B3C0; border:1px solid #2C3644;
+    display:inline-flex; align-items:center; gap:6px;
+  }
+  .pill i{width:6px; height:6px; border-radius:50%; background:var(--acc); box-shadow:0 0 6px rgba(91,228,155,.7)}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 18px 20px; margin-bottom:14px}
+  .big{font-size:34px; font-weight:700; letter-spacing:-.03em; line-height:1}
+  .big small{font-size:13px; font-weight:500; color:var(--sub); letter-spacing:0}
+  .meta{display:flex; gap:18px; margin-top:10px; color:var(--sub); font-size:12.5px}
+  .meta b{color:var(--text); font-weight:650}
+
+  .chain{padding:2px 2px 0}
+  .node{display:flex; align-items:center; gap:14px}
+  .dot{
+    width:50px; height:50px; border-radius:50%; flex:none;
+    display:flex; align-items:center; justify-content:center;
+    background:#101720; border:1.5px solid #2E3946; color:#A7B3C0;
+  }
+  .node .what{min-width:0; flex:1}
+  .node .name{font-size:15.5px; font-weight:650; letter-spacing:-.01em}
+  .node .line{color:var(--sub); font-size:12.5px; margin-top:3px}
+  .node .line em{font-style:normal; color:#98A4B2}
+  .steps{flex:none; text-align:right; font-size:11.5px; color:var(--sub); line-height:1.25}
+  .steps b{display:block; color:var(--text); font-size:14.5px; font-weight:650}
+
+  .link{display:flex; align-items:stretch; gap:14px; padding:6px 0}
+  .rail{width:50px; flex:none; display:flex; justify-content:center}
+  .rail i{display:block; width:3px; border-radius:3px; background:#2E3946}
+  .rail i.walk{background:var(--acc)}
+  .rail i.vehicle{background:var(--veh)}
+  .rail i.bike{background:var(--bike)}
+  .link .what{display:flex; align-items:center; gap:10px; flex:1; padding:7px 0; flex-wrap:wrap}
+  .badge{
+    font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px;
+    border:1px solid var(--line); color:var(--sub); background:#111820;
+  }
+  .badge.walk{color:var(--acc); border-color:#1E3A2A; background:#101A14}
+  .badge.vehicle{color:#C9B3FF; border-color:#332C4A; background:#161327}
+  .link .txt{color:var(--sub); font-size:12.5px}
+  .link .txt b{color:var(--text); font-weight:600}
+  .now{display:flex; gap:14px; align-items:center; padding-top:10px}
+  .now .rail{width:50px; display:flex; justify-content:center}
+  .now .rail i{width:3px; height:18px; border-radius:3px; background:linear-gradient(#2E3946,#0E1116)}
+  .now .lbl{color:#98A4B2; font-size:11.5px; letter-spacing:.02em; display:flex; align-items:center; gap:7px}
+  .now .lbl b{width:7px; height:7px; border-radius:50%; background:var(--acc); box-shadow:0 0 7px rgba(91,228,155,.8)}
+  .note{color:var(--sub); font-size:11.5px; text-align:center; margin-top:14px; line-height:1.6}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div>
+    <h1>Timeline</h1>
+    <p class="sub">Thursday, 10 December</p>
+  </div>
+  <div class="pill"><i></i>recording</div>
+</div>
+
+<div class="card">
+  <div class="big">7.2 <small>km today</small></div>
+  <div class="meta"><span><b>3</b> stops</span><span><b>2</b> trips</span><span><b>5,160</b> steps</span></div>
+</div>
+
+<div class="card">
+  <div class="chain">
+
+    <div class="node">
+      <div class="dot">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+             stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4.6l8 6.6"/><path d="M6.6 9.9V19h10.8V9.9"/></svg>
+      </div>
+      <div class="what">
+        <div class="name">Home</div>
+        <div class="line">07:12 – 12:20 · <em>5 h 08 min</em></div>
+      </div>
+      <div class="steps"><b>1,842</b>steps</div>
+    </div>
+
+    <div class="link">
+      <div class="rail"><i class="walk"></i></div>
+      <div class="what">
+        <span class="badge walk">Walk</span>
+        <span class="txt"><b>1.1 km</b> · 14 min · 1,150 steps</span>
+      </div>
+    </div>
+
+    <div class="node">
+      <div class="dot">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+             stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.6 6 4.9h12l1.5 4.7"/><path d="M4.5 9.6h15V19h-15z"/><path d="M9.6 19v-4.4h4.8V19"/></svg>
+      </div>
+      <div class="what">
+        <div class="name">Baumarkt</div>
+        <div class="line">12:34 – 13:26 · <em>52 min</em></div>
+      </div>
+      <div class="steps"><b>964</b>steps</div>
+    </div>
+
+    <div class="link">
+      <div class="rail"><i class="vehicle"></i></div>
+      <div class="what">
+        <span class="badge vehicle">Drive</span>
+        <span class="txt"><b>6.1 km</b> · 12 min</span>
+      </div>
+    </div>
+
+    <div class="node">
+      <div class="dot">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+             stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4.6l8 6.6"/><path d="M6.6 9.9V19h10.8V9.9"/></svg>
+      </div>
+      <div class="what">
+        <div class="name">Home</div>
+        <div class="line">13:38 – now · <em>2 h 41 min</em></div>
+      </div>
+      <div class="steps"><b>1,204</b>steps</div>
+    </div>
+
+    <div class="now">
+      <div class="rail"><i></i></div>
+      <span class="lbl"><b></b>still here</span>
+    </div>
+
+  </div>
+</div>
+
+<p class="note">Places from your own positions · steps from the phone · nothing leaves the device</p>
+
+</body>
+</html>
