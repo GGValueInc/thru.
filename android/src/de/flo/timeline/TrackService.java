@@ -182,6 +182,9 @@ public class TrackService extends Service implements LocationListener, SensorEve
         beat.postDelayed(new Runnable() {
             public void run() {
                 if (!running) return;
+                // Lebenszeichen für den Wachhund: er startet den Dienst nur neu, wenn dieses
+                // Zeichen zu alt ist. Sonst würde er ihn im Zehn-Minuten-Takt erfolglos anstoßen.
+                prefs().edit().putLong("beatAt", System.currentTimeMillis()).apply();
                 long age = lastFixMs == 0 ? -1 : (System.currentTimeMillis() - lastFixMs) / 1000;
                 Log.w("BEAT", "fixes=" + fixes + " drops=" + drops + " gaps=" + gaps
                         + " lastFixAge=" + (age < 0 ? "none" : age + "s")
