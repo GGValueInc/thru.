@@ -111,24 +111,30 @@ public class Packs {
         return ok;
     }
 
-    /** Liste für die Oberfläche. */
+    /**
+     * Liste für die Oberfläche. Mit org.json gebaut: Namen aus Kartenpaketen kommen von
+     * OpenStreetMap und dürfen die Antwort nicht zerstören können.
+     */
     public static String list(Context c) {
-        StringBuilder sb = new StringBuilder("[");
-        boolean first = true;
+        org.json.JSONArray arr = new org.json.JSONArray();
         for (String id : ids(c)) {
             String head = read(c, id);
             if (head == null) continue;
-            if (!first) sb.append(',');
-            first = false;
-            sb.append("{\"id\":\"").append(id)
-              .append("\",\"name\":\"").append(json(field(head, "name")))
-              .append("\",\"level\":\"").append(json(field(head, "level")))
-              .append("\",\"parent\":\"").append(json(field(head, "parent")))
-              .append("\",\"size\":").append(size(c, id))
-              .append(",\"builtin\":").append(builtin(c, id))
-              .append('}');
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("id", id);
+                String nm = field(head, "name"), lv = field(head, "level"), pa = field(head, "parent");
+                o.put("name", nm == null ? "" : nm);
+                o.put("level", lv == null ? "" : lv);
+                o.put("parent", pa == null ? "" : pa);
+                o.put("size", size(c, id));
+                o.put("builtin", builtin(c, id));
+                arr.put(o);
+            } catch (org.json.JSONException e) {
+                Log.w("PACK", "list entry " + id + " skipped: " + e.getMessage());
+            }
         }
-        return sb.append(']').toString();
+        return arr.toString();
     }
 
     /** Kurzer Blick in den Kopf einer JSON-Datei, ohne sie ganz zu lesen. */

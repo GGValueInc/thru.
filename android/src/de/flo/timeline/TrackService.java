@@ -94,8 +94,8 @@ public class TrackService extends Service implements LocationListener, SensorEve
             Log.w("SVC", "start ignored, service already running");
             return START_STICKY;
         }
+        prefs().edit().putBoolean("running", true).commit();
         running = true;
-        prefs().edit().putBoolean("running", true).apply();
         register();
         startBeat();
         return START_STICKY;

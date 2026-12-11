@@ -427,11 +427,14 @@
       if (x < minx) minx = x; if (x > maxx) maxx = x;
       if (y < miny) miny = y; if (y > maxy) maxy = y;
     };
-    if (path && path.length > 1) {
+    if (path && path.length) {
       for (const [la, lo] of path) add((lo - lo1) * kx, (la2 - la));
     } else {
-      // ohne Weg: Mitte des Ortes, rund zwei Kilometer breit
-      const cx = (12.3536 - lo1) * kx, cy = (la2 - 48.4483);
+      // Ohne Weg: der letzte bekannte Ort des Geräts. Fehlt auch der, die Mitte des
+      // geladenen Pakets. Ein fest verdrahteter Ort wäre für jeden anderen falsch.
+      let la = (la1 + la2) / 2, lo = (lo1 + lo2) / 2;
+      if (HOME && HOME.lat != null && HOME.lon != null) { la = HOME.lat; lo = HOME.lon; }
+      const cx = (lo - lo1) * kx, cy = (la2 - la);
       add(cx - 0.011, cy - 0.009); add(cx + 0.011, cy + 0.009);
     }
     const minSpan = 0.010;   // rund 1,1 km, damit ein kurzer Weg nicht riesig gezoomt wird
@@ -457,7 +460,7 @@
     g.fillStyle = '#11161D'; g.fillRect(0, 0, w, h);
     if (view.w !== w || view.h !== h) { view.w = w; view.h = h; fitted = false; }
     // Auch ohne Straßen muss der Ausschnitt auf den Weg passen, sonst landet er außerhalb.
-    if (!fitted && MAP && (proj.length || (path && path.length > 1))) { fitted = true; focusOn(path); }
+    if (!fitted && MAP && (proj.length || (path && path.length))) { fitted = true; focusOn(path); }
 
     const k = view.base * view.k;
     const X = x => x * k + view.ox, Y = y => y * k + view.oy;
@@ -482,7 +485,7 @@
     }
 
     // eigener Weg, abschnittsweise in der Farbe der Fortbewegungsart
-    if (path && path.length > 1 && MAP) {
+    if (path && path.length && MAP) {
       const [la1, lo1] = MAP.bbox;
       const kx = Math.cos((la1 + MAP.bbox[2]) / 2 * Math.PI / 180);
       const P = path.filter(insideMap).map(p => [
@@ -496,6 +499,11 @@
         g.lineTo(P[i][0], P[i][1]);
         g.strokeStyle = COL[P[i][2]] || '#5BE49B';
         g.stroke();
+      }
+      if (P.length === 1) {
+        g.fillStyle = COL[P[0][2]] || '#5BE49B';
+        g.beginPath(); g.arc(P[0][0], P[0][1], 5, 0, 7); g.fill();
+        return;
       }
       if (P.length < 2) return;
       const st = P[0], en = P[P.length-1];
@@ -851,6 +859,11 @@
       $('hcText').textContent = 'This phone has the step service, but not the Health Connect app that '
         + 'asks for permission. Install it once, then every stay and every trip gets its own step count.';
       $('btnHc').textContent = 'Get Health Connect';
+    } else if (st === 'error') {
+      hc.style.display = 'block';
+      $('hcText').textContent = 'Health Connect could not be read. The steps are missing until the '
+        + 'next attempt; everything else works. If it stays like this, send the log.';
+      $('btnHc').textContent = 'Try again';
     } else if (st === 'unavailable') {
       hc.style.display = 'block';
       $('hcText').textContent = 'This phone does not offer Health Connect. Steps stay empty; '

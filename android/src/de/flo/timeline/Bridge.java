@@ -692,16 +692,26 @@ public class Bridge {
         Calendar from = Calendar.getInstance();
         from.set(year, month, dayOfMonth, 0, 0, 0);
         from.set(Calendar.MILLISECOND, 0);
-        StringBuilder sb = new StringBuilder(256);
-        sb.append("{\"date\":\"").append(new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(from.getTime()))
-          .append("\",\"error\":\"").append(esc(String.valueOf(t)))
-          .append("\",\"running\":").append(TrackService.isRunning())
-          .append(",\"bg\":").append(bgGranted())
-          .append(",\"points\":0,\"segments\":[],\"chain\":[],\"path\":[]")
-          .append(",\"stepsState\":\"").append("unavailable")
-          .append("\",\"totals\":{\"walk\":0,\"run\":0,\"bike\":0,\"vehicle\":0,\"still\":0,\"unknown\":0}")
-          .append(",\"corrected\":0}");
-        return sb.toString();
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("date", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(from.getTime()));
+            o.put("error", String.valueOf(t));
+            o.put("running", TrackService.isRunning());
+            o.put("bg", bgGranted());
+            o.put("points", 0);
+            o.put("segments", new org.json.JSONArray());
+            o.put("chain", new org.json.JSONArray());
+            o.put("path", new org.json.JSONArray());
+            o.put("stepsState", "unavailable");
+            org.json.JSONObject totals = new org.json.JSONObject();
+            totals.put("walk", 0); totals.put("run", 0); totals.put("bike", 0);
+            totals.put("vehicle", 0); totals.put("still", 0); totals.put("unknown", 0);
+            o.put("totals", totals);
+            o.put("corrected", 0);
+            return o.toString();
+        } catch (org.json.JSONException e) {
+            return "{\"error\":\"day failed\",\"chain\":[],\"segments\":[],\"path\":[]}";
+        }
     }
 
     private String dayJsonUnsafe(int year, int month, int dayOfMonth) {
@@ -709,7 +719,11 @@ public class Bridge {
         from.set(year, month, dayOfMonth, 0, 0, 0);
         from.set(Calendar.MILLISECOND, 0);
         long start = from.getTimeInMillis();
-        long end = start + 86400000L;
+        // Die Tageslänge ist nicht immer 24 Stunden: an der Zeitumstellung hat ein Tag
+        // 23 oder 25 Stunden. Über den Kalender gerechnet stimmen die Grenzen trotzdem.
+        java.util.Calendar to = (java.util.Calendar) from.clone();
+        to.add(java.util.Calendar.DAY_OF_MONTH, 1);
+        long end = to.getTimeInMillis();
 
         List<Seg.P> pts = db.range(start, end);
         List<Seg.S> segs = Seg.build(pts);
