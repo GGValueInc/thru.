@@ -138,6 +138,14 @@
   .editrow button{width:auto; margin:0; padding:7px 11px; font-size:12px; font-weight:650; border-radius:9px}
   .editrow .savename{background:var(--acc); color:#08210F}
   .editrow .cancelname{background:transparent; color:var(--sub); border:1px solid var(--line)}
+  .sugg{display:flex; flex-direction:column; gap:5px; margin-top:6px}
+  .sugg button{
+    width:auto; margin:0; padding:8px 10px; font-size:12.5px; font-weight:600; border-radius:9px;
+    background:#111A22; border:1px solid var(--line); color:var(--txt);
+    display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:left;
+  }
+  .sugg button b{color:var(--sub); font-weight:500; font-size:11.5px; white-space:nowrap}
+  .sugg button.own{border-color:#2F5B44}
   .note{color:var(--sub); font-size:12px; text-align:center; margin-top:20px; line-height:1.6}
   .note b{color:var(--acc); font-weight:600}
   /* Einrichtung beim ersten Start */
@@ -588,12 +596,13 @@
         <div class="circ">${iconFor(it.kind)}</div>
         <div class="what">
           <div class="name"><span class="nmTxt">${esc(it.name)}</span><span class="pen">&#9998;</span>${conf ? '' : '<span class="unconf">unconfirmed</span>'}</div>
-          <div class="line">${hhmm(it.start)} – ${open ? 'now' : hhmm(it.end)} · ${dur(Math.round((it.end - it.start)/1000))}</div>
+          <div class="line">${hhmm(it.start)} – ${open ? 'now' : hhmm(it.end)} · ${dur(Math.round((it.end - it.start)/1000))}${it.visits > 1 ? ' · ' + it.visits + ' visits' : ''}</div>
           <div class="editrow" style="display:none">
             <input class="namein" type="text" value="${val}" placeholder="Name this place" maxlength="40">
             <button class="savename">Save</button>
             <button class="cancelname">Cancel</button>
           </div>
+          <div class="sugg" style="display:none"></div>
         </div>
         <div class="steps">${steps}</div>
       </div>`;
@@ -940,6 +949,25 @@
       // Mit offener Tastatur liegt das Feld sonst unter dem Tastenfeld.
       try { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { row.scrollIntoView(); }
     }
+    showSuggestions(node);
+  }
+
+  /**
+   * Namensvorschläge unter dem Eingabefeld: eigene Namen und Orte aus dem Kartenpaket
+   * im Umkreis von 300 Metern, der nächste zuerst. Ein Tipp übernimmt den Namen sofort.
+   */
+  function showSuggestions(node) {
+    const box = node.querySelector('.sugg');
+    if (!box) return;
+    let list = [];
+    try { list = JSON.parse(A.suggest(node.dataset.lat, node.dataset.lon) || '[]'); }
+    catch (e) { note('place suggestions failed: ' + e); list = []; }
+    if (!list || !list.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
+    list.sort((a, b) => (a.dist || 0) - (b.dist || 0));   // der nächste Ort zuerst
+    box.innerHTML = list.map(s =>
+      `<button class="sug${s.own ? ' own' : ''}" data-name="${esc(s.name)}">` +
+      `<span>${esc(s.name)}</span><b>${s.dist} m</b></button>`).join('');
+    box.style.display = 'flex';
   }
 
   /** Nach einem Neuzeichnen das offene Feld wieder öffnen. */
@@ -956,6 +984,8 @@
       if (n) {
         const row = n.querySelector('.editrow');
         if (row) row.style.display = 'none';
+        const box = n.querySelector('.sugg');
+        if (box) { box.style.display = 'none'; box.innerHTML = ''; }
         const line = n.querySelector('.line');
         if (line) line.style.display = '';
       }
@@ -980,6 +1010,16 @@
       return;
     }
     if (e.target.closest('.cancelname')) { closeEditor(); return; }
+    const sug = e.target.closest('.sug');
+    if (sug) {
+      const val = sug.dataset.name;
+      busyUntil = Date.now() + 1500;
+      say('place renamed: ' + val);
+      A.setPlaceName(node.dataset.lat, node.dataset.lon, val);
+      editingKey = null;
+      setTimeout(() => { busyUntil = 0; refresh(true); }, 350);
+      return;
+    }
     if (!e.target.closest('.name')) return;
 
     if (editingKey != null && editingKey !== node.dataset.start) closeEditor(true);

@@ -17,6 +17,8 @@ public class Places {
         public String name;          // Name aus dem Ortsverzeichnis, sonst leer
         public String kind;          // shop, amenity, … (leer, wenn unbekannt)
         public long steps = -1;      // Schritte während des Aufenthalts, -1 = unbekannt
+        public int visits = 1;       // wie viele Besuche hier zusammengefasst sind
+        public double spread;        // größter Abstand eines Punktes zum Mittelpunkt (Meter)
 
         public long durMs() { return end - start; }
     }
@@ -92,6 +94,33 @@ public class Places {
         return out;
     }
 
+    /**
+     * Fasst aufeinanderfolgende Aufenthalte am selben Ort zusammen, solange dazwischen
+     * nur ein Zucken liegt. Flos Fall: fünfmal „Home" hintereinander, weil die Ortung im
+     * Haus pendelt und zwischen zwei Besuchen kleine Wege erfindet. Ein echter Weg
+     * (über 250 Meter oder länger als eine Viertelstunde) trennt die Aufenthalte weiterhin.
+     */
+    public static void mergeSamePlace(List<Item> chain) {
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (int i = 0; i + 2 < chain.size(); i++) {
+                Item a = chain.get(i), b = chain.get(i + 1), c = chain.get(i + 2);
+                if (!a.stop || b.stop || !c.stop) continue;
+                String na = a.at.name, nc = c.at.name;
+                if (na == null || nc == null || na.isEmpty() || !na.equals(nc)) continue;
+                if (b.leg.dist > 250 || b.leg.durMs() > 15 * 60 * 1000L) continue;
+                a.at.end = c.at.end;
+                a.at.n += c.at.n;
+                a.at.visits += c.at.visits;
+                chain.remove(i + 2);
+                chain.remove(i + 1);
+                changed = true;
+                break;
+            }
+        }
+    }
+
     private static Item item(Stop s) { Item i = new Item(); i.stop = true; i.at = s; return i; }
     private static Item item(Leg l)  { Item i = new Item(); i.stop = false; i.leg = l; return i; }
 
@@ -119,6 +148,11 @@ public class Places {
         st.lat = lat / n;
         st.lon = lon / n;
         st.n = n;
+        for (Seg.P p : pts) {
+            if (p.ts < s.start || p.ts > s.end) continue;
+            double d = Seg.dist(st.lat, st.lon, p.lat, p.lon);
+            if (d > st.spread) st.spread = d;
+        }
         return st;
     }
 

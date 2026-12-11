@@ -509,8 +509,12 @@ public class Bridge {
         Places.Stop longest = null;
         for (Places.Item it : chain) {
             if (!it.stop) continue;
-            Places.Place near = Places.nearest(poi, it.at.lat, it.at.lon, 40);
-            if (near != null) { it.at.name = near.name; it.at.kind = near.kind; }
+            // Ein Aufenthalt, dessen Punkte weit streuen, hat keinen brauchbaren Mittelpunkt:
+            // dann lieber „Unknown place" als ein Poisson-Name, der hunderte Meter daneben liegt.
+            if (it.at.spread <= 120) {
+                Places.Place near = Places.nearest(poi, it.at.lat, it.at.lon, 40);
+                if (near != null) { it.at.name = near.name; it.at.kind = near.kind; }
+            }
             if (longest == null || it.at.durMs() > longest.durMs()) longest = it.at;
         }
         if (longest == null) return;
@@ -547,6 +551,54 @@ public class Bridge {
         return best;
     }
 
+
+    /**
+     * Namensvorschläge für den Editor: eigene Namen und Orte aus dem Kartenpaket im Umkreis
+     * von 300 Metern, nach Entfernung sortiert. Damit muss niemand raten, wie ein Ort heißt,
+     * und der nächste Vorschlag ist der wahrscheinlichste.
+     */
+    @JavascriptInterface
+    public String suggest(String latS, String lonS) {
+        try {
+            double lat = Double.parseDouble(latS), lon = Double.parseDouble(lonS);
+            java.util.ArrayList<Object[]> hits = new java.util.ArrayList<Object[]>();
+            java.util.HashSet<String> seen = new java.util.HashSet<String>();
+            for (String[] r : db.places()) {
+                try {
+                    double d = Seg.dist(lat, lon, Double.parseDouble(r[0]), Double.parseDouble(r[1]));
+                    if (d <= 300 && r[2] != null && !r[2].isEmpty()) {
+                        hits.add(new Object[]{Double.valueOf(d), r[2], Integer.valueOf(1)});
+                        seen.add(r[2]);
+                    }
+                } catch (Exception ignored) { }
+            }
+            for (Places.Place p : places()) {
+                if (p.name == null || p.name.isEmpty() || seen.contains(p.name)) continue;
+                double d = Seg.dist(lat, lon, p.lat, p.lon);
+                if (d <= 300) {
+                    hits.add(new Object[]{Double.valueOf(d), p.name, Integer.valueOf(0)});
+                    seen.add(p.name);
+                }
+            }
+            hits.sort(new java.util.Comparator<Object[]>() {
+                public int compare(Object[] a, Object[] b) {
+                    return Double.compare(((Double) a[0]).doubleValue(), ((Double) b[0]).doubleValue());
+                }
+            });
+            org.json.JSONArray out = new org.json.JSONArray();
+            for (int i = 0; i < hits.size() && i < 8; i++) {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("name", (String) hits.get(i)[1]);
+                o.put("dist", Math.round(((Double) hits.get(i)[0]).doubleValue()));
+                o.put("own", ((Integer) hits.get(i)[2]).intValue());
+                out.put(o);
+            }
+            return out.toString();
+        } catch (Throwable t) {
+            Log.w("SUGGEST", "failed: " + t);
+            return "[]";
+        }
+    }
 
     /**
      * Benennt den Ort an dieser Stelle. Leerer Name nimmt die Benennung zurück.
@@ -659,6 +711,7 @@ public class Bridge {
         applyFixes(segs, start, end);
         List<Places.Item> chain = Places.build(segs, pts);
         nameStops(chain);
+        Places.mergeSamePlace(chain);
         return chain;
     }
 
@@ -738,6 +791,7 @@ public class Bridge {
         ensureSteps(start, end);
         List<Places.Item> chain = Places.build(segs, pts);
         nameStops(chain);
+        Places.mergeSamePlace(chain);
 
         long walk = 0, bike = 0, vehicle = 0, still = 0, unknown = 0, run = 0;
         for (Seg.S s : segs) {
@@ -787,6 +841,7 @@ public class Bridge {
                     j.put("lat", round5(it.at.lat));
                     j.put("lon", round5(it.at.lon));
                     j.put("steps", stepsBetween(it.at.start, it.at.end));
+                    j.put("visits", it.at.visits);
                 } else {
                     String mode = it.leg.mode == null ? Seg.UNKNOWN : it.leg.mode;
                     j.put("stop", 0);

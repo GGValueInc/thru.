@@ -71,6 +71,34 @@ public class Seg {
         return UNKNOWN;
     }
 
+    /**
+     * Korrigiert die Art eines ganzen Abschnitts anhand seines Geschwindigkeitsprofils.
+     *
+     * <p>Die Punkt-für-Punkt-Entscheidung irrt bei Fahrten: im Stop-and-go pendelt die
+     * Geschwindigkeit zwischen 5 und 8 m/s, die Mehrheit landet dann bei „Rad", obwohl die
+     * Spitze 46 km/h erreicht. Ein Rad fährt im Mittel 3 bis 8 m/s und überschreitet 12 m/s
+     * praktisch nie; ein Fahrzeug in der Stadt liegt im 90-Prozent-Wert über 8 m/s.</p>
+     */
+    private static void refineModes(List<S> segs, List<P> pts) {
+        for (S s : segs) {
+            if (STILL.equals(s.mode) || WALK.equals(s.mode) || RUN.equals(s.mode)) continue;
+            List<Double> v = new ArrayList<>();
+            double max = 0;
+            for (P p : pts) {
+                if (p.ts < s.start || p.ts > s.end) continue;
+                if (p.spd > 0.2) { v.add(p.spd); if (p.spd > max) max = p.spd; }
+            }
+            if (v.size() < 3) continue;
+            java.util.Collections.sort(v);
+            double p90 = v.get(Math.min(v.size() - 1, (int) Math.ceil(v.size() * 0.9) - 1));
+            if (BIKE.equals(s.mode) && (p90 >= 8.0 || max >= 12.0)) {
+                s.mode = VEHICLE;
+            } else if (VEHICLE.equals(s.mode) && p90 <= 4.0 && max < 8.0) {
+                s.mode = BIKE;
+            }
+        }
+    }
+
     /** Baut aus Rohpunkten die Abschnitte eines Tages. */
     public static List<S> build(List<P> raw) {
         bridged = 0;
@@ -146,6 +174,8 @@ public class Seg {
             prev = p;
             prevAny = p;
         }
+
+        refineModes(out, pts);
 
         // Kurze Abschnitte (< 90 s) gehen im vorherigen auf, sie sind meist Fehlgriffe
         List<S> merged = new ArrayList<>();

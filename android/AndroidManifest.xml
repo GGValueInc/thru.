@@ -97,6 +97,14 @@
             android:foregroundServiceType="location" />
 
         <receiver
+            android:name=".KeepAlive"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="de.flo.timeline.KEEP" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".BootReceiver"
             android:exported="true">
             <intent-filter>
