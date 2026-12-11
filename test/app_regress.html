@@ -23,6 +23,10 @@
   h1{font-size:21px; font-weight:650; margin:0}
   .sub{color:var(--sub); font-size:13px; margin:2px 0 0}
   .top{display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:18px}
+  .banner{margin:0 0 4px; padding:11px 14px; border-radius:12px; font-size:12.5px; line-height:1.45;
+          background:#3A1D1D; color:#FFC9C9; border:1px solid #6B2E2E}
+  .banner.warn{background:#33280E; color:#F2C14E; border-color:#5A4718}
+  .banner b{font-weight:700}
   .pill{
     border:1px solid var(--line); border-radius:999px; padding:6px 11px;
     font-size:12px; color:var(--sub); white-space:nowrap
@@ -181,6 +185,8 @@
   </div>
 </div>
 
+<div id="banner" class="banner" style="display:none"></div>
+
 <div class="top">
   <div>
     <h1>Timeline</h1>
@@ -278,6 +284,14 @@ window.Android = {
 <script>
 (() => {
   const A = window.Android || null;
+
+  // Jeder unbehandelte Fehler in der Oberfläche landet im App-Protokoll; ohne das
+  // bleibt ein toter Knopf ohne jede Spur.
+  window.onerror = (m, src, line, col) => {
+    try { if (A && A.note) A.note('uncaught: ' + m + ' @' + line + ':' + col); } catch (e) { }
+    return false;
+  };
+
   const $ = id => document.getElementById(id);
   const MODES = {
     walk:    {label:'Walk',    color:'#5BE49B'},
@@ -320,10 +334,21 @@ window.Android = {
     path: Array.from({length:120},(_,i)=>[48.44+Math.sin(i/14)*0.006, 12.35+Math.cos(i/11)*0.009])
   });
 
+  const say = msg => { try { if (A && A.note) A.note(String(msg)); } catch (e) { } };
+
   const read = (fn, arg) => {
     if (!A) return demo();
-    try { return JSON.parse(arg === undefined ? A[fn]() : A[fn](arg)); }
-    catch (e) { return demo(); }
+    try {
+      const raw = arg === undefined ? A[fn]() : A[fn](arg);
+      return JSON.parse(raw);
+    } catch (e) {
+      // Nicht mehr auf Beispieldaten ausweichen: die sehen aus wie echte Daten und
+      // machen jeden Fehler unsichtbar. Der Grund gehört auf den Bildschirm.
+      say(fn + ' failed: ' + e);
+      return { date: '—', error: fn + ': ' + (e && e.message ? e.message : e),
+               running: false, bg: false, points: 0, chain: [], segments: [],
+               totals: {}, stepsState: 'unavailable', path: [] };
+    }
   };
 
   const hhmm = ts => new Date(ts).toTimeString().slice(0,5);
@@ -791,6 +816,19 @@ window.Android = {
 
   function render(d) {
     running = !!d.running;
+    const bn = $('banner');
+    if (d.error) {
+      bn.className = 'banner';
+      bn.innerHTML = '<b>Could not read this day.</b> ' + esc(d.error) +
+        '<br>Tap “Log” at the bottom and send the file; the reason is written in it.';
+      bn.style.display = 'block';
+    } else if (!A) {
+      bn.className = 'banner warn';
+      bn.innerHTML = '<b>Demo data.</b> This copy is not connected to the phone.';
+      bn.style.display = 'block';
+    } else {
+      bn.style.display = 'none';
+    }
     $('dateLine').textContent = d.date;
     const pill = $('statePill');
     pill.textContent = running ? 'recording' : 'off';
@@ -1000,6 +1038,7 @@ window.Android = {
 
   $('btnToggle').onclick = () => {
     if (!A) { alert('Recording only works in the app.'); return; }
+    say('toggle tapped, ui says running=' + running);
     // Den echten Zustand fragen, nicht die zuletzt gezeichnete Anzeige: nach einem
     // Neustart des Dienstes kann die Anzeige eine Sekunde hinterherhängen.
     let on = running;
@@ -1007,7 +1046,10 @@ window.Android = {
     // Weicht die Anzeige vom echten Zustand ab, wird nicht geschaltet, sondern
     // nur neu gezeichnet: sonst würde ein „Start"-Knopf die laufende Aufzeichnung beenden.
     if (on !== running) { refresh(true); return; }
-    const r = on ? A.stop() : A.start();
+    let r = '';
+    try { r = on ? A.stop() : A.start(); }
+    catch (e) { say('toggle failed: ' + e); alert('The phone did not accept the change: ' + e); return; }
+    say('toggle -> ' + (on ? 'stop' : 'start') + ': ' + r);
     if (typeof r === 'string' && r.indexOf('failed') === 0) {
       alert('Android refused to change the recording: ' + r);
     }

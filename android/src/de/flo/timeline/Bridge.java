@@ -96,6 +96,12 @@ public class Bridge {
         Log.w("SETUP", "reset");
     }
 
+    /** Meldung aus der Oberfläche ins Protokoll schreiben. */
+    @JavascriptInterface
+    public void note(String msg) {
+        Log.w("JS", msg == null ? "(empty)" : msg);
+    }
+
     @JavascriptInterface
     public String today() {
         Calendar c = Calendar.getInstance();
@@ -669,6 +675,36 @@ public class Bridge {
     // ---- Aufbau der Tagesantwort -------------------------------------------
 
     private String dayJson(int year, int month, int dayOfMonth) {
+        try {
+            return dayJsonUnsafe(year, month, dayOfMonth);
+        } catch (Throwable t) {
+            // Früher führte jeder Fehler hier dazu, dass die Oberfläche erfundene
+            // Beispieldaten anzeigte — von echten Daten nicht zu unterscheiden.
+            // Jetzt wird der Fehler protokolliert und als Feld zurückgegeben.
+            Log.w("DAY", "building the day failed: " + t);
+            StackTraceElement[] st = t.getStackTrace();
+            for (int i = 0; i < Math.min(6, st.length); i++) Log.w("DAY", "  at " + st[i]);
+            return errorJson(year, month, dayOfMonth, t);
+        }
+    }
+
+    private String errorJson(int year, int month, int dayOfMonth, Throwable t) {
+        Calendar from = Calendar.getInstance();
+        from.set(year, month, dayOfMonth, 0, 0, 0);
+        from.set(Calendar.MILLISECOND, 0);
+        StringBuilder sb = new StringBuilder(256);
+        sb.append("{\"date\":\"").append(new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(from.getTime()))
+          .append("\",\"error\":\"").append(esc(String.valueOf(t)))
+          .append("\",\"running\":").append(TrackService.isRunning())
+          .append(",\"bg\":").append(bgGranted())
+          .append(",\"points\":0,\"segments\":[],\"chain\":[],\"path\":[]")
+          .append(",\"stepsState\":\"").append("unavailable")
+          .append("\",\"totals\":{\"walk\":0,\"run\":0,\"bike\":0,\"vehicle\":0,\"still\":0,\"unknown\":0}")
+          .append(",\"corrected\":0}");
+        return sb.toString();
+    }
+
+    private String dayJsonUnsafe(int year, int month, int dayOfMonth) {
         Calendar from = Calendar.getInstance();
         from.set(year, month, dayOfMonth, 0, 0, 0);
         from.set(Calendar.MILLISECOND, 0);
@@ -680,7 +716,10 @@ public class Bridge {
         bridgedMeters = Math.round(Seg.bridged);
         java.util.Map<Seg.S, String> autos = applyFixes(segs, start, end);
         int corrected = 0;
-        for (Seg.S s : segs) if (!s.mode.equals(autos.get(s))) corrected++;
+        for (Seg.S s : segs) {
+            String a = autos.get(s);
+            if (a == null || s.mode == null || !s.mode.equals(a)) corrected++;
+        }
 
         ensureSteps(start, end);
         List<Places.Item> chain = Places.build(segs, pts);
@@ -786,7 +825,7 @@ public class Bridge {
                 long overlap = Math.min(fe, s.end) - Math.max(fs, s.start);
                 if (overlap > bestOverlap) { bestOverlap = overlap; best = s; }
             }
-            if (best != null) best.mode = f[2];
+            if (best != null && f[2] != null && !f[2].isEmpty()) best.mode = f[2];
         }
         return autos;
     }
@@ -813,6 +852,9 @@ public class Bridge {
             else if (c == '\n') b.append("\\n");
             else if (c == '\r') b.append("\\r");
             else if (c == '\t') b.append("\\t");
+            // Jedes andere Steuerzeichen macht aus der Antwort ungültiges JSON — und
+            // damit fiel die ganze Tagesansicht früher auf Beispieldaten zurück.
+            else if (c < 0x20) b.append(String.format(Locale.US, "\\u%04x", (int) c));
             else b.append(c);
         }
         return b.toString();
