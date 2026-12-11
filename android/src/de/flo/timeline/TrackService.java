@@ -78,13 +78,22 @@ public class TrackService extends Service implements LocationListener, SensorEve
             return START_NOT_STICKY;
         }
         Log.w("SVC", "started" + (flags == 0 ? " (fresh)" : " (restarted, flags " + flags + ")"));
+        // Erst der Vordergrund, dann die Frage, ob schon läuft: startForegroundService
+        // verlangt, dass startForeground in jedem Fall folgt, sonst beendet Android den
+        // Dienst mit einer Ausnahme.
+        try {
+            startForeground(NOTIF_ID, buildNotification());
+        } catch (Throwable t) {
+            Log.w("SVC", "startForeground failed: " + t);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         // Mehrfache Startaufrufe sind harmlos, aber sie würden die Ortung jedes Mal neu
         // anfordern und damit doppelte Fixes erzeugen. Ein laufender Dienst bleibt wie er ist.
         if (running) {
             Log.w("SVC", "start ignored, service already running");
             return START_STICKY;
         }
-        startForeground(NOTIF_ID, buildNotification());
         running = true;
         prefs().edit().putBoolean("running", true).apply();
         register();
