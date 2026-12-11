@@ -94,9 +94,20 @@ public class Fetcher {
     }
 
     public static String stateJson() {
-        return "{\"state\":\"" + state + "\",\"got\":" + got + ",\"total\":" + total
-                + ",\"error\":\"" + (error == null ? "" : error) + "\""
-                + ",\"id\":\"" + (current == null ? "" : current) + "\"}";
+        // Der Fehlertext kommt von einer Ausnahme und kann Anführungszeichen enthalten;
+        // von Hand zusammengesetzt macht er den Fortschrittsbalken unlesbar.
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("state", state == null ? "" : state);
+            o.put("got", got);
+            o.put("total", total);
+            o.put("error", error == null ? "" : error);
+            o.put("id", current == null ? "" : current);
+            return o.toString();
+        } catch (org.json.JSONException e) {
+            Log.w("PACK", "state json failed: " + e.getMessage());
+            return "{\"state\":\"\",\"got\":0,\"total\":0,\"error\":\"\",\"id\":\"\"}";
+        }
     }
 
     private interface Progress {
