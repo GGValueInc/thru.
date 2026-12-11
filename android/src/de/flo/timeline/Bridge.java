@@ -735,76 +735,97 @@ public class Bridge {
             else unknown += s.durMs();
         }
 
-        StringBuilder sb = new StringBuilder(1024);
-        sb.append('{');
-        sb.append("\"date\":\"").append(new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(from.getTime())).append("\",");
-        sb.append("\"running\":").append(TrackService.isRunning()).append(',');
-        sb.append("\"bg\":").append(bgGranted()).append(',');
-        sb.append("\"points\":").append(pts.size()).append(',');
-        sb.append("\"segments\":[");
-        for (int i = 0; i < segs.size(); i++) {
-            Seg.S s = segs.get(i);
-            if (i > 0) sb.append(',');
-            sb.append("{\"mode\":\"").append(s.mode).append("\",\"auto\":\"").append(autos.get(s))
-              .append("\",\"start\":").append(s.start)
-              .append(",\"end\":").append(s.end)
-              .append(",\"dist\":").append(Math.round(s.dist)).append('}');
-        }
-        sb.append("],");
-        sb.append("\"chain\":[");
-        for (int i = 0; i < chain.size(); i++) {
-            Places.Item it = chain.get(i);
-            if (i > 0) sb.append(',');
-            if (it.stop) {
-                boolean conf = it.at.name != null && !it.at.name.equals("Unknown place");
-                sb.append("{\"stop\":1,\"name\":\"").append(esc(it.at.name))
-                  .append("\",\"conf\":").append(conf ? 1 : 0)
-                  .append("\",\"kind\":\"").append(esc(it.at.kind == null ? "" : it.at.kind))
-                  .append("\",\"start\":").append(it.at.start)
-                  .append(",\"end\":").append(it.at.end)
-                  .append(",\"lat\":").append(round5(it.at.lat))
-                  .append(",\"lon\":").append(round5(it.at.lon))
-                  .append(",\"steps\":").append(stepsBetween(it.at.start, it.at.end))
-                  .append('}');
-            } else {
-                sb.append("{\"stop\":0,\"mode\":\"").append(it.leg.mode)
-                  .append("\",\"start\":").append(it.leg.start)
-                  .append(",\"end\":").append(it.leg.end)
-                  .append(",\"dist\":").append(Math.round(it.leg.dist))
-                  .append(",\"steps\":").append(stepsBetween(it.leg.start, it.leg.end))
-                  .append(",\"parts\":[");
-                for (int k = 0; k < it.leg.parts.size(); k++) {
-                    Seg.S ps = it.leg.parts.get(k);
-                    if (k > 0) sb.append(',');
-                    sb.append("{\"mode\":\"").append(ps.mode)
-                      .append("\",\"start\":").append(ps.start)
-                      .append(",\"end\":").append(ps.end)
-                      .append(",\"dist\":").append(Math.round(ps.dist))
-                      .append(",\"auto\":\"").append(autos.get(ps)).append("\"}");
-                }
-                sb.append("]}");
+        // Die Antwort wird mit echten JSON-Objekten gebaut, nicht mit aneinandergehängten
+        // Zeichenketten. Ein einziges unerwartetes Zeichen in einem Ortsnamen hat den
+        // handgeschriebenen Aufbau sonst stillschweigend zerstört.
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("date", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(from.getTime()));
+            o.put("running", TrackService.isRunning());
+            o.put("bg", bgGranted());
+            o.put("points", pts.size());
+
+            org.json.JSONArray segArr = new org.json.JSONArray();
+            for (Seg.S s : segs) {
+                org.json.JSONObject j = new org.json.JSONObject();
+                String mode = s.mode == null ? Seg.UNKNOWN : s.mode;
+                String auto = autos.get(s);
+                j.put("mode", mode);
+                j.put("auto", auto == null ? mode : auto);
+                j.put("start", s.start);
+                j.put("end", s.end);
+                j.put("dist", Math.round(s.dist));
+                segArr.put(j);
             }
+            o.put("segments", segArr);
+
+            org.json.JSONArray chainArr = new org.json.JSONArray();
+            for (Places.Item it : chain) {
+                org.json.JSONObject j = new org.json.JSONObject();
+                if (it.stop) {
+                    boolean conf = it.at.name != null && !it.at.name.equals("Unknown place");
+                    j.put("stop", 1);
+                    j.put("name", it.at.name == null ? "" : it.at.name);
+                    j.put("conf", conf ? 1 : 0);
+                    j.put("kind", it.at.kind == null ? "" : it.at.kind);
+                    j.put("start", it.at.start);
+                    j.put("end", it.at.end);
+                    j.put("lat", round5(it.at.lat));
+                    j.put("lon", round5(it.at.lon));
+                    j.put("steps", stepsBetween(it.at.start, it.at.end));
+                } else {
+                    String mode = it.leg.mode == null ? Seg.UNKNOWN : it.leg.mode;
+                    j.put("stop", 0);
+                    j.put("mode", mode);
+                    j.put("start", it.leg.start);
+                    j.put("end", it.leg.end);
+                    j.put("dist", Math.round(it.leg.dist));
+                    j.put("steps", stepsBetween(it.leg.start, it.leg.end));
+                    org.json.JSONArray parts = new org.json.JSONArray();
+                    for (Seg.S ps : it.leg.parts) {
+                        org.json.JSONObject p = new org.json.JSONObject();
+                        String pm = ps.mode == null ? Seg.UNKNOWN : ps.mode;
+                        String pa = autos.get(ps);
+                        p.put("mode", pm);
+                        p.put("start", ps.start);
+                        p.put("end", ps.end);
+                        p.put("dist", Math.round(ps.dist));
+                        p.put("auto", pa == null ? pm : pa);
+                        parts.put(p);
+                    }
+                    j.put("parts", parts);
+                }
+                chainArr.put(j);
+            }
+            o.put("chain", chainArr);
+            o.put("stepsState", stepsState());
+
+            org.json.JSONObject totals = new org.json.JSONObject();
+            totals.put("walk", walk / 1000);
+            totals.put("run", run / 1000);
+            totals.put("bike", bike / 1000);
+            totals.put("vehicle", vehicle / 1000);
+            totals.put("still", still / 1000);
+            totals.put("unknown", unknown / 1000);
+            o.put("totals", totals);
+            o.put("corrected", corrected);
+
+            org.json.JSONArray pathArr = new org.json.JSONArray();
+            int step = Math.max(1, pts.size() / 400);
+            for (int i = 0; i < pts.size(); i += step) {
+                Seg.P p = pts.get(i);
+                org.json.JSONArray one = new org.json.JSONArray();
+                one.put(round5(p.lat));
+                one.put(round5(p.lon));
+                one.put(modeCode(p.ts, segs));
+                pathArr.put(one);
+            }
+            o.put("path", pathArr);
+            return o.toString();
+        } catch (org.json.JSONException je) {
+            Log.w("DAY", "json build failed: " + je.getMessage());
+            return errorJson(year, month, dayOfMonth, je);
         }
-        sb.append("],\"stepsState\":\"").append(stepsState()).append("\",");
-        sb.append("\"totals\":{\"walk\":").append(walk / 1000)
-          .append(",\"run\":").append(run / 1000)
-          .append(",\"bike\":").append(bike / 1000)
-          .append(",\"vehicle\":").append(vehicle / 1000)
-          .append(",\"still\":").append(still / 1000)
-          .append(",\"unknown\":").append(unknown / 1000).append("},");
-        sb.append("\"corrected\":").append(corrected).append(',');
-        sb.append("\"path\":[");
-        int step = Math.max(1, pts.size() / 400);
-        boolean first = true;
-        for (int i = 0; i < pts.size(); i += step) {
-            Seg.P p = pts.get(i);
-            if (!first) sb.append(',');
-            first = false;
-            sb.append('[').append(round5(p.lat)).append(',').append(round5(p.lon))
-              .append(',').append(modeCode(p.ts, segs)).append(']');
-        }
-        sb.append("]}");
-        return sb.toString();
     }
 
     /**
@@ -860,7 +881,8 @@ public class Bridge {
         return b.toString();
     }
 
-    private static String round5(double v) {
-        return String.valueOf(Math.round(v * 100000.0) / 100000.0);
+    private static double round5(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return 0;
+        return Math.round(v * 100000.0) / 100000.0;
     }
 }
