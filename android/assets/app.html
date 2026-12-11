@@ -366,8 +366,35 @@
 
   let fitted = false;
 
+  /**
+   * Weg vom Springern befreien: Ein einzelner Fix mit 500 Metern Güte oder ein Ausreißer
+   * aus dem Funknetz zieht sonst eine gerade Linie quer über die Karte. Alles, was weiter
+   * als drei Kilometer vom vorigen Punkt entfernt liegt, wird als Sprung verworfen.
+   */
+  function cleanPath(path) {
+    if (!path || !path.length) return [];
+    const out = [path[0]];
+    for (let i = 1; i < path.length; i++) {
+      const a = out[out.length - 1], b = path[i];
+      if (!a || !b) continue;
+      const dLat = (b[0] - a[0]) * 111.32;
+      const dLon = (b[1] - a[1]) * 111.32 * Math.cos(a[0] * Math.PI / 180);
+      if (Math.hypot(dLat, dLon) > 3) continue;
+      out.push(b);
+    }
+    return out;
+  }
+
+  /** Punkte, die außerhalb des Kartenpakets liegen, gehören nicht in die Zeichnung. */
+  function insideMap(p) {
+    if (!MAP || !MAP.bbox) return true;
+    const b = MAP.bbox, m = 0.02;
+    return p[0] >= b[0] - m && p[0] <= b[2] + m && p[1] >= b[1] - m && p[1] <= b[3] + m;
+  }
+
   /** Zoomschritt so wählen, dass der Tagesweg gut im Bild liegt (mindestens ~1 km Kantenlänge). */
   function focusOn(path) {
+    if (!MAP || !MAP.bbox) return;
     const [la1, lo1, la2, lo2] = MAP.bbox;
     const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
     let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
@@ -404,7 +431,8 @@
     g.clearRect(0, 0, w, h);
     g.fillStyle = '#11161D'; g.fillRect(0, 0, w, h);
     if (view.w !== w || view.h !== h) { view.w = w; view.h = h; fitted = false; }
-    if (!fitted && proj.length) { fitted = true; focusOn(path); }
+    // Auch ohne Straßen muss der Ausschnitt auf den Weg passen, sonst landet er außerhalb.
+    if (!fitted && MAP && (proj.length || (path && path.length > 1))) { fitted = true; focusOn(path); }
 
     const k = view.base * view.k;
     const X = x => x * k + view.ox, Y = y => y * k + view.oy;
@@ -432,7 +460,7 @@
     if (path && path.length > 1 && MAP) {
       const [la1, lo1] = MAP.bbox;
       const kx = Math.cos((la1 + MAP.bbox[2]) / 2 * Math.PI / 180);
-      const P = path.map(p => [
+      const P = path.filter(insideMap).map(p => [
         X((p[1] - lo1) * kx), Y((MAP.bbox[2] - p[0])), p[2] === undefined ? 1 : p[2]
       ]);
       const COL = ['#5B6675', '#5BE49B', '#F2C14E', '#56CCF2', '#B08BFF', '#6B7683'];
@@ -444,6 +472,7 @@
         g.strokeStyle = COL[P[i][2]] || '#5BE49B';
         g.stroke();
       }
+      if (P.length < 2) return;
       const st = P[0], en = P[P.length-1];
       g.beginPath(); g.arc(st[0], st[1], 4, 0, 7);
       g.fillStyle = '#11161D'; g.fill();
@@ -606,6 +635,7 @@
   }
 
   let catalogCache = '';
+  let catNote = '';
 
   // ---- Vorschläge nach dem ersten Ort der App ------------------------------
   // Die erste je gespeicherte Ortung gilt als Zuhause; Pakete werden danach
@@ -645,7 +675,9 @@
     let cat = null;
     try { catalogCache = A.catalog() || ''; cat = catalogCache ? JSON.parse(catalogCache) : null; } catch (e) { cat = null; }
     if (!cat) {
-      box.innerHTML = `<p class="hint2">Loading the list of areas …</p>`;
+      // Ohne Katalog darf hier kein „lädt …" stehen bleiben: entweder es gibt keinen
+      // Server (dann ist die Liste nicht zu haben), oder die Antwort steht noch aus.
+      box.innerHTML = `<p class="hint2">${catNote || 'Loading the list of areas …'}</p>`;
       return;
     }
     const have = new Set(packInfo.map(p => p.id));
@@ -692,10 +724,25 @@
     const open = box.style.display !== 'none';
     box.style.display = open ? 'none' : 'block';
     if (open) return;
+    catNote = '';
     renderCatalog();
-    if (A && A.refreshCatalog) A.refreshCatalog();
+    // Antwortet die Brücke mit „kein Server", bleibt die Liste leer — das muss dastehen,
+    // statt ewig „lädt …" zu zeigen.
+    if (A && A.refreshCatalog) {
+      const r = A.refreshCatalog();
+      if (r === 'noserver') {
+        catNote = 'There is no server for downloads yet. The built-in area above is already installed.';
+        renderCatalog();
+      }
+    }
     setTimeout(renderCatalog, 900);
     setTimeout(renderCatalog, 2500);
+    setTimeout(() => {
+      if (!catalogCache) {
+        catNote = catNote || 'The list did not answer. Close this and tap “+ Add an area” again.';
+        renderCatalog();
+      }
+    }, 6000);
     if (!dlTimer) dlTimer = setInterval(pollDownload, 400);
   };
 
@@ -775,7 +822,7 @@
       hc.style.display = 'none';
     }
 
-    lastPath = d.path || [];
+    lastPath = cleanPath(d.path || []);
     drawMap(lastPath);
 
     const bgCard = $('bgCard');
@@ -941,8 +988,19 @@
 
   $('btnToggle').onclick = () => {
     if (!A) { alert('Recording only works in the app.'); return; }
-    if (running) A.stop(); else A.start();
-    setTimeout(refresh, 600);
+    // Den echten Zustand fragen, nicht die zuletzt gezeichnete Anzeige: nach einem
+    // Neustart des Dienstes kann die Anzeige eine Sekunde hinterherhängen.
+    let on = running;
+    try { if (A.running) on = !!A.running(); } catch (e) { }
+    // Weicht die Anzeige vom echten Zustand ab, wird nicht geschaltet, sondern
+    // nur neu gezeichnet: sonst würde ein „Start"-Knopf die laufende Aufzeichnung beenden.
+    if (on !== running) { refresh(true); return; }
+    const r = on ? A.stop() : A.start();
+    if (typeof r === 'string' && r.indexOf('failed') === 0) {
+      alert('Android refused to change the recording: ' + r);
+    }
+    setTimeout(refresh, 500);
+    setTimeout(() => refresh(true), 2000);
   };
 
   window.addEventListener('resize', refresh);
@@ -1066,7 +1124,9 @@
   }
 
   function open() {
+    const s = state();
     i = 0;
+    while (i < SLIDES.length - 1 && settled(i, s)) i++;
     box.classList.add('on');
     document.body.style.overflow = 'hidden';
     paint();
@@ -1083,8 +1143,18 @@
     close();
   }
 
+  /** Ist dieser Schritt schon erledigt? Dann muss er nicht mehr gezeigt werden. */
+  function settled(n, s) {
+    if (n === 1) return coreOk(s);
+    if (n === 2) return !!s.bg;
+    return false;
+  }
+
   function next() {
-    if (i < SLIDES.length - 1) { i++; paint(); } else finish();
+    const s = state();
+    let n = i + 1;
+    while (n < SLIDES.length && settled(n, s)) n++;
+    if (n < SLIDES.length) { i = n; paint(); } else finish();
   }
 
   $('onbMain').onclick = () => {

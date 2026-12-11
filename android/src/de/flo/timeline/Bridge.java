@@ -130,18 +130,30 @@ public class Bridge {
 
     @JavascriptInterface
     public String start() {
-        // Läuft der Dienst schon, ist ein zweiter Start nur Lärm im Protokoll.
-        if (TrackService.isRunning()) return "running";
-        Intent i = new Intent(ctx, TrackService.class);
-        if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
-        else ctx.startService(i);
-        return "ok";
+        // Immer wirklich starten: der Dienst selbst entscheidet, ob er schon läuft.
+        // Ein früher Ausstieg hier würde bei einem veralteten Zustand den Knopf tot wirken lassen.
+        try {
+            Intent i = new Intent(ctx, TrackService.class);
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
+            else ctx.startService(i);
+            Log.w("APP", "start requested");
+            return "ok";
+        } catch (Throwable t) {
+            Log.w("APP", "start failed: " + t);
+            return "failed: " + t.getClass().getSimpleName();
+        }
     }
 
     @JavascriptInterface
     public String stop() {
-        ctx.stopService(new Intent(ctx, TrackService.class));
-        return "ok";
+        try {
+            ctx.stopService(new Intent(ctx, TrackService.class));
+            Log.w("APP", "stop requested");
+            return "ok";
+        } catch (Throwable t) {
+            Log.w("APP", "stop failed: " + t);
+            return "failed";
+        }
     }
 
     /** Ist der Standort auch im Hintergrund erlaubt? */
