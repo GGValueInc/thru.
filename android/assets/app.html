@@ -584,7 +584,7 @@
       const open = it.end > Date.now() - 60000 * 3;
       const conf = it.conf === 1;
       const val = (it.name && it.name !== 'Unknown place') ? esc(it.name) : '';
-      return `<div class="node" data-lat="${it.lat}" data-lon="${it.lon}">
+      return `<div class="node" data-start="${it.start}" data-lat="${it.lat}" data-lon="${it.lon}">
         <div class="circ">${iconFor(it.kind)}</div>
         <div class="what">
           <div class="name"><span class="nmTxt">${esc(it.name)}</span><span class="pen">&#9998;</span>${conf ? '' : '<span class="unconf">unconfirmed</span>'}</div>
@@ -846,6 +846,9 @@
     $('chain').innerHTML = chain.length
       ? chain.map(itemHtml).join('')
       : `<div class="empty">Nothing here yet. Start recording and this fills up.</div>`;
+    // Ein offenes Namensfeld überlebt das Neuzeichnen: es wird über seinen Schlüssel
+    // gesucht und wieder geöffnet, statt auf eine toten Elementreferenz zu zeigen.
+    reopenEditor();
 
     const hc = $('hcCard');
     const st = d.stepsState || 'ok';
@@ -916,18 +919,50 @@
     A.openSettings();
   };
 
-  // Ortsname ändern: tippen auf den Namen öffnet das Feld
-  let editing = null;
+  // Ortsname ändern: tippen auf den Namen öffnet das Feld.
+  // Gemerkt wird die Startzeit des Aufenthalts, nicht das DOM-Element: die Kette wird
+  // regelmäßig neu gezeichnet, und eine gemerkte Elementreferenz zeigt danach ins Leere
+  // — das Feld schloss sich sofort und die Orte reagierten nicht mehr.
+  let editingKey = null;
 
-  function closeEditor() {
-    if (!editing) return;
-    const row = editing.querySelector('.editrow');
-    if (row) row.style.display = 'none';
-    const line = editing.querySelector('.line');
-    if (line) line.style.display = '';
-    editing = null;
+  const nodeFor = key => document.querySelector(`#chain .node[data-start="${key}"]`);
+
+  function openRow(node) {
+    const line = node.querySelector('.line');
+    if (line) line.style.display = 'none';
+    const row = node.querySelector('.editrow');
+    if (!row) return;
+    row.style.display = 'flex';
+    const inp = row.querySelector('input');
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+      // Mit offener Tastatur liegt das Feld sonst unter dem Tastenfeld.
+      try { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { row.scrollIntoView(); }
+    }
+  }
+
+  /** Nach einem Neuzeichnen das offene Feld wieder öffnen. */
+  function reopenEditor() {
+    if (editingKey == null) return;
+    const n = nodeFor(editingKey);
+    if (!n) { editingKey = null; return; }
+    openRow(n);
+  }
+
+  function closeEditor(quiet) {
+    if (editingKey != null) {
+      const n = nodeFor(editingKey);
+      if (n) {
+        const row = n.querySelector('.editrow');
+        if (row) row.style.display = 'none';
+        const line = n.querySelector('.line');
+        if (line) line.style.display = '';
+      }
+    }
+    editingKey = null;
     busyUntil = 0;
-    refresh(true);
+    if (!quiet) refresh(true);
   }
 
   $('chain').addEventListener('click', e => {
@@ -938,24 +973,18 @@
       const val = input ? input.value.trim() : '';
       if (!A || !A.setPlaceName) { alert('Only works in the app.'); return; }
       busyUntil = Date.now() + 1500;
+      say('place renamed: ' + val);
       A.setPlaceName(node.dataset.lat, node.dataset.lon, val);
-      editing = null;
+      editingKey = null;
       setTimeout(() => { busyUntil = 0; refresh(true); }, 350);
       return;
     }
     if (e.target.closest('.cancelname')) { closeEditor(); return; }
     if (!e.target.closest('.name')) return;
 
-    if (editing && editing !== node) closeEditor();
-    editing = node;
-    const row = node.querySelector('.editrow');
-    const line = node.querySelector('.line');
-    if (line) line.style.display = 'none';
-    if (row) {
-      row.style.display = 'flex';
-      const inp = row.querySelector('input');
-      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-    }
+    if (editingKey != null && editingKey !== node.dataset.start) closeEditor(true);
+    editingKey = node.dataset.start;
+    openRow(node);
   });
 
   $('chain').addEventListener('keydown', e => {
@@ -1014,7 +1043,7 @@
 
   function refresh(force) {
     if (!A) { render(demo()); return; }
-    if (editing && !force) return;        // offenes Namensfeld nicht wegzeichnen
+    if (editingKey != null && !force) return;   // offenes Namensfeld nicht wegzeichnen
     if (!force) {
       if (Date.now() < busyUntil) return;
       // nicht neu aufbauen, solange die Auswahlliste offen sein kann
