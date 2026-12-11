@@ -21,6 +21,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (Build.VERSION.SDK_INT >= 29
                 && ctx.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                    != PackageManager.PERMISSION_GRANTED) return;
+        KeepAlive.schedule(ctx);
         try {
             Intent i = new Intent(ctx, TrackService.class);
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);

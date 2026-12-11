@@ -96,6 +96,7 @@ public class TrackService extends Service implements LocationListener, SensorEve
         }
         prefs().edit().putBoolean("running", true).commit();
         running = true;
+        KeepAlive.schedule(this);
         register();
         startBeat();
         return START_STICKY;
@@ -207,6 +208,7 @@ public class TrackService extends Service implements LocationListener, SensorEve
         beat.removeCallbacksAndMessages(null);
         running = false;
         prefs().edit().putBoolean("running", false).apply();
+        KeepAlive.cancel(this);
         unregister();
         super.onDestroy();
     }
