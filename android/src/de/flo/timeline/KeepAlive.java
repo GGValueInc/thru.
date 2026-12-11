@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
-import android.util.Log;
 
 /**
  * Weckt die App alle zehn Minuten und startet den Aufzeichnungsdienst, wenn er fehlt.
@@ -25,12 +24,22 @@ public class KeepAlive extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context c, Intent intent) {
+        Log.init(c);      // der Empfänger läuft in einem frisch gestarteten Prozess
         SharedPreferences p = c.getSharedPreferences("timeline", Context.MODE_PRIVATE);
         boolean wanted = p.getBoolean("running", false);
         if (!wanted) {
-            Log.w("KEEP", "not recording, nothing to do");
+            Log.w("KEEP", "check: not recording, nothing to do");
             return;
         }
+        long beatAt = p.getLong("beatAt", 0);
+        long silent = beatAt == 0 ? -1 : (System.currentTimeMillis() - beatAt) / 1000;
+        // Ein laufender Dienst meldet sich jede Minute. Schweigt er seit über drei Minuten,
+        // ist er weg oder eingefroren — dann erst wird gestartet.
+        if (silent >= 0 && silent < 180) {
+            Log.w("KEEP", "check: service alive, last beat " + silent + " s ago");
+            return;
+        }
+        Log.w("KEEP", "check: no beat for " + (silent < 0 ? "ever" : silent + " s") + ", starting it");
         try {
             Intent svc = new Intent(c, TrackService.class);
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(svc);
