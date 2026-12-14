@@ -1,4 +1,4 @@
-package de.flo.timeline;
+package de.ggvalueinc.thru;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,8 +12,8 @@ public class Seg {
     public static final String STILL = "still";
     public static final String WALK = "walk";
     public static final String RUN = "run";
-    public static final String BIKE = "bike";
-    public static final String VEHICLE = "vehicle";
+    public static final String CYCLE = "cycle";
+    public static final String DRIVE = "drive";
     public static final String UNKNOWN = "unknown";
 
     /** Ein Messpunkt, wie er in der Datenbank liegt. */
@@ -65,8 +65,8 @@ public class Seg {
         if (speed < 0.6 && cad < 25 && mot < 0.35) return STILL;
         if (cad >= 150) return RUN;
         if (cad >= 55) return WALK;
-        if (speed >= 7.5) return VEHICLE;
-        if (speed >= 1.8) return BIKE;
+        if (speed >= 7.5) return DRIVE;
+        if (speed >= 1.8) return CYCLE;
         if (speed < 0.6) return STILL;
         return UNKNOWN;
     }
@@ -91,10 +91,10 @@ public class Seg {
             if (v.size() < 3) continue;
             java.util.Collections.sort(v);
             double p90 = v.get(Math.min(v.size() - 1, (int) Math.ceil(v.size() * 0.9) - 1));
-            if (BIKE.equals(s.mode) && (p90 >= 8.0 || max >= 12.0)) {
-                s.mode = VEHICLE;
-            } else if (VEHICLE.equals(s.mode) && p90 <= 4.0 && max < 8.0) {
-                s.mode = BIKE;
+            if (CYCLE.equals(s.mode) && (p90 >= 8.0 || max >= 12.0)) {
+                s.mode = DRIVE;
+            } else if (DRIVE.equals(s.mode) && p90 <= 4.0 && max < 8.0) {
+                s.mode = CYCLE;
             }
         }
     }

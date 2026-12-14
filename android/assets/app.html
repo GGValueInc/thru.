@@ -174,6 +174,19 @@
   #onb .foot button{margin-bottom:9px}
   #onb .foot button:last-child{margin-bottom:0}
   #onb .tiny{color:#5B6675; font-size:11.5px; text-align:center; margin:14px 0 0; line-height:1.5}
+
+  .topRight{display:flex; align-items:center; gap:8px}
+  #btnMenu{width:40px; height:40px; padding:0; font-size:18px; line-height:1;
+           border-radius:10px; background:var(--card,#fff); color:var(--txt,#1E2A4B)}
+  .topRight #btnToggle{margin:0; padding:8px 14px; font-size:14px; width:auto}
+  .sheet{position:fixed; inset:0; z-index:50; background:var(--bg,#F7F7F5);
+         overflow-y:auto; padding:18px 16px 40px}
+  .sheetHead{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px}
+  .sheetHead h2{font-size:22px; margin:0}
+  .calRow{display:flex; justify-content:space-between; padding:12px 2px;
+          border-bottom:1px solid rgba(30,42,75,.12); font-size:14px}
+  .calRow b{font-weight:640}
+  .calDayHead{margin:18px 0 8px; font-size:16px; font-weight:640}
 </style>
 </head>
 <body>
@@ -197,10 +210,14 @@
 
 <div class="top">
   <div>
-    <h1>Timeline</h1>
+    <h1>thru.</h1>
     <p class="sub" id="dateLine">today</p>
   </div>
-  <div class="pill" id="statePill">off</div>
+  <div class="topRight">
+    <div class="pill" id="statePill">off</div>
+    <button id="btnToggle">Start</button>
+    <button id="btnMenu" aria-label="Menu">&#9776;</button>
+  </div>
 </div>
 
 <div class="card">
@@ -221,8 +238,13 @@
   <div id="chain"></div>
 </div>
 
-<button id="btnToggle">Start recording</button>
 
+<div id="settings" class="sheet" hidden>
+  <div class="sheetHead">
+    <h2>Settings</h2>
+    <button id="btnCloseMenu" class="ghost">Close</button>
+  </div>
+  <button class="ghost" id="btnCalendar">Calendar</button>
 <div class="card" id="packsCard">
   <h3 class="secH">Maps &amp; Places</h3>
   <div id="packList"></div>
@@ -270,6 +292,8 @@
      Allow reading once and every stay and every trip gets its own step count.</p>
   <button class="ghost" id="btnHc">Allow step access</button>
 </div>
+</div>
+
 
 <p class="note">
   <b>Your way, your choice.</b><br>
@@ -1315,6 +1339,87 @@
   const s0 = state();
   if (!s0.done) open();
 })();
+
+// ---- Menue und Kalender (14.12.) ----
+function groupChain(chain) {
+  // Aufeinanderfolgende Bloecke gleichen Status zu einem zusammenfassen, Zahlen addieren.
+  const out = [];
+  for (const it of chain || []) {
+    const last = out[out.length - 1];
+    const sameKind = last && it.kind === 'trip' && last.kind === 'trip' && it.mode === last.mode;
+    if (sameKind) {
+      last.end = it.end;
+      last.dist = (last.dist || 0) + (it.dist || 0);
+      last.dur = (last.dur || 0) + (it.dur || 0);
+      if (it.steps >= 0 && last.steps >= 0) last.steps += it.steps;
+      last.parts = (last.parts || 1) + 1;
+    } else {
+      out.push(Object.assign({}, it));
+    }
+  }
+  return out;
+}
+
+function calOpen() {
+  const cal = $('cal');
+  cal.hidden = false;
+  $('settings').hidden = true;
+  const list = $('calList');
+  list.innerHTML = '';
+  $('calDay').innerHTML = '';
+  let days = [];
+  try { days = JSON.parse(A.days() || '[]'); } catch (e) { days = []; }
+  if (!days.length) { list.innerHTML = '<p class="hint2">No days recorded yet.</p>'; return; }
+  days.sort().reverse();
+  for (const date of days) {
+    const row = document.createElement('div');
+    row.className = 'calRow';
+    row.innerHTML = '<span>' + date + '</span><span>open</span>';
+    row.onclick = () => calDay(date);
+    list.appendChild(row);
+  }
+}
+
+function calDay(date) {
+  let d = {};
+  try { d = JSON.parse(A.day(date) || '{}'); } catch (e) { d = {}; }
+  const g = groupChain(d.chain);
+  let distSum = 0;
+  for (const it of g) if (it.kind === 'trip') distSum += (it.dist || 0);
+  const km = (distSum / 1000).toFixed(1);
+  const t = d.totals || {};
+  const dur = (s) => Math.round(s / 60) + ' min';
+  let html = '<div class="calDayHead">' + date + '</div>';
+  html += '<div class="card"><div class="big">' + km + ' <small>km</small></div>';
+  html += '<div class="meta"><span>' + (t.walk || 0) / 60 + ' min walk</span> ';
+  html += '<span>' + (t.run || 0) / 60 + ' min run</span> ';
+  html += '<span>' + (t.cycle || 0) / 60 + ' min cycle</span> ';
+  html += '<span>' + (t.drive || 0) / 60 + ' min drive</span></div></div>';
+  for (const it of g) {
+    const label = it.kind === 'stop' ? (it.name || 'Place') : (it.mode || 'trip');
+    const extra = it.kind === 'trip'
+      ? (Math.round((it.dist || 0)) + ' m · ' + dur(it.dur || 0))
+      : ((it.dur || 0) ? dur(it.dur) : '');
+    const st = (it.steps >= 0) ? ' · ' + nf(it.steps) + ' steps' : '';
+    html += '<div class="calRow"><b>' + label + '</b><span>' + extra + st + '</span></div>';
+  }
+  $('calDay').innerHTML = html;
+}
+
+$('btnMenu').onclick = () => { $('settings').hidden = false; };
+$('btnCloseMenu').onclick = () => { $('settings').hidden = true; };
+$('btnCalendar').onclick = calOpen;
+$('btnCloseCal').onclick = () => { $('cal').hidden = true; };
 </script>
+
+<div id="cal" class="sheet" hidden>
+  <div class="sheetHead">
+    <h2>Calendar</h2>
+    <button id="btnCloseCal" class="ghost">Close</button>
+  </div>
+  <div id="calList"></div>
+  <div id="calDay"></div>
+</div>
+
 </body>
 </html>

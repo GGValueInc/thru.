@@ -1,4 +1,4 @@
-package de.flo.timeline;
+package de.ggvalueinc.thru;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
@@ -19,7 +19,7 @@ import android.os.Build;
  */
 public class KeepAlive extends BroadcastReceiver {
 
-    private static final String ACTION = "de.flo.timeline.KEEP";
+    private static final String ACTION = "de.ggvalueinc.thru.KEEP";
     private static final long EVERY_MS = 10 * 60 * 1000L;
 
     @Override

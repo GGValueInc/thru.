@@ -1,4 +1,4 @@
-package de.flo.timeline;
+package de.ggvalueinc.thru;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -23,17 +23,17 @@ import java.util.Map;
  */
 public class TimelineProvider extends ContentProvider {
 
-    public static final String AUTHORITY = "de.flo.timeline.provider";
+    public static final String AUTHORITY = "de.ggvalueinc.thru.provider";
 
     public static final Uri VISITS = Uri.parse("content://" + AUTHORITY + "/visits");
     public static final Uri TRIPS = Uri.parse("content://" + AUTHORITY + "/trips");
     public static final Uri SAMPLES = Uri.parse("content://" + AUTHORITY + "/samples");
     public static final Uri DAYS = Uri.parse("content://" + AUTHORITY + "/days");
 
-    public static final String P_READ = "de.flo.timeline.permission.READ";
-    public static final String P_VISITS = "de.flo.timeline.permission.READ_VISITS";
-    public static final String P_TRIPS = "de.flo.timeline.permission.READ_TRIPS";
-    public static final String P_SAMPLES = "de.flo.timeline.permission.READ_SAMPLES";
+    public static final String P_READ = "de.ggvalueinc.thru.permission.READ";
+    public static final String P_VISITS = "de.ggvalueinc.thru.permission.READ_VISITS";
+    public static final String P_TRIPS = "de.ggvalueinc.thru.permission.READ_TRIPS";
+    public static final String P_SAMPLES = "de.ggvalueinc.thru.permission.READ_SAMPLES";
 
     /** Höchster Zeitraum einer Abfrage; mehr gibt es nur in Stücken. */
     public static final long MAX_SPAN_MS = 62L * 86400000L;
@@ -190,7 +190,7 @@ public class TimelineProvider extends ContentProvider {
     @Override
     public String getType(Uri uri) {
         int id = MATCHER.match(uri);
-        String base = "vnd.android.cursor.dir/vnd.de.flo.timeline.";
+        String base = "vnd.android.cursor.dir/vnd.de.ggvalueinc.thru.";
         if (id == ID_VISITS) return base + "visits";
         if (id == ID_TRIPS) return base + "trips";
         if (id == ID_SAMPLES) return base + "samples";

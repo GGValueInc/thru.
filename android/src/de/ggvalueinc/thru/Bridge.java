@@ -1,4 +1,4 @@
-package de.flo.timeline;
+package de.ggvalueinc.thru;
 
 import android.Manifest;
 import android.app.Activity;
@@ -36,6 +36,8 @@ public class Bridge {
     public Bridge(Context ctx, Db db) {
         this.ctx = ctx;
         this.db = db;
+        // Alte Timeline-App einmalig uebernehmen, bevor die Oberflaeche Daten liest.
+        Migrate.fromTimelineOnce(ctx, db);
     }
 
     /**
@@ -252,7 +254,7 @@ public class Bridge {
 
     private static boolean isMode(String m) {
         return Seg.STILL.equals(m) || Seg.WALK.equals(m) || Seg.RUN.equals(m)
-                || Seg.BIKE.equals(m) || Seg.VEHICLE.equals(m) || Seg.UNKNOWN.equals(m);
+                || Seg.CYCLE.equals(m) || Seg.DRIVE.equals(m) || Seg.UNKNOWN.equals(m);
     }
 
     /** Welche Art hatte die Automatik für diesen Zeitraum? Für die Rückmeldung. */
@@ -775,8 +777,8 @@ public class Bridge {
             o.put("path", new org.json.JSONArray());
             o.put("stepsState", "unavailable");
             org.json.JSONObject totals = new org.json.JSONObject();
-            totals.put("walk", 0); totals.put("run", 0); totals.put("bike", 0);
-            totals.put("vehicle", 0); totals.put("still", 0); totals.put("unknown", 0);
+            totals.put("walk", 0); totals.put("run", 0); totals.put("cycle", 0);
+            totals.put("drive", 0); totals.put("still", 0); totals.put("unknown", 0);
             o.put("totals", totals);
             o.put("corrected", 0);
             return o.toString();
@@ -811,12 +813,12 @@ public class Bridge {
         nameStops(chain);
         Places.mergeSamePlace(chain);
 
-        long walk = 0, bike = 0, vehicle = 0, still = 0, unknown = 0, run = 0;
+        long walk = 0, cycle = 0, drive = 0, still = 0, unknown = 0, run = 0;
         for (Seg.S s : segs) {
             if (Seg.WALK.equals(s.mode)) walk += s.durMs();
             else if (Seg.RUN.equals(s.mode)) run += s.durMs();
-            else if (Seg.BIKE.equals(s.mode)) bike += s.durMs();
-            else if (Seg.VEHICLE.equals(s.mode)) vehicle += s.durMs();
+            else if (Seg.CYCLE.equals(s.mode)) cycle += s.durMs();
+            else if (Seg.DRIVE.equals(s.mode)) drive += s.durMs();
             else if (Seg.STILL.equals(s.mode)) still += s.durMs();
             else unknown += s.durMs();
         }
@@ -890,8 +892,8 @@ public class Bridge {
             org.json.JSONObject totals = new org.json.JSONObject();
             totals.put("walk", walk / 1000);
             totals.put("run", run / 1000);
-            totals.put("bike", bike / 1000);
-            totals.put("vehicle", vehicle / 1000);
+            totals.put("cycle", cycle / 1000);
+            totals.put("drive", drive / 1000);
             totals.put("still", still / 1000);
             totals.put("unknown", unknown / 1000);
             o.put("totals", totals);
@@ -944,8 +946,8 @@ public class Bridge {
             if (Seg.STILL.equals(s.mode)) return 0;
             if (Seg.WALK.equals(s.mode)) return 1;
             if (Seg.RUN.equals(s.mode)) return 2;
-            if (Seg.BIKE.equals(s.mode)) return 3;
-            if (Seg.VEHICLE.equals(s.mode)) return 4;
+            if (Seg.CYCLE.equals(s.mode)) return 3;
+            if (Seg.DRIVE.equals(s.mode)) return 4;
         }
         return 5;
     }

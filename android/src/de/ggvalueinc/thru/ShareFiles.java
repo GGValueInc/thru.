@@ -1,4 +1,4 @@
-package de.flo.timeline;
+package de.ggvalueinc.thru;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -18,7 +18,7 @@ import java.io.FileNotFoundException;
  */
 public class ShareFiles extends ContentProvider {
 
-    public static final String AUTHORITY = "de.flo.timeline.share";
+    public static final String AUTHORITY = "de.ggvalueinc.thru.share";
     static final String NAME = "timeline-log.txt";
 
     /** URI fuer die zuletzt geschriebene Log-Datei. */

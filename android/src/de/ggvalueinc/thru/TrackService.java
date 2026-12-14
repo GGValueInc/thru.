@@ -1,4 +1,4 @@
-package de.flo.timeline;
+package de.ggvalueinc.thru;
 
 import android.Manifest;
 import android.app.Notification;
@@ -74,7 +74,7 @@ public class TrackService extends Service implements LocationListener, SensorEve
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && "de.flo.timeline.STOP".equals(intent.getAction())) {
+        if (intent != null && "de.ggvalueinc.thru.STOP".equals(intent.getAction())) {
             Log.w("SVC", "stop requested by user");
             stopSelf();
             return START_NOT_STICKY;
@@ -347,7 +347,7 @@ public class TrackService extends Service implements LocationListener, SensorEve
         Intent open = new Intent(this, MainActivity.class);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
         Intent stop = new Intent(this, TrackService.class);
-        stop.setAction("de.flo.timeline.STOP");
+        stop.setAction("de.ggvalueinc.thru.STOP");
         PendingIntent stopPi = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_IMMUTABLE);
 
         return new Notification.Builder(this, CHANNEL)
