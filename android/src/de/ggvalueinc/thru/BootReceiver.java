@@ -1,4 +1,4 @@
-package de.flo.timeline;
+package de.ggvalueinc.thru;
 
 import android.Manifest;
 import android.content.BroadcastReceiver;

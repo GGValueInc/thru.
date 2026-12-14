@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="de.flo.timeline">
+    package="de.ggvalueinc.thru">
 
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="de.flo.timeline.permission.READ" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -36,15 +37,15 @@
       vergibt Android beim Installieren, ohne Dialog; die drei Lese-Berechtigungen
       fragt die fremde App beim Nutzer ab. Geschrieben wird nie.
     -->
-    <permission android:name="de.flo.timeline.permission.READ"
+    <permission android:name="de.ggvalueinc.thru.permission.READ"
                 android:protectionLevel="normal" />
-    <permission android:name="de.flo.timeline.permission.READ_VISITS"
+    <permission android:name="de.ggvalueinc.thru.permission.READ_VISITS"
                 android:protectionLevel="dangerous"
                 android:label="Timeline: visits" />
-    <permission android:name="de.flo.timeline.permission.READ_TRIPS"
+    <permission android:name="de.ggvalueinc.thru.permission.READ_TRIPS"
                 android:protectionLevel="dangerous"
                 android:label="Timeline: trips" />
-    <permission android:name="de.flo.timeline.permission.READ_SAMPLES"
+    <permission android:name="de.ggvalueinc.thru.permission.READ_SAMPLES"
                 android:protectionLevel="dangerous"
                 android:label="Timeline: raw points" />
 
@@ -100,7 +101,7 @@
             android:name=".KeepAlive"
             android:exported="false">
             <intent-filter>
-                <action android:name="de.flo.timeline.KEEP" />
+                <action android:name="de.ggvalueinc.thru.KEEP" />
             </intent-filter>
         </receiver>
 
@@ -114,13 +115,13 @@
 
         <provider
             android:name=".TimelineProvider"
-            android:authorities="de.flo.timeline.provider"
+            android:authorities="de.ggvalueinc.thru.provider"
             android:exported="true"
-            android:readPermission="de.flo.timeline.permission.READ"
+            android:readPermission="de.ggvalueinc.thru.permission.READ"
             android:enabled="true" />
         <provider
             android:name=".ShareFiles"
-            android:authorities="de.flo.timeline.share"
+            android:authorities="de.ggvalueinc.thru.share"
             android:exported="true"
             android:grantUriPermissions="true" />
 

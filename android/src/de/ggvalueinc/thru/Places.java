@@ -1,4 +1,4 @@
-package de.flo.timeline;
+package de.ggvalueinc.thru;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,7 +42,7 @@ public class Places {
     }
 
     /** Kürzester Aufenthalt, der als Ort zählt. */
-    public static final long MIN_STAY_MS = 8 * 60 * 1000L;
+    public static final long MIN_STAY_MS = 3 * 60 * 1000L;
     /** Zwei Aufenthalte näher als das gelten als derselbe Ort. */
     public static final double SAME_PLACE_M = 50;
 
