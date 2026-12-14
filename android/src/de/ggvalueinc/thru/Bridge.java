@@ -41,8 +41,9 @@ public class Bridge {
     public Bridge(Context ctx, Db db) {
         this.ctx = ctx;
         this.db = db;
-        // Alte Timeline-App einmalig uebernehmen, bevor die Oberflaeche Daten liest.
-        Migrate.fromTimelineOnce(ctx, db);
+        // Die fruehere Provider-Uebernahme entfaellt: die alte App verlangt fuer ihre
+        // Rohpunkte eine Berechtigung, die keine fremde App erhalten kann (Review F03).
+        // Der Import laeuft jetzt ueber ImportActivity und den Teilen-Dialog.
     }
 
     /**
@@ -269,7 +270,7 @@ public class Bridge {
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0);
         c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
         long dayStart = c.getTimeInMillis();
-        List<Seg.S> segs = Seg.build(db.range(dayStart, dayStart + 86400000L));
+        List<Seg.S> segs = Seg.build(db.range(dayStart, Days.next(dayStart)));
         for (Seg.S s : segs) {
             if (s.start <= end && s.end >= start) return s.mode;
         }
@@ -328,7 +329,7 @@ public class Bridge {
         Calendar c = Calendar.getInstance();
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0);
         c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
-        int today = db.range(c.getTimeInMillis(), c.getTimeInMillis() + 86400000L).size();
+        int today = db.range(c.getTimeInMillis(), Days.next(c.getTimeInMillis())).size();
 
         long age = TrackService.lastFixMs == 0 ? -1
                 : (System.currentTimeMillis() - TrackService.lastFixMs) / 1000;
@@ -409,6 +410,18 @@ public class Bridge {
     // ---- Schritte aus Health Connect ---------------------------------------
 
     /** Zustand der Schrittzählung: ok, denied, unavailable oder error. */
+    /** Oeffnet den Import der Tagesexporte aus der alten App (14.12.). */
+    @JavascriptInterface
+    public void importFiles() {
+        try {
+            Intent i = new Intent(ctx, ImportActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+        } catch (Exception e) {
+            Log.w("IMPORT", "Start fehlgeschlagen: " + e);
+        }
+    }
+
     @JavascriptInterface
     public String stepsState() {
         String s = Health.state(ctx);
@@ -718,12 +731,14 @@ public class Bridge {
 
     /** Den Tag als Datei teilen — für andere Apps oder einen Bot. */
     @JavascriptInterface
-    public void exportDay(String format) {
+    public void exportDay(String format) { exportDay(format, null); }
+
+    public void exportDay(String format, String date) {
         if (!(ctx instanceof Activity)) return;
         final Activity act = (Activity) ctx;
         final String text;
         try {
-            text = Export.day(ctx, db, "gpx".equals(format));
+            text = Export.day(ctx, db, "gpx".equals(format), date);
         } catch (Exception e) {
             Log.w("EXPORT", "failed: " + e);
             return;

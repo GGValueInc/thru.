@@ -34,13 +34,13 @@ public class Test0_13 {
         double[] drive = {3.1, 4.9, 8.3, 7.1, 7.6, 8.4, 9.4, 12.7, 5.8, 5.3, 1.0, 7.8, 9.1, 8.0};
         List<Seg.S> segs = Seg.build(line(1796972775000L, 48.4489, 12.3634, drive));
         String mode = segs.isEmpty() ? "-" : segs.get(0).mode;
-        check("Fahrt 5-12,7 m/s wird Fahrzeug", "vehicle".equals(mode), "mode=" + mode);
+        check("Fahrt 5-12,7 m/s wird Fahrzeug", "drive".equals(mode), "mode=" + mode);
 
         // 2) Echtes Rad: 4 bis 7 m/s, nie über 8
         double[] bike = {4.0, 5.2, 6.1, 4.8, 6.9, 5.5, 6.2, 4.4, 5.9, 6.6, 5.1, 4.9};
         List<Seg.S> segs2 = Seg.build(line(1796972775000L, 48.4489, 12.3634, bike));
         String mode2 = segs2.isEmpty() ? "-" : segs2.get(0).mode;
-        check("Rad 4-7 m/s bleibt Rad", "bike".equals(mode2), "mode=" + mode2);
+        check("Rad 4-7 m/s bleibt Rad", "cycle".equals(mode2), "mode=" + mode2);
 
         // 3) Zwei Besuche zu Hause, dazwischen 60 Meter Zucken -> ein Aufenthalt
         List<Places.Item> chain = new ArrayList<Places.Item>();

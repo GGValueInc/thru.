@@ -17,18 +17,28 @@ public class Export {
 
     /** JSON mit Punkten und Abschnitten, oder GPX für Karten und Sport-Apps. */
     public static String day(Context ctx, Db db, boolean gpx) {
+        return day(ctx, db, gpx, null);
+    }
+
+    /** Wie oben, aber fuer einen gewaehlten Tag (yyyy-MM-dd) statt immer heute. */
+    public static String day(Context ctx, Db db, boolean gpx, String date) {
         Calendar c = Calendar.getInstance();
+        if (date != null && date.length() == 10) {
+            try {
+                c.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date));
+            } catch (Exception ignored) { }
+        }
         c.set(Calendar.HOUR_OF_DAY, 0);
         c.set(Calendar.MINUTE, 0);
         c.set(Calendar.SECOND, 0);
         c.set(Calendar.MILLISECOND, 0);
         long from = c.getTimeInMillis();
-        long to = from + 86400000L;
+        long to = Days.next(from);
 
         List<Seg.P> pts = db.range(from, to);
         List<Seg.S> segs = Seg.build(pts);
-        String date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(from));
-        return gpx ? gpx(date, pts, segs) : json(date, pts, segs);
+        String tag = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(from));
+        return gpx ? gpx(tag, pts, segs) : json(tag, pts, segs);
     }
 
     private static String iso(long ms) {

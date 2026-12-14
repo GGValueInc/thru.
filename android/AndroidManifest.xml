@@ -74,6 +74,11 @@
           App im Freigabedialog gar nicht erst auf.
         -->
         <activity
+            android:name=".ImportActivity"
+            android:exported="false"
+            android:label="Import from Timeline" />
+
+        <activity
             android:name=".Rationale"
             android:exported="true">
             <intent-filter>
@@ -123,7 +128,7 @@
         <provider
             android:name=".ShareFiles"
             android:authorities="de.ggvalueinc.thru.share"
-            android:exported="true"
+            android:exported="false"
             android:grantUriPermissions="true" />
 
     </application>

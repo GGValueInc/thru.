@@ -8,7 +8,7 @@
   :root{
     --bg:#0E1116; --card:#161B22; --line:#232B36;
     --txt:#E8EDF2; --sub:#8A96A6; --acc:#5BE49B;
-    --walk:#5BE49B; --run:#F2C14E; --bike:#56CCF2; --vehicle:#B08BFF;
+    --walk:#5BE49B; --run:#F2C14E; --cycle:#56CCF2; --drive:#B08BFF;
     --still:#5B6675; --unknown:#3A424E;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -275,7 +275,7 @@
 </div>
 
 <p class="tiny" style="text-align:right; padding:6px 4px 0">
-  <a href="#" onclick="A.shareLog(); return false;">Send log</a></p>
+  <a href="#" onclick="window.ThruLog && window.ThruLog(); return false;">Send log</a></p>
 
 
 <div id="cal" class="sheet" hidden>
@@ -293,6 +293,7 @@
     <button id="btnCloseMenu" class="ghost" onclick="document.getElementById('settings').hidden=true">✕</button>
   </div>
   <button class="ghost" id="btnCalendar" onclick="calOpen()">Calendar</button>
+  <button class="ghost" id="btnImport" onclick="window.ThruImport && window.ThruImport()">Import from Timeline</button>
 <div class="card" id="packsCard">
   <h3 class="secH">Maps &amp; Places</h3>
   <div id="packList"></div>
@@ -364,8 +365,8 @@
   const MODES = {
     walk:    {label:'Walk',    color:'#5BE49B'},
     run:     {label:'Run',     color:'#F2C14E'},
-    bike:    {label:'Bike',    color:'#56CCF2'},
-    vehicle: {label:'Drive',   color:'#B08BFF'},
+    cycle:   {label:'Cycle',   color:'#56CCF2'},
+    drive:   {label:'Drive',   color:'#B08BFF'},
     still:   {label:'Staying', color:'#5B6675'},
     unknown: {label:'Unclear', color:'#3A424E'}
   };
@@ -378,13 +379,13 @@
     points: 260,
     segments: [
       {mode:'walk',    start: Date.now()-9*3600e3, end: Date.now()-8.6*3600e3, dist: 640},
-      {mode:'vehicle', start: Date.now()-8.6*3600e3, end: Date.now()-8.2*3600e3, dist: 12400},
+      {mode:'drive', start: Date.now()-8.6*3600e3, end: Date.now()-8.2*3600e3, dist: 12400},
       {mode:'walk',    start: Date.now()-8.2*3600e3, end: Date.now()-8*3600e3, dist: 210},
       {mode:'still',   start: Date.now()-8*3600e3, end: Date.now()-4.5*3600e3, dist: 0},
-      {mode:'bike',    start: Date.now()-4.5*3600e3, end: Date.now()-4.1*3600e3, dist: 3100},
+      {mode:'cycle',    start: Date.now()-4.5*3600e3, end: Date.now()-4.1*3600e3, dist: 3100},
       {mode:'walk',    start: Date.now()-4.1*3600e3, end: Date.now()-3.9*3600e3, dist: 180}
     ],
-    totals: {walk: 2340, run: 0, bike: 1440, vehicle: 1440, still: 12600, unknown: 0},
+    totals: {walk: 2340, run: 0, cycle: 1440, drive: 1440, still: 12600, unknown: 0},
     stepsState: 'ok',
     chain: (() => {
       const n = Date.now();
@@ -394,8 +395,8 @@
         {stop:0, mode:'walk', start:n-4.8*H, end:n-4.55*H, dist:1150, steps:1150,
          parts:[{mode:'walk', start:n-4.8*H, end:n-4.55*H, dist:1150, auto:'walk'}]},
         {stop:1, name:'Unknown place', kind:'', conf:0, start:n-4.55*H, end:n-4.1*H, lat:48.4600, lon:12.3600, steps:964},
-        {stop:0, mode:'vehicle', start:n-4.1*H, end:n-3.9*H, dist:6100, steps:-1,
-         parts:[{mode:'vehicle', start:n-4.1*H, end:n-3.9*H, dist:6100, auto:'vehicle'}]},
+        {stop:0, mode:'drive', start:n-4.1*H, end:n-3.9*H, dist:6100, steps:-1,
+         parts:[{mode:'drive', start:n-4.1*H, end:n-3.9*H, dist:6100, auto:'drive'}]},
         {stop:1, name:'Home', kind:'home', conf:1, start:n-3.9*H, end:n, lat:48.4500, lon:12.3500, steps:1204}
       ];
     })(),
@@ -682,7 +683,7 @@
   }
 
   function modePill(mode) {
-    const opts = ['walk','run','bike','vehicle','still','unknown']
+    const opts = ['walk','run','cycle','drive','still','unknown']
       .map(m => `<option value="${m}"${m === mode ? ' selected' : ''}>${MODES[m].label}</option>`).join('');
     return `<select class="modesel">${opts}</select>`;
   }
@@ -909,11 +910,11 @@
 
   $('btnExportJson').onclick = () => {
     if (!A || !A.exportDay) { alert('Only works in the app.'); return; }
-    A.exportDay('json');
+    A.exportDay('json', currentDate);
   };
   $('btnExportGpx').onclick = () => {
     if (!A || !A.exportDay) { alert('Only works in the app.'); return; }
-    A.exportDay('gpx');
+    A.exportDay('gpx', currentDate);
   };
 
   let lastPath = [];
@@ -1290,6 +1291,100 @@
     else if (!timer) { refresh(); timer = setInterval(refresh, 4000); }
   });
   timer = setInterval(refresh, 4000);
+
+  // ---- Kalender und Menue (14.12., innerhalb der Kapsel: nur hier sind $, A,
+  // currentDate, render und read sichtbar) ----
+  window.ThruLog = () => { try { if (A && A.shareLog) A.shareLog(); } catch (e) { } };
+  window.ThruImport = () => { try { if (A && A.importFiles) A.importFiles(); } catch (e) { } };
+
+  function groupChain(chain) {
+    // Wege sind {stop:0, mode, start, end, dist, steps}; gleiche Status hintereinander
+    // werden zu einem Block zusammengefasst, Zahlen addiert.
+    const out = [];
+    for (const it of chain || []) {
+      const last = out[out.length - 1];
+      const isTrip = it.stop === 0 || it.stop === false;
+      const sameKind = last && isTrip && last.stop === 0 && it.mode === last.mode;
+      if (sameKind) {
+        last.end = it.end;
+        last.dist = (last.dist || 0) + (it.dist || 0);
+        if (it.steps >= 0 && last.steps >= 0) last.steps += it.steps;
+        last.parts = (last.parts || []).concat(it.parts || []);
+      } else {
+        out.push(Object.assign({}, it));
+      }
+    }
+    return out;
+  }
+
+  function calOpen() {
+    const cal = $('cal');
+    if (!cal) return;
+    cal.hidden = false;
+    const st = $('settings');
+    if (st) st.hidden = true;
+    const list = $('calList');
+    const detail = $('calDay');
+    if (list) list.innerHTML = '';
+    if (detail) detail.innerHTML = '';
+    let days = [];
+    try { days = JSON.parse(A.days() || '[]'); } catch (e) { days = []; }
+    if (!list) return;
+    if (!days.length) { list.innerHTML = '<p class="hint2">No days recorded yet.</p>'; return; }
+    days.sort().reverse();
+    for (const date of days) {
+      const row = document.createElement('div');
+      row.className = 'calRow';
+      row.innerHTML = '<span>' + date + '</span><span>show</span>';
+      row.onclick = () => calDay(date);
+      list.appendChild(row);
+    }
+  }
+
+
+  // Menue und Kalender verdrahten: je Knopf ein eigener Block, Fehler landen in der
+  // Konsole statt einen leeren catch alle weiteren Bindungen zu kosten.
+  const wire = (id, fn) => {
+    const el = $(id);
+    if (!el) { console.warn('[thru] Element fehlt:', id); return; }
+    try { el.onclick = fn; } catch (e) { console.warn('[thru] Bindung fehlgeschlagen:', id, e); }
+  };
+  wire('btnMenu', () => { $('settings').hidden = false; });
+  wire('btnCloseMenu', () => { $('settings').hidden = true; });
+  wire('btnCalendar', calOpen);
+  wire('btnCloseCal', () => { $('cal').hidden = true; });
+  wire('btnPrev', prevDay);
+  wire('btnNext', nextDay);
+  wire('btnCalNav', calOpen);
+  wire('btnZoomIn', () => { view.k = Math.min(8, view.k * 1.4); drawMap(lastPath); });
+  wire('btnZoomOut', () => { view.k = Math.max(0.5, view.k / 1.4); drawMap(lastPath); });
+
+  function calDay(date) {
+    const detail = $('calDay');
+    if (!detail) return;
+    let d = {};
+    try { d = JSON.parse(A.day(date) || '{}'); } catch (e) { d = {}; }
+    const g = groupChain(d.chain);
+    let dist = 0;
+    for (const it of g) if (it.stop === 0) dist += (it.dist || 0);
+    const t = d.totals || {};
+    const mins = (s) => Math.round((s || 0) / 60);
+    let html = '<div class="calDayHead">' + date + '</div>';
+    html += '<div class="card"><div class="big">' + (dist / 1000).toFixed(1) + ' <small>km</small></div>';
+    html += '<div class="meta"><span>' + mins(t.walk) + ' min walk</span> ';
+    html += '<span>' + mins(t.run) + ' min run</span> ';
+    html += '<span>' + mins(t.cycle) + ' min cycle</span> ';
+    html += '<span>' + mins(t.drive) + ' min drive</span></div></div>';
+    for (const it of g) {
+      const isTrip = it.stop === 0;
+      const label = isTrip ? (it.mode || 'trip') : (it.name || 'place');
+      const dur = Math.round((((it.end || 0) - (it.start || 0)) / 60000));
+      const info = isTrip ? (Math.round(it.dist || 0) + ' m · ' + dur + ' min') : (dur + ' min');
+      const steps = (it.steps >= 0) ? ' · ' + it.steps + ' steps' : '';
+      html += '<div class="calRow"><b>' + label + '</b><span>' + info + steps + '</span></div>';
+    }
+    detail.innerHTML = html;
+  }
 })();
 </script>
 
@@ -1463,63 +1558,7 @@
   if (!s0.done) open();
 })();
 
-// ---- Menue und Kalender (14.12.) ----
-function groupChain(chain) {
-  // Aufeinanderfolgende Bloecke gleichen Status zu einem zusammenfassen, Zahlen addieren.
-  const out = [];
-  for (const it of chain || []) {
-    const last = out[out.length - 1];
-    const sameKind = last && it.kind === 'trip' && last.kind === 'trip' && it.mode === last.mode;
-    if (sameKind) {
-      last.end = it.end;
-      last.dist = (last.dist || 0) + (it.dist || 0);
-      last.dur = (last.dur || 0) + (it.dur || 0);
-      if (it.steps >= 0 && last.steps >= 0) last.steps += it.steps;
-      last.parts = (last.parts || 1) + 1;
-    } else {
-      out.push(Object.assign({}, it));
-    }
-  }
-  return out;
-}
 
-function calOpen() {
-  const cal = $('cal');
-  cal.hidden = false;
-  $('settings').hidden = true;
-  const list = $('calList');
-  list.innerHTML = '';
-  $('calDay').innerHTML = '';
-  let days = [];
-  try { days = JSON.parse(A.days() || '[]'); } catch (e) { days = []; }
-  if (!days.length) { list.innerHTML = '<p class="hint2">No days recorded yet.</p>'; return; }
-  days.sort().reverse();
-  for (const date of days) {
-    const row = document.createElement('div');
-    row.className = 'calRow';
-    row.innerHTML = '<span>' + date + '</span><span>open</span>';
-    row.onclick = () => calDay(date);
-    list.appendChild(row);
-  }
-}
-
-function calDay(date) {
-  currentDate = date;
-  $('cal').hidden = true;
-  render(read('day', date));
-}
-
-try {
-  if ($('btnSettings')) $('btnSettings').onclick = () => { $('settings').hidden = false; };
-  if ($('btnCloseMenu')) $('btnCloseMenu').onclick = () => { $('settings').hidden = true; };
-  if ($('btnCalendar')) $('btnCalendar').onclick = calOpen;
-  if ($('btnCloseCal')) $('btnCloseCal').onclick = () => { $('cal').hidden = true; };
-  if ($('btnPrev')) $('btnPrev').onclick = prevDay;
-  if ($('btnNext')) $('btnNext').onclick = nextDay;
-  if ($('btnCalNav')) $('btnCalNav').onclick = calOpen;
-  if ($('btnZoomIn')) $('btnZoomIn').onclick = () => { view.k = Math.min(8, view.k * 1.4); drawMap(lastPath); };
-  if ($('btnZoomOut')) $('btnZoomOut').onclick = () => { view.k = Math.max(0.5, view.k / 1.4); drawMap(lastPath); };
-} catch (e) { /* Verdrahtung steht zusaetzlich im HTML */ }
 </script>
 
 

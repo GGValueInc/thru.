@@ -93,7 +93,11 @@ public class TrackService extends Service implements LocationListener, SensorEve
         // Mehrfache Startaufrufe sind harmlos, aber sie würden die Ortung jedes Mal neu
         // anfordern und damit doppelte Fixes erzeugen. Ein laufender Dienst bleibt wie er ist.
         if (running) {
-            Log.w("SVC", "start ignored, service already running");
+            // Laeuft schon: Beat trotzdem neu aufziehen. Genau hier sass der Fehler,
+            // der im Log als "no beat for 200 s" auftauchte — der Waechter konnte
+            // einen veralteten Beat nicht reparieren, weil dieser Zweig frueh zurueckging.
+            Log.w("SVC", "start ignored, service already running, beat re-armed");
+            startBeat();
             return START_STICKY;
         }
         prefs().edit().putBoolean("running", true).commit();

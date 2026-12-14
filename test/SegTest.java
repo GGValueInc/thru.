@@ -53,7 +53,7 @@ public class SegTest {
                     new java.util.Date(s.start), new java.util.Date(s.end));
         }
 
-        String[] want = {Seg.STILL, Seg.WALK, Seg.VEHICLE, Seg.BIKE, Seg.STILL};
+        String[] want = {Seg.STILL, Seg.WALK, Seg.DRIVE, Seg.CYCLE, Seg.STILL};
         if (segs.size() != want.length) {
             System.out.println("FEHLER: erwartet " + want.length + " Abschnitte");
             fails++;
@@ -67,8 +67,8 @@ public class SegTest {
         }
 
         double walk = segs.stream().filter(s -> Seg.WALK.equals(s.mode)).mapToDouble(s -> s.dist).sum();
-        double bike = segs.stream().filter(s -> Seg.BIKE.equals(s.mode)).mapToDouble(s -> s.dist).sum();
-        double car = segs.stream().filter(s -> Seg.VEHICLE.equals(s.mode)).mapToDouble(s -> s.dist).sum();
+        double bike = segs.stream().filter(s -> Seg.CYCLE.equals(s.mode)).mapToDouble(s -> s.dist).sum();
+        double car = segs.stream().filter(s -> Seg.DRIVE.equals(s.mode)).mapToDouble(s -> s.dist).sum();
         System.out.printf("Summen: gehen %.0f m (Soll 840), rad %.0f m (Soll 1350), fahren %.0f m (Soll 3600)%n",
                 walk, bike, car);
         if (Math.abs(walk - 840) > 60) { System.out.println("FEHLER: Gehstrecke weicht ab"); fails++; }
@@ -79,8 +79,8 @@ public class SegTest {
         check("stehen",  Seg.STILL,   Seg.classify(0.1, 0, 0.05), fails);
         check("gehen",   Seg.WALK,    Seg.classify(1.4, 110, 1.2), fails);
         check("laufen",  Seg.RUN,     Seg.classify(3.1, 165, 2.4), fails);
-        check("rad",     Seg.BIKE,    Seg.classify(4.5, 0, 1.0), fails);
-        check("auto",    Seg.VEHICLE, Seg.classify(12.0, 0, 0.35), fails);
+        check("rad",     Seg.CYCLE,    Seg.classify(4.5, 0, 1.0), fails);
+        check("auto",    Seg.DRIVE, Seg.classify(12.0, 0, 0.35), fails);
 
         System.out.println(fails == 0 ? "ERGEBNIS: alle Prüfungen bestanden" : "ERGEBNIS: " + fails + " Fehler");
         if (fails > 0) System.exit(1);
