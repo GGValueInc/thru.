@@ -4,10 +4,13 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.health.connect.AggregateRecordsRequest;
+import android.health.connect.AggregateRecordsResponse;
 import android.health.connect.HealthConnectManager;
 import android.health.connect.ReadRecordsRequestUsingFilters;
 import android.health.connect.ReadRecordsResponse;
 import android.health.connect.TimeInstantRangeFilter;
+import android.health.connect.datatypes.AggregationType;
 import android.health.connect.datatypes.StepsRecord;
 import android.os.Build;
 import android.os.Handler;
@@ -194,6 +197,52 @@ public class Health {
             readPage(mgr, from, to, 0, new ArrayList<Chunk>(), new long[]{0}, ui, cb, 0);
         } catch (Throwable t) {
             Log.w("HC", "read threw: " + t);
+            cb.done(null, "error " + t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Liest die aggregierten (deduplizierten) Schritte eines Zeitraums.
+     * Health Connect bildet bei mehreren Quellen selbst die Summe, ohne
+     * Doppelzählung — das ist der korrekte Weg für kumulative Datentypen.
+     */
+    public static void readTotal(final Context ctx, final long from, final long to, final Callback cb) {
+        if (!available(ctx)) { cb.done(null, "unavailable"); return; }
+        if (!granted(ctx)) { cb.done(null, "denied"); return; }
+        final Handler ui = new Handler(Looper.getMainLooper());
+        try {
+            HealthConnectManager mgr =
+                    (HealthConnectManager) ctx.getSystemService(Context.HEALTHCONNECT_SERVICE);
+            if (mgr == null) { cb.done(null, "unavailable"); return; }
+
+            AggregateRecordsRequest<Long> req = new AggregateRecordsRequest.Builder<Long>(
+                    new TimeInstantRangeFilter.Builder()
+                            .setStartTime(Instant.ofEpochMilli(from))
+                            .setEndTime(Instant.ofEpochMilli(to))
+                            .build())
+                    .addAggregationType(StepsRecord.STEPS_COUNT_TOTAL)
+                    .build();
+
+            mgr.aggregate(req, EXEC, new OutcomeReceiver<AggregateRecordsResponse<Long>, android.health.connect.HealthConnectException>() {
+                @Override
+                public void onResult(AggregateRecordsResponse<Long> res) {
+                    Long total = res.get(StepsRecord.STEPS_COUNT_TOTAL);
+                    long count = total != null ? total.longValue() : 0L;
+                    Log.w("HC", "aggregate steps: " + count);
+                    ui.post(new Runnable() { public void run() {
+                        cb.done(java.util.Collections.singletonList(new Chunk(from, to, count)), null);
+                    }});
+                }
+                @Override
+                public void onError(android.health.connect.HealthConnectException e) {
+                    Log.w("HC", "aggregate failed: code " + e.getErrorCode() + " " + e.getMessage());
+                    ui.post(new Runnable() { public void run() {
+                        cb.done(null, "error " + e.getErrorCode());
+                    }});
+                }
+            });
+        } catch (Throwable t) {
+            Log.w("HC", "aggregate threw: " + t);
             cb.done(null, "error " + t.getClass().getSimpleName());
         }
     }
