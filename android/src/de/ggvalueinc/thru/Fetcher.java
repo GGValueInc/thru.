@@ -18,7 +18,7 @@ import java.net.URL;
 public class Fetcher {
 
     /** Wo die Pakete liegen. Leer = noch kein Server eingerichtet. */
-    public static final String BASE = "";
+    public static final String BASE = "http://http://localhost:8099/ (server configured outside the repository)/";
 
     public interface Callback {
         void done(String result, String error);
