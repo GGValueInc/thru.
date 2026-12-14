@@ -45,7 +45,7 @@ public class SegGapTest {
         List<Seg.S> segs = Seg.build(pts);
         double car = 0, other = 0;
         for (Seg.S s : segs) {
-            if (Seg.VEHICLE.equals(s.mode)) car += s.dist; else other += s.dist;
+            if (Seg.DRIVE.equals(s.mode)) car += s.dist; else other += s.dist;
             System.out.printf("  %-8s %6.0f s  %7.0f m  (%d Punkte)%n", s.mode, s.durMs() / 1000.0, s.dist, s.n);
         }
         System.out.printf("Fahrstrecke: %.0f m (Soll 6000, Toleranz 300)%n", car);

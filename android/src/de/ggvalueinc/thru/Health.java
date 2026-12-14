@@ -194,7 +194,7 @@ public class Health {
                     (HealthConnectManager) ctx.getSystemService(Context.HEALTHCONNECT_SERVICE);
             if (mgr == null) { cb.done(null, "unavailable"); return; }
 
-            readPage(mgr, from, to, 0, new ArrayList<Chunk>(), new long[]{0}, ui, cb, 0);
+            readPage(mgr, from, to, 0, new ArrayList<Chunk>(), new long[]{0}, ui, cb, 1, new java.util.HashSet<Long>());
         } catch (Throwable t) {
             Log.w("HC", "read threw: " + t);
             cb.done(null, "error " + t.getClass().getSimpleName());
@@ -247,45 +247,63 @@ public class Health {
         }
     }
 
+    /** Obergrenze je Abfrage: 40 Seiten zu 5.000 Datensaetzen. */
+    private static final int MAX_PAGES = 40;
+
     /** Eine Seite holen; bei vorhandenem Token weiterblättern, bis alles da ist. */
     private static void readPage(final HealthConnectManager mgr, final long from, final long to,
                                  final long token, final List<Chunk> all, final long[] total,
-                                 final Handler ui, final Callback cb, final int page) {
-        mgr.readRecords(request(from, to, token), EXEC,
-                new OutcomeReceiver<ReadRecordsResponse<StepsRecord>, android.health.connect.HealthConnectException>() {
-            @Override
-            public void onResult(ReadRecordsResponse<StepsRecord> res) {
-                for (StepsRecord r : res.getRecords()) {
-                    long s = r.getStartTime().toEpochMilli();
-                    long e = r.getEndTime().toEpochMilli();
-                    long c = r.getCount();
-                    if (e <= s || c <= 0) continue;
-                    all.add(new Chunk(s, e, c));
-                    total[0] += c;
+                                 final Handler ui, final Callback cb, final int page,
+                                 final java.util.Set<Long> seen) {
+        if (!seen.add(token)) {
+            // Derselbe Token noch einmal: die API macht keinen Fortschritt. Abbrechen,
+            // sonst haengen dieselben Datensaetze doppelt in der Summe.
+            Log.w("HC", "Seiten-Token wiederholt sich, Abbruch nach " + page + " Seite(n)");
+            ui.post(new Runnable() { public void run() { cb.done(all, null); } });
+            return;
+        }
+        try {
+            mgr.readRecords(request(from, to, token), EXEC,
+                    new OutcomeReceiver<ReadRecordsResponse<StepsRecord>, android.health.connect.HealthConnectException>() {
+                @Override
+                public void onResult(ReadRecordsResponse<StepsRecord> res) {
+                    for (StepsRecord r : res.getRecords()) {
+                        long s = r.getStartTime().toEpochMilli();
+                        long e = r.getEndTime().toEpochMilli();
+                        long c = r.getCount();
+                        if (e <= s || c <= 0) continue;
+                        all.add(new Chunk(s, e, c));
+                        total[0] += c;
+                    }
+                    long next = res.getNextPageToken();
+                    if (next != 0 && page < MAX_PAGES) {
+                        readPage(mgr, from, to, next, all, total, ui, cb, page + 1, seen);
+                        return;
+                    }
+                    if (next != 0) Log.w("HC", "Seitengrenze " + MAX_PAGES + " erreicht, Rest fehlt");
+                    Log.w("HC", "steps read: " + all.size() + " records, " + total[0] + " steps, "
+                            + page + " page(s)");
+                    ui.post(new Runnable() { public void run() { cb.done(all, null); } });
                 }
-                long next = res.getNextPageToken();
-                if (next != 0 && page < 40) {
-                    readPage(mgr, from, to, next, all, total, ui, cb, page + 1);
-                    return;
-                }
-                Log.w("HC", "steps read: " + all.size() + " records, " + total[0] + " steps, "
-                        + (page + 1) + " page(s)" + (next != 0 ? " (rest fehlt)" : ""));
-                for (int i = 0; i < Math.min(all.size(), 6); i++) {
-                    Health.Chunk c = all.get(i);
-                    Log.w("HC", "  chunk " + i + ": " + c.count + " steps, " + new java.util.Date(c.start) + " - " + new java.util.Date(c.end));
-                }
-                ui.post(new Runnable() { public void run() { cb.done(all, null); } });
-            }
 
-            @Override
-            public void onError(android.health.connect.HealthConnectException e) {
-                Log.w("HC", "read failed: code " + e.getErrorCode() + " " + e.getMessage());
-                final String msg = "error " + e.getErrorCode();
-                ui.post(new Runnable() { public void run() {
-                    if (!all.isEmpty()) cb.done(all, null); else cb.done(null, msg);
-                } });
-            }
-        });
+                @Override
+                public void onError(android.health.connect.HealthConnectException e) {
+                    Log.w("HC", "read failed auf Seite " + page + ": code " + e.getErrorCode()
+                            + " " + e.getMessage());
+                    final String msg = "error " + e.getErrorCode();
+                    ui.post(new Runnable() { public void run() {
+                        // Teildaten behalten, aber den Fehler nicht verschweigen.
+                        if (!all.isEmpty()) cb.done(all, msg); else cb.done(null, msg);
+                    } });
+                }
+            });
+        } catch (Throwable t) {
+            Log.w("HC", "page " + page + " threw: " + t);
+            final String msg = "error " + t.getClass().getSimpleName();
+            ui.post(new Runnable() { public void run() {
+                if (!all.isEmpty()) cb.done(all, msg); else cb.done(null, msg);
+            } });
+        }
     }
 
     /** Anfrage bauen; ab der zweiten Seite mit Fortsetzungs-Token. */

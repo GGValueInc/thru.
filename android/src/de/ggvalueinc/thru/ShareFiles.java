@@ -1,6 +1,7 @@
 package de.ggvalueinc.thru;
 
 import android.content.ContentProvider;
+import android.database.MatrixCursor;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.net.Uri;
@@ -46,7 +47,14 @@ public class ShareFiles extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String sort) {
-        return null;
+        // Anzeigename und Groesse mitliefern, sonst zeigen manche Ziele nur die URI.
+        if (!NAME.equals(uri.getLastPathSegment())) return null;
+        java.io.File f = new java.io.File(getContext().getCacheDir(), NAME);
+        MatrixCursor c = new MatrixCursor(new String[]{
+                android.provider.OpenableColumns.DISPLAY_NAME,
+                android.provider.OpenableColumns.SIZE});
+        c.addRow(new Object[]{NAME, f.length()});
+        return c;
     }
 
     @Override

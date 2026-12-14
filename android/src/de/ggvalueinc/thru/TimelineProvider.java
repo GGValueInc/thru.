@@ -101,7 +101,7 @@ public class TimelineProvider extends ContentProvider {
             for (Map.Entry<Long, List<Seg.P>> e : byDay(pts).entrySet()) {
                 long start = e.getKey();
                 List<Seg.P> day = e.getValue();
-                List<Places.Item> chain = bridge.chainBetween(start, start + 86400000L, day);
+                List<Places.Item> chain = bridge.chainBetween(start, Days.next(start), day);
                 double dist = 0;
                 int stops = 0, trips = 0;
                 long first = 0, last = 0;
@@ -114,7 +114,7 @@ public class TimelineProvider extends ContentProvider {
                     if (e0 > last) last = e0;
                 }
                 c.addRow(new Object[]{n++, dateOf(start), Math.round(dist),
-                        bridge.cachedSteps(start, start + 86400000L), stops, trips, first, last});
+                        bridge.cachedSteps(start, Days.next(start)), stops, trips, first, last});
             }
         } else {
             boolean visits = id == ID_VISITS;
@@ -122,7 +122,7 @@ public class TimelineProvider extends ContentProvider {
             int n = 0;
             for (Map.Entry<Long, List<Seg.P>> e : byDay(pts).entrySet()) {
                 long start = e.getKey();
-                List<Places.Item> chain = bridge.chainBetween(start, start + 86400000L, e.getValue());
+                List<Places.Item> chain = bridge.chainBetween(start, Days.next(start), e.getValue());
                 for (Places.Item it : chain) {
                     if (visits != it.stop) continue;
                     if (visits) {
