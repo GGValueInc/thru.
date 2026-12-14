@@ -32,6 +32,11 @@ public class Bridge {
     private static long stepsFrom = 0, stepsAt = 0;
     private static boolean stepsLoading = false;
     private static String stepsError = null;
+    /** Aggregierte (deduplizierte) Gesamtschritte des Tages, korrekt laut Health Connect. */
+    private static long stepsAgg = -1;
+    private static long stepsAggFrom = 0, stepsAggAt = 0;
+    private static boolean stepsAggLoading = false;
+    private static String stepsAggError = null;
 
     public Bridge(Context ctx, Db db) {
         this.ctx = ctx;
@@ -430,22 +435,44 @@ public class Bridge {
      * wenigen Sekunden neu ab, deshalb reicht es, die Abfrage anzustoßen.
      */
     private void ensureSteps(final long from, final long to) {
-        if (!Health.granted(ctx)) { stepsError = "denied"; return; }
+        if (!Health.granted(ctx)) { stepsError = "denied"; stepsAggError = "denied"; return; }
         long now = System.currentTimeMillis();
         boolean sameDay = steps != null && stepsFrom == from;
-        if (stepsLoading) return;
-        if (sameDay && now - stepsAt < 60000) return;
-        stepsLoading = true;
-        Health.read(ctx, from, to, new Health.Callback() {
-            public void done(List<Health.Chunk> chunks, String error) {
-                stepsLoading = false;
-                stepsAt = System.currentTimeMillis();
-                stepsFrom = from;
-                if (error != null) { stepsError = error; steps = null; return; }
-                stepsError = null;
-                steps = chunks;
-            }
-        });
+        boolean sameAgg = stepsAgg >= 0 && stepsAggFrom == from;
+
+        // Rohdaten für Verteilung
+        if (!stepsLoading && !(sameDay && now - stepsAt < 60000)) {
+            stepsLoading = true;
+            Health.read(ctx, from, to, new Health.Callback() {
+                public void done(List<Health.Chunk> chunks, String error) {
+                    stepsLoading = false;
+                    stepsAt = System.currentTimeMillis();
+                    stepsFrom = from;
+                    if (error != null) { stepsError = error; steps = null; return; }
+                    stepsError = null;
+                    steps = chunks;
+                }
+            });
+        }
+
+        // Aggregierte Gesamtzahl (dedupliziert, korrekt)
+        if (!stepsAggLoading && !(sameAgg && now - stepsAggAt < 60000)) {
+            stepsAggLoading = true;
+            Health.readTotal(ctx, from, to, new Health.Callback() {
+                public void done(List<Health.Chunk> chunks, String error) {
+                    stepsAggLoading = false;
+                    stepsAggAt = System.currentTimeMillis();
+                    stepsAggFrom = from;
+                    if (error != null || chunks == null || chunks.isEmpty()) {
+                        stepsAggError = error;
+                        stepsAgg = -1;
+                        return;
+                    }
+                    stepsAggError = null;
+                    stepsAgg = chunks.get(0).count;
+                }
+            });
+        }
     }
 
     /** Schritte in einem Zeitfenster, -1 wenn unbekannt. */
@@ -849,6 +876,7 @@ public class Bridge {
 
             org.json.JSONArray chainArr = new org.json.JSONArray();
             long daySteps = 0;
+            java.util.List<Long> rawSteps = new java.util.ArrayList<>();
             for (Places.Item it : chain) {
                 org.json.JSONObject j = new org.json.JSONObject();
                 if (it.stop) {
@@ -863,6 +891,7 @@ public class Bridge {
                     j.put("lon", round5(it.at.lon));
                     long s = stepsBetween(it.at.start, it.at.end);
                     if (s >= 0) daySteps += s;
+                    rawSteps.add(s);
                     j.put("steps", s);
                     j.put("visits", it.at.visits);
                 } else {
@@ -874,6 +903,7 @@ public class Bridge {
                     j.put("dist", Math.round(it.leg.dist));
                     long s = stepsBetween(it.leg.start, it.leg.end);
                     if (s >= 0) daySteps += s;
+                    rawSteps.add(s);
                     j.put("steps", s);
                     org.json.JSONArray parts = new org.json.JSONArray();
                     for (Seg.S ps : it.leg.parts) {
@@ -890,6 +920,21 @@ public class Bridge {
                     j.put("parts", parts);
                 }
                 chainArr.put(j);
+            }
+            // Skalierung: Rohdaten können Doppelzählungen enthalten, deshalb
+            // skalieren wir auf die aggregierte (deduplizierte) Gesamtzahl.
+            if (stepsAgg >= 0 && daySteps > 0) {
+                double scale = (double) stepsAgg / (double) daySteps;
+                for (int i = 0; i < chainArr.length(); i++) {
+                    org.json.JSONObject j = chainArr.getJSONObject(i);
+                    long raw = rawSteps.get(i);
+                    if (raw >= 0) {
+                        long scaled = Math.round(raw * scale);
+                        j.put("steps", scaled);
+                    }
+                }
+                daySteps = stepsAgg;
+                Log.w("DAY", "steps scaled by " + scale + " to " + stepsAgg);
             }
             Log.w("DAY", "steps computed: " + daySteps + " from " + chain.size() + " segments");
             o.put("chain", chainArr);
