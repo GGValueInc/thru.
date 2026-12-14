@@ -357,23 +357,41 @@ public class Bridge {
         Log.clear();
     }
 
-    /** Öffnet das Teilen-Menü mit dem Protokoll als Text, z. B. an Telegram. */
+    /** Öffnet das Teilen-Menü mit dem Protokoll als Textdatei (seit 14.12.). */
     @JavascriptInterface
     public void shareLog() {
         if (!(ctx instanceof Activity)) return;
         final Activity act = (Activity) ctx;
-        final String text = "Timeline log (" + Log.size() + " bytes)\n\n" + Log.tail(200000);
+        final String text = "thru. log (" + Log.size() + " bytes)\n\n" + Log.tail(200000);
+        // Als Datei teilen, nicht als Textblock: sonst landet der Log als Chatblase
+        // in Telegram und flutet das Kontextfenster des Auswertenden.
+        boolean fileOk = false;
+        try {
+            java.io.File f = new java.io.File(ctx.getCacheDir(), ShareFiles.NAME);
+            java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+            out.write(text.getBytes("UTF-8"));
+            out.close();
+            fileOk = true;
+        } catch (Exception e) {
+            Log.w("LOG", "log file write failed: " + e);
+        }
+        final boolean asFile = fileOk;
         act.runOnUiThread(new Runnable() {
             public void run() {
                 try {
                     Intent i = new Intent(Intent.ACTION_SEND);
                     i.setType("text/plain");
-                    i.putExtra(Intent.EXTRA_SUBJECT, "Timeline log");
-                    i.putExtra(Intent.EXTRA_TEXT, text);
+                    i.putExtra(Intent.EXTRA_SUBJECT, "thru. log");
+                    if (asFile) {
+                        i.putExtra(Intent.EXTRA_STREAM, ShareFiles.uri());
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } else {
+                        i.putExtra(Intent.EXTRA_TEXT, text);
+                    }
                     Intent c = Intent.createChooser(i, "Send log");
                     c.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     act.startActivity(c);
-                    Log.w("LOG", "share sheet opened");
+                    Log.w("LOG", "share sheet opened (" + (asFile ? "file " + ShareFiles.NAME : "text") + ")");
                 } catch (Exception e) {
                     Log.w("LOG", "share failed: " + e);
                 }

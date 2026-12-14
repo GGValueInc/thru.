@@ -44,6 +44,8 @@ public class TrackService extends Service implements LocationListener, SensorEve
 
     private long lastStoredMs = 0;
     private long lastFixLogMs = 0;
+    /** Letzter guter GPS-Fix (Güte <= 30 m) — Grundlage für die Netzfix-Sperre. */
+    private long lastGpsGoodMs = 0;
     private boolean gapOpen = false;
     private long lastBeat = 0;
     private final Handler beat = new Handler(Looper.getMainLooper());
@@ -232,6 +234,20 @@ public class TrackService extends Service implements LocationListener, SensorEve
     public void onLocationChanged(Location loc) {
         long ts = loc.getTime() == 0 ? System.currentTimeMillis() : loc.getTime();
         if (!loc.hasAccuracy()) { drops++; Log.w("DROP", "no accuracy, " + loc.getProvider()); return; }
+        // Netzfix-Sperre (14.12.): solange GPS mit guter Güte liefert, wird kein
+        // grober Netzfunk dazwischen gespeichert. Sonst zieht ein 100-m-Punkt die
+        // Route zwischen zwei 4-m-Fixen zur Seite.
+        boolean isGps = android.location.LocationManager.GPS_PROVIDER.equals(loc.getProvider());
+        boolean isNet = android.location.LocationManager.NETWORK_PROVIDER.equals(loc.getProvider());
+        if (isGps && loc.getAccuracy() <= 30) {
+            lastGpsGoodMs = ts;
+        } else if (isNet && lastGpsGoodMs > 0 && ts - lastGpsGoodMs < 60000
+                && loc.getAccuracy() > 40) {
+            drops++;
+            Log.w("DROP", "network " + Math.round(loc.getAccuracy()) + " m, GPS war "
+                    + ((ts - lastGpsGoodMs) / 1000) + " s alt und besser");
+            return;
+        }
         // Güte-Grenze wandert mit der Wartezeit: solange feine Punkte kommen, bleibt sie
         // streng; nach Minuten ohne Punkt wird auch ein grober Fix genommen, sonst
         // entstehen Löcher, in denen drinnen gar nichts mehr gespeichert wird.

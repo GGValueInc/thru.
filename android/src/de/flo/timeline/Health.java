@@ -191,47 +191,62 @@ public class Health {
                     (HealthConnectManager) ctx.getSystemService(Context.HEALTHCONNECT_SERVICE);
             if (mgr == null) { cb.done(null, "unavailable"); return; }
 
-            ReadRecordsRequestUsingFilters<StepsRecord> req =
-                    new ReadRecordsRequestUsingFilters.Builder<>(StepsRecord.class)
-                            .setTimeRangeFilter(new TimeInstantRangeFilter.Builder()
-                                    .setStartTime(Instant.ofEpochMilli(from))
-                                    .setEndTime(Instant.ofEpochMilli(to))
-                                    .build())
-                            .setAscending(true)
-                            .setPageSize(5000)
-                            .build();
-
-            mgr.readRecords(req, EXEC, new OutcomeReceiver<ReadRecordsResponse<StepsRecord>, android.health.connect.HealthConnectException>() {
-                @Override
-                public void onResult(ReadRecordsResponse<StepsRecord> res) {
-                    List<Chunk> out = new ArrayList<>();
-                    long sum = 0;
-                    List<StepsRecord> recs = res.getRecords();
-                    for (StepsRecord r : recs) {
-                        long s = r.getStartTime().toEpochMilli();
-                        long e = r.getEndTime().toEpochMilli();
-                        long c = r.getCount();
-                        if (e <= s || c <= 0) continue;
-                        out.add(new Chunk(s, e, c));
-                        sum += c;
-                    }
-                    Log.w("HC", "steps read: " + out.size() + " records, " + sum + " steps"
-                            + (res.getNextPageToken() != 0 ? " (truncated)" : ""));
-                    final List<Chunk> fin = out;
-                    ui.post(new Runnable() { public void run() { cb.done(fin, null); } });
-                }
-
-                @Override
-                public void onError(android.health.connect.HealthConnectException e) {
-                    Log.w("HC", "read failed: code " + e.getErrorCode() + " " + e.getMessage());
-                    final String msg = "error " + e.getErrorCode();
-                    ui.post(new Runnable() { public void run() { cb.done(null, msg); } });
-                }
-            });
+            readPage(mgr, from, to, 0, new ArrayList<Chunk>(), new long[]{0}, ui, cb, 0);
         } catch (Throwable t) {
             Log.w("HC", "read threw: " + t);
             cb.done(null, "error " + t.getClass().getSimpleName());
         }
+    }
+
+    /** Eine Seite holen; bei vorhandenem Token weiterblättern, bis alles da ist. */
+    private static void readPage(final HealthConnectManager mgr, final long from, final long to,
+                                 final long token, final List<Chunk> all, final long[] total,
+                                 final Handler ui, final Callback cb, final int page) {
+        mgr.readRecords(request(from, to, token), EXEC,
+                new OutcomeReceiver<ReadRecordsResponse<StepsRecord>, android.health.connect.HealthConnectException>() {
+            @Override
+            public void onResult(ReadRecordsResponse<StepsRecord> res) {
+                for (StepsRecord r : res.getRecords()) {
+                    long s = r.getStartTime().toEpochMilli();
+                    long e = r.getEndTime().toEpochMilli();
+                    long c = r.getCount();
+                    if (e <= s || c <= 0) continue;
+                    all.add(new Chunk(s, e, c));
+                    total[0] += c;
+                }
+                long next = res.getNextPageToken();
+                if (next != 0 && page < 40) {
+                    readPage(mgr, from, to, next, all, total, ui, cb, page + 1);
+                    return;
+                }
+                Log.w("HC", "steps read: " + all.size() + " records, " + total[0] + " steps, "
+                        + (page + 1) + " page(s)" + (next != 0 ? " (rest fehlt)" : ""));
+                ui.post(new Runnable() { public void run() { cb.done(all, null); } });
+            }
+
+            @Override
+            public void onError(android.health.connect.HealthConnectException e) {
+                Log.w("HC", "read failed: code " + e.getErrorCode() + " " + e.getMessage());
+                final String msg = "error " + e.getErrorCode();
+                ui.post(new Runnable() { public void run() {
+                    if (!all.isEmpty()) cb.done(all, null); else cb.done(null, msg);
+                } });
+            }
+        });
+    }
+
+    /** Anfrage bauen; ab der zweiten Seite mit Fortsetzungs-Token. */
+    private static ReadRecordsRequestUsingFilters<StepsRecord> request(long from, long to, long token) {
+        ReadRecordsRequestUsingFilters.Builder<StepsRecord> b =
+                new ReadRecordsRequestUsingFilters.Builder<>(StepsRecord.class)
+                        .setTimeRangeFilter(new TimeInstantRangeFilter.Builder()
+                                .setStartTime(Instant.ofEpochMilli(from))
+                                .setEndTime(Instant.ofEpochMilli(to))
+                                .build())
+                        .setAscending(true)
+                        .setPageSize(5000);
+        if (token != 0) b.setPageToken(token);
+        return b.build();
     }
 
     /**
