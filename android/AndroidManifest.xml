@@ -49,7 +49,7 @@
                 android:label="Timeline: raw points" />
 
     <application
-        android:label="Timeline"
+        android:label="thru."
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
@@ -118,5 +118,11 @@
             android:exported="true"
             android:readPermission="de.flo.timeline.permission.READ"
             android:enabled="true" />
+        <provider
+            android:name=".ShareFiles"
+            android:authorities="de.flo.timeline.share"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+
     </application>
 </manifest>
