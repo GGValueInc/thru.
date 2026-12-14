@@ -425,26 +425,27 @@
       MAP = d;
       const el = document.getElementById('mapName');
       if (el) el.textContent = d.name || 'Map';
-      project();
+      // Keine Vorab-Projektion mehr — die passiert beim Zeichnen
       drawMap(lastPath);
     } catch (e) { }
   }
 
-  function project() {
-    if (!MAP) return;
-    const [la1, lo1, la2, lo2] = MAP.bbox;
+  /** Projektiert Lat/Lon in relative Koordinaten (0..1) innerhalb der bbox. */
+  function projectPt(la, lo, bbox) {
+    const [la1, lo1, la2] = bbox;
     const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
-    proj = MAP.roads.map(([tier, pts]) => [tier, pts.map(([la, lo]) => [(lo - lo1) * kx, (la2 - la)])]);
+    return [(lo - lo1) * kx, la2 - la];
   }
-  project();
+
+  function project() { /* obsolete — wird beim Zeichnen gemacht */ }
 
   function fit(w, h) {
-    if (!proj.length) { view.base = 1; view.ox = 0; view.oy = 0; return; }
-    let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
-    for (const [, pts] of proj) for (const [x, y] of pts) {
-      if (x < minx) minx = x; if (x > maxx) maxx = x;
-      if (y < miny) miny = y; if (y > maxy) maxy = y;
-    }
+    if (!MAP || !MAP.bbox) { view.base = 1; view.ox = 0; view.oy = 0; return; }
+    const [la1, lo1, la2, lo2] = MAP.bbox;
+    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
+    let minx = (lo1 - lo1) * kx, maxx = (lo2 - lo1) * kx;
+    let miny = la2 - la2, maxy = la2 - la1;   // y steigt nach Süden, also la2-mla kleiner als la2-mla1
+    // bbox hat la1=sued, la2=nord, also y: la2-la1 (nord-sued = groesser)
     const pad = 10;
     view.base = Math.min((w - 2*pad) / (maxx - minx || 1), (h - 2*pad) / (maxy - miny || 1));
     view.ox = (w - (maxx + minx) * view.base) / 2;
@@ -522,28 +523,56 @@
     g.fillStyle = '#11161D'; g.fillRect(0, 0, w, h);
     if (view.w !== w || view.h !== h) { view.w = w; view.h = h; fitted = false; }
     // Auch ohne Straßen muss der Ausschnitt auf den Weg passen, sonst landet er außerhalb.
-    if (!fitted && MAP && (proj.length || (path && path.length))) { fitted = true; focusOn(path); }
+    if (!fitted && MAP && (MAP.roads && MAP.roads.length || (path && path.length))) { fitted = true; focusOn(path); }
 
     const k = view.base * view.k;
     const X = x => x * k + view.ox, Y = y => y * k + view.oy;
 
-    // Straßen, breite zuerst
-    const style = [
-      [0, '#8FA3B8', 3.0],
-      [1, '#6B7A8B', 2.1],
-      [2, '#4C5866', 1.4]
-    ];
-    for (const [tier, color, width] of style) {
-      g.strokeStyle = color;
-      g.lineWidth = Math.max(0.6, width * Math.min(1.6, view.k));
-      g.lineCap = 'round'; g.lineJoin = 'round';
-      g.beginPath();
-      for (const [t, pts] of proj) {
-        if (t !== tier) continue;
-        g.moveTo(X(pts[0][0]), Y(pts[0][1]));
-        for (let i = 1; i < pts.length; i++) g.lineTo(X(pts[i][0]), Y(pts[i][1]));
+    // Straßen: nur sichtbare zeichnen, ohne vorab alles zu projizieren
+    if (MAP && MAP.roads && MAP.roads.length) {
+      const bbox = MAP.bbox;
+      const [la1, lo1, la2] = bbox;
+      const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
+      // Sichtbarer Bereich in relativen Koordinaten (vor Transformation)
+      const sx = -view.ox / k, sy = -view.oy / k;
+      const ex = (w - view.ox) / k, ey = (h - view.oy) / k;
+      // Puffer für dicke Linien
+      const buf = 0.02 / kx;   // ca. 2 km Puffer in Lon
+      const visMinX = sx - buf, visMaxX = ex + buf;
+      const visMinY = sy - buf, visMaxY = ey + buf;
+
+      const style = [
+        [0, '#8FA3B8', 3.0],
+        [1, '#6B7A8B', 2.1],
+        [2, '#4C5866', 1.4]
+      ];
+      for (const [tier, color, width] of style) {
+        g.strokeStyle = color;
+        g.lineWidth = Math.max(0.6, width * Math.min(1.6, view.k));
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath();
+        let drawn = 0;
+        for (const [t, pts] of MAP.roads) {
+          if (t !== tier) continue;
+          // Bounding-Box der Straße schnell prüfen
+          let rMinX = 1e9, rMaxX = -1e9, rMinY = 1e9, rMaxY = -1e9;
+          for (const [la, lo] of pts) {
+            const x = (lo - lo1) * kx, y = la2 - la;
+            if (x < rMinX) rMinX = x; if (x > rMaxX) rMaxX = x;
+            if (y < rMinY) rMinY = y; if (y > rMaxY) rMaxY = y;
+          }
+          if (rMaxX < visMinX || rMinX > visMaxX || rMaxY < visMinY || rMinY > visMaxY) continue;
+          // Sichtbar — projizieren und zeichnen
+          const first = pts[0];
+          g.moveTo(X((first[1] - lo1) * kx), Y(la2 - first[0]));
+          for (let i = 1; i < pts.length; i++) {
+            g.lineTo(X((pts[i][1] - lo1) * kx), Y(la2 - pts[i][0]));
+          }
+          drawn++;
+          if (drawn > 2000) break;   // Hard-Limit: nie mehr als 2000 Straßen pro Tier
+        }
+        g.stroke();
       }
-      g.stroke();
     }
 
     // eigener Weg, abschnittsweise in der Farbe der Fortbewegungsart
