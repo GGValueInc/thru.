@@ -178,10 +178,20 @@
   #onb .foot button:last-child{margin-bottom:0}
   #onb .tiny{color:#5B6675; font-size:11.5px; text-align:center; margin:14px 0 0; line-height:1.5}
 
+  .top{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; padding:2px 0}
+  #btnSettings{width:40px!important; height:40px!important; min-width:40px; padding:0!important;
+              font-size:22px; line-height:40px; border-radius:12px; background:transparent; color:#E8EDF2;
+              border:1px solid #3A4654; text-align:center; -webkit-tap-highlight-color:transparent}
+  #btnSettings:active{background:#1E2630}
+  #logo{font-size:22px; font-weight:700; letter-spacing:-.02em; color:var(--acc); margin:0; line-height:1.2}
+  .navBar{display:flex; align-items:center; gap:6px; margin-bottom:14px}
+  .navBar .navBtn{width:36px!important; height:36px!important; min-width:36px; padding:0!important;
+                  font-size:18px; line-height:36px; border-radius:50%; text-align:center;
+                  background:#1E2630; color:#E8EDF2; border:1px solid #3A4654; font-weight:500;
+                  cursor:pointer; -webkit-tap-highlight-color:transparent}
+  .navBar .navBtn:active{background:#2E3946}
+  .navBar #dateLabel{flex:1; text-align:center; font-size:15px; font-weight:600; color:#E8EDF2; padding:0 8px; white-space:nowrap}
   .topRight{display:flex; align-items:center; gap:8px}
-  #btnMenu{width:44px!important; height:44px!important; min-width:44px; padding:0!important;
-           font-size:20px; line-height:44px; border-radius:12px; position:relative; z-index:60;
-           background:#fff; color:#1E2A4B; border:1px solid rgba(30,42,75,.18)}
   .topRight #btnToggle{margin:0; padding:8px 14px; font-size:14px; width:auto}
   .dateHead{display:flex; flex-direction:column; gap:1px}
   #dateTitle{font-size:24px; font-weight:700; letter-spacing:-.02em; margin:0; line-height:1.2}
@@ -225,24 +235,25 @@
 <div id="banner" class="banner" style="display:none"></div>
 
 <div class="top">
-  <div class="dateHead">
-    <h1 id="dateTitle">thru.</h1>
-    <p class="dateSub" id="dateSub">today</p>
-  </div>
-  <div class="topRight">
-    <div class="dateNav">
-      <button class="navBtn" id="btnPrev" aria-label="Vorheriger Tag">&#8249;</button>
-      <button class="navBtn" id="btnNext" aria-label="Nächster Tag">&#8250;</button>
-      <button class="navBtn" id="btnCalNav" aria-label="Kalender">&#128197;</button>
-    </div>
-    <div class="pill" id="statePill">off</div>
-    <button id="btnToggle">Start</button>
-    <button id="btnMenu" aria-label="Menu" onclick="document.getElementById('settings').hidden=false">&#9776;</button>
-  </div>
+  <button id="btnSettings" aria-label="Settings" onclick="document.getElementById('settings').hidden=false">⚙</button>
+  <span id="logo">thru.</span>
+</div>
+
+<div class="navBar">
+  <button class="navBtn" id="btnPrev" aria-label="Vorheriger Tag">&#8249;</button>
+  <span id="dateLabel">Heute</span>
+  <button class="navBtn" id="btnNext" aria-label="Nächster Tag">&#8250;</button>
+  <button class="navBtn" id="btnCalNav" aria-label="Kalender">&#128197;</button>
 </div>
 
 <div class="card">
-  <div class="big"><span id="distBig">0.0</span> <small>km today</small></div>
+  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px">
+    <div class="big"><span id="distBig">0.0</span> <small>km today</small></div>
+    <div style="display:flex; align-items:center; gap:8px; flex:none">
+      <div class="pill" id="statePill">off</div>
+      <button id="btnToggle" style="width:auto; padding:8px 16px; font-size:13px; margin:0">Start</button>
+    </div>
+  </div>
   <div class="meta" id="summaryMeta">
     <span><b id="mStops">0</b> stops</span>
     <span><b id="mTrips">0</b> trips</span>
@@ -947,8 +958,7 @@
       bn.style.display = 'none';
     }
     const lbl = fmtDateLabel(d.date);
-    $('dateTitle').textContent = lbl.title;
-    $('dateSub').textContent = lbl.sub;
+    $('dateLabel').textContent = lbl.title + (lbl.sub ? ' · ' + lbl.sub : '');
     const pill = $('statePill');
     pill.textContent = running ? 'recording' : 'off';
     pill.className = 'pill' + (running ? ' on' : '');
@@ -1500,7 +1510,7 @@ function calDay(date) {
 }
 
 try {
-  if ($('btnMenu')) $('btnMenu').onclick = () => { $('settings').hidden = false; };
+  if ($('btnSettings')) $('btnSettings').onclick = () => { $('settings').hidden = false; };
   if ($('btnCloseMenu')) $('btnCloseMenu').onclick = () => { $('settings').hidden = true; };
   if ($('btnCalendar')) $('btnCalendar').onclick = calOpen;
   if ($('btnCloseCal')) $('btnCloseCal').onclick = () => { $('cal').hidden = true; };
