@@ -221,6 +221,10 @@ public class Health {
                 }
                 Log.w("HC", "steps read: " + all.size() + " records, " + total[0] + " steps, "
                         + (page + 1) + " page(s)" + (next != 0 ? " (rest fehlt)" : ""));
+                for (int i = 0; i < Math.min(all.size(), 6); i++) {
+                    Health.Chunk c = all.get(i);
+                    Log.w("HC", "  chunk " + i + ": " + c.count + " steps, " + new java.util.Date(c.start) + " - " + new java.util.Date(c.end));
+                }
                 ui.post(new Runnable() { public void run() { cb.done(all, null); } });
             }
 

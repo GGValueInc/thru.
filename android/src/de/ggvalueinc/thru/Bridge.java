@@ -848,6 +848,7 @@ public class Bridge {
             o.put("segments", segArr);
 
             org.json.JSONArray chainArr = new org.json.JSONArray();
+            long daySteps = 0;
             for (Places.Item it : chain) {
                 org.json.JSONObject j = new org.json.JSONObject();
                 if (it.stop) {
@@ -860,7 +861,9 @@ public class Bridge {
                     j.put("end", it.at.end);
                     j.put("lat", round5(it.at.lat));
                     j.put("lon", round5(it.at.lon));
-                    j.put("steps", stepsBetween(it.at.start, it.at.end));
+                    long s = stepsBetween(it.at.start, it.at.end);
+                    if (s >= 0) daySteps += s;
+                    j.put("steps", s);
                     j.put("visits", it.at.visits);
                 } else {
                     String mode = it.leg.mode == null ? Seg.UNKNOWN : it.leg.mode;
@@ -869,7 +872,9 @@ public class Bridge {
                     j.put("start", it.leg.start);
                     j.put("end", it.leg.end);
                     j.put("dist", Math.round(it.leg.dist));
-                    j.put("steps", stepsBetween(it.leg.start, it.leg.end));
+                    long s = stepsBetween(it.leg.start, it.leg.end);
+                    if (s >= 0) daySteps += s;
+                    j.put("steps", s);
                     org.json.JSONArray parts = new org.json.JSONArray();
                     for (Seg.S ps : it.leg.parts) {
                         org.json.JSONObject p = new org.json.JSONObject();
@@ -886,6 +891,7 @@ public class Bridge {
                 }
                 chainArr.put(j);
             }
+            Log.w("DAY", "steps computed: " + daySteps + " from " + chain.size() + " segments");
             o.put("chain", chainArr);
             o.put("stepsState", stepsState());
 
