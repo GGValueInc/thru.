@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-12-10",
+ "updated": "2026-12-14",
  "packages": [
   {
    "id": "vilsbiburg",
@@ -14,7 +14,25 @@
     48.505,
     12.44
    ],
-   "points": 5008
+   "points": 5008,
+   "roads": 1460,
+   "places": 358
+  },
+  {
+   "id": "niederbayern",
+   "name": "Niederbayern",
+   "level": "state",
+   "parent": "Bayern",
+   "size": 17611814,
+   "bbox": [
+    48.0,
+    11.6,
+    49.15,
+    13.95
+   ],
+   "points": 815609,
+   "roads": 88330,
+   "places": 18092
   }
  ]
 }
