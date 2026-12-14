@@ -184,6 +184,9 @@
          overflow-y:auto; padding:18px 16px 40px}
   .sheetHead{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px}
   .sheetHead h2{font-size:22px; margin:0}
+  #btnCloseMenu, #btnCloseCal{width:44px!important; height:44px!important; min-width:44px; padding:0!important;
+           font-size:20px; line-height:44px; border-radius:12px; position:relative; z-index:60;
+           background:#fff; color:#1E2A4B; border:1px solid rgba(30,42,75,.18); font-weight:500}
   .calRow{display:flex; justify-content:space-between; padding:12px 2px;
           border-bottom:1px solid rgba(30,42,75,.12); font-size:14px}
   .calRow b{font-weight:640}
@@ -246,7 +249,7 @@
 <div id="cal" class="sheet" hidden>
   <div class="sheetHead">
     <h2>Calendar</h2>
-    <button id="btnCloseCal" class="ghost" onclick="document.getElementById('cal').hidden=true">Close</button>
+    <button id="btnCloseCal" class="ghost" onclick="document.getElementById('cal').hidden=true">✕</button>
   </div>
   <div id="calList"></div>
   <div id="calDay"></div>
@@ -255,7 +258,7 @@
 <div id="settings" class="sheet" hidden>
   <div class="sheetHead">
     <h2>Settings</h2>
-    <button id="btnCloseMenu" class="ghost" onclick="document.getElementById('settings').hidden=true">Close</button>
+    <button id="btnCloseMenu" class="ghost" onclick="document.getElementById('settings').hidden=true">✕</button>
   </div>
   <button class="ghost" id="btnCalendar" onclick="calOpen()">Calendar</button>
 <div class="card" id="packsCard">
