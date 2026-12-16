@@ -104,14 +104,22 @@ public class ImportActivity extends Activity {
     private void importUris(java.util.List<Uri> uris) {
         Db db = new Db(this);
         Set<Long> seen = new HashSet<>();
-        int points = 0, files = 0, failed = 0;
+        int points = 0, files = 0, failed = 0, restored = 0;
 
         SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
         try {
             for (Uri u : uris) {
                 try {
-                    String text = read(u);
+                    byte[] data = readBytes(u);
+                    if (data.length > 16 && new String(data, 0, 15, "UTF-8").equals("SQLite format 3")) {
+                        // Vollbackup: die Tabellen der Sicherung übernehmen, statt sie zu ersetzen.
+                        int n = restore(sql, data);
+                        restored += n;
+                        files++;
+                        continue;
+                    }
+                    String text = new String(data, "UTF-8");
                     JSONObject o = new JSONObject(text);
                     JSONArray pts = o.optJSONArray("points");
                     if (pts == null) { failed++; continue; }
@@ -139,12 +147,50 @@ public class ImportActivity extends Activity {
         db.close();
 
         String msg = files + " file(s) read, " + points + " points taken"
+                + (restored > 0 ? ", " + restored + " from backup" : "")
                 + (failed > 0 ? ", " + failed + " failed" : "");
         status.setText(msg);
         Log.w("IMPORT", msg);
     }
 
-    private String read(Uri u) throws Exception {
+    /**
+     * Liest die Tabellen einer Sicherung und hängt sie an die laufende Datenbank an.
+     * Vorhandene Punkte bleiben unangetastet: die Sicherung darf live Aufgezeichnetes
+     * nicht überschreiben (Review N4), deshalb INSERT OR IGNORE statt REPLACE.
+     */
+    private int restore(SQLiteDatabase sql, byte[] data) throws Exception {
+        java.io.File tmp = new java.io.File(getCacheDir(), "restore-incoming.db");
+        java.io.FileOutputStream out = new java.io.FileOutputStream(tmp, false);
+        try { out.write(data); out.getFD().sync(); } finally { out.close(); }
+        SQLiteDatabase src = SQLiteDatabase.openDatabase(tmp.getAbsolutePath(), null,
+                SQLiteDatabase.OPEN_READONLY);
+        int n = 0;
+        try {
+            android.database.Cursor c = src.rawQuery(
+                    "SELECT ts,lat,lon,acc,spd,cad,mot FROM points", null);
+            while (c.moveToNext()) {
+                ContentValuesHolder.insert(sql, c.getLong(0), c.getDouble(1), c.getDouble(2),
+                        c.getDouble(3), c.getDouble(4), c.getInt(5), c.getDouble(6));
+                n++;
+            }
+            c.close();
+            android.database.Cursor f = src.rawQuery("SELECT lat,lon,name FROM places", null);
+            while (f.moveToNext()) {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put("lat", f.getDouble(0));
+                v.put("lon", f.getDouble(1));
+                v.put("name", f.getString(2));
+                sql.insertWithOnConflict("places", null, v, SQLiteDatabase.CONFLICT_IGNORE);
+            }
+            f.close();
+        } finally {
+            src.close();
+        }
+        tmp.delete();
+        return n;
+    }
+
+    private byte[] readBytes(Uri u) throws Exception {
         InputStream in = getContentResolver().openInputStream(u);
         if (in == null) throw new IllegalStateException("kein InputStream");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -152,21 +198,32 @@ public class ImportActivity extends Activity {
         int n;
         while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         in.close();
-        return out.toString("UTF-8");
+        return out.toByteArray();
+    }
+
+    private String read(Uri u) throws Exception {
+        return new String(readBytes(u), "UTF-8");
     }
 
     /** Kleiner Helfer, damit die Inserts in einer Transaktion laufen. */
     private static final class ContentValuesHolder {
         static void insert(SQLiteDatabase sql, long ts, double lat, double lon, double acc) {
+            insert(sql, ts, lat, lon, acc, 0, 0, 0);
+        }
+
+        static void insert(SQLiteDatabase sql, long ts, double lat, double lon, double acc,
+                           double spd, int cad, double mot) {
             android.content.ContentValues v = new android.content.ContentValues();
             v.put("ts", ts);
             v.put("lat", lat);
             v.put("lon", lon);
             v.put("acc", acc);
-            v.put("spd", 0);
-            v.put("cad", 0);
-            v.put("mot", 0);
-            sql.insertWithOnConflict("points", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+            v.put("spd", spd);
+            v.put("cad", cad);
+            v.put("mot", mot);
+            // Vorhandene Punkte werden nicht überschrieben: ein Import darf die live
+            // aufgezeichneten Werte (Tempo, Schritte) nicht durch Nullen ersetzen.
+            sql.insertWithOnConflict("points", null, v, SQLiteDatabase.CONFLICT_IGNORE);
         }
     }
 }

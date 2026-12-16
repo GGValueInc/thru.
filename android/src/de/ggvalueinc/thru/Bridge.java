@@ -733,32 +733,225 @@ public class Bridge {
     @JavascriptInterface
     public void exportDay(String format) { exportDay(format, null); }
 
-    public void exportDay(String format, String date) {
+    public void exportDay(String format, String date) { exportRange(format, date, 1); }
+
+    /**
+     * Teilt einen Zeitraum als echte Datei. Vorher ging der Tagesexport als
+     * Textblase raus: bei vielen Punkten sprengte das den Binder-Puffer
+     * (Review N8), und ein Bot konnte damit nichts anfangen.
+     */
+    @JavascriptInterface
+    public void exportRange(String format, String fromDate, int days) {
         if (!(ctx instanceof Activity)) return;
         final Activity act = (Activity) ctx;
-        final String text;
+        final String name = Export.fileName(format, fromDate, days);
         try {
-            text = Export.day(ctx, db, "gpx".equals(format), date);
+            String text = Export.range(db, format, fromDate, days);
+            java.io.File f = new java.io.File(ctx.getCacheDir(), name);
+            java.io.FileWriter w = new java.io.FileWriter(f, false);
+            try { w.write(text); } finally { w.close(); }
+            shareFile(act, name, ShareFiles.mime(name), "Export");
+            Log.w("EXPORT", "file written (" + name + ", " + text.length() + " bytes)");
         } catch (Exception e) {
             Log.w("EXPORT", "failed: " + e);
-            return;
         }
+    }
+
+    /**
+     * Vollbackup: die komplette Datenbank als eine Datei. Punkte, Korrekturen
+     * und eigene Ortsnamen stecken alle in timeline.db, deshalb genügt die Kopie.
+     */
+    @JavascriptInterface
+    public void backup() {
+        if (!(ctx instanceof Activity)) return;
+        final Activity act = (Activity) ctx;
+        final String name = "thru-backup-"
+                + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date()) + ".db";
+        try {
+            db.getWritableDatabase().execSQL("PRAGMA wal_checkpoint(FULL)");
+            java.io.File src = ctx.getDatabasePath("timeline.db");
+            java.io.File dst = new java.io.File(ctx.getCacheDir(), name);
+            java.io.FileInputStream in = new java.io.FileInputStream(src);
+            java.io.FileOutputStream out = new java.io.FileOutputStream(dst, false);
+            try {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                out.getFD().sync();
+            } finally { in.close(); out.close(); }
+            shareFile(act, name, ShareFiles.mime(name), "Backup");
+            Log.w("BACKUP", "written " + name + " (" + dst.length() + " bytes)");
+        } catch (Exception e) {
+            Log.w("BACKUP", "failed: " + e);
+        }
+    }
+
+    /** Gemeinsamer Weg nach draußen: Datei über den eigenen Provider teilen. */
+    private void shareFile(final Activity act, final String name, final String mime, final String title) {
         act.runOnUiThread(new Runnable() {
             public void run() {
                 try {
                     Intent i = new Intent(Intent.ACTION_SEND);
-                    i.setType("gpx".equals(format) ? "application/gpx+xml" : "application/json");
-                    i.putExtra(Intent.EXTRA_SUBJECT, "Timeline export");
-                    i.putExtra(Intent.EXTRA_TEXT, text);
-                    Intent c = Intent.createChooser(i, "Export day");
+                    i.setType(mime);
+                    i.putExtra(Intent.EXTRA_SUBJECT, "thru " + name);
+                    i.putExtra(Intent.EXTRA_STREAM, ShareFiles.uriFor(name));
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    Intent c = Intent.createChooser(i, title);
                     c.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     act.startActivity(c);
-                    Log.w("EXPORT", "share sheet opened (" + format + ", " + text.length() + " bytes)");
                 } catch (Exception e) {
-                    Log.w("EXPORT", "share failed: " + e);
+                    Log.w("SHARE", "failed: " + e);
                 }
             }
         });
+    }
+
+    // ---- Lieblingsorte ------------------------------------------------------
+
+    /**
+     * Lieblingsorte samt Statistik der letzten sieben Tage: wie oft und wie lange
+     * man dort war. Zeit zählt nur, solange die Ortung lückenlos im Radius bleibt
+     * (Lücken über 15 Minuten ergeben einen neuen Besuch).
+     */
+    @JavascriptInterface
+    public String favoritesJson() {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            java.util.List<String[]> favs = db.favorites();
+            long now = System.currentTimeMillis();
+            long from = Export.span(null)[0] - 6 * 86400000L;
+            java.util.List<Seg.P> week = db.range(from, now);
+            for (String[] f : favs) {
+                double lat = Double.parseDouble(f[2]), lon = Double.parseDouble(f[3]);
+                int radius = Integer.parseInt(f[4]);
+                long secs = 0;
+                int visits = 0;
+                long firstHit = -1, lastHit = -1, prevHit = -1;
+                for (Seg.P p : week) {
+                    if (Seg.dist(lat, lon, p.lat, p.lon) > radius) continue;
+                    if (prevHit > 0 && p.ts - prevHit > 15 * 60000L) {
+                        if (lastHit - firstHit >= 180000L) { secs += (lastHit - firstHit) / 1000; visits++; }
+                        firstHit = p.ts;
+                    }
+                    if (firstHit < 0) firstHit = p.ts;
+                    lastHit = p.ts;
+                    prevHit = p.ts;
+                }
+                if (firstHit > 0 && lastHit - firstHit >= 180000L) {
+                    secs += (lastHit - firstHit) / 1000;
+                    visits++;
+                }
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("id", Long.parseLong(f[0]));
+                o.put("name", f[1] == null ? "" : f[1]);
+                o.put("lat", round5(lat));
+                o.put("lon", round5(lon));
+                o.put("radius", radius);
+                o.put("secs", secs);
+                o.put("visits", visits);
+                arr.put(o);
+            }
+            return arr.toString();
+        } catch (Exception e) {
+            Log.w("FAV", "json failed: " + e);
+            return "[]";
+        }
+    }
+
+    @JavascriptInterface
+    public String addFavorite(String name, String lat, String lon, int radius) {
+        try {
+            long id = db.putFavorite(name, Double.parseDouble(lat), Double.parseDouble(lon), radius);
+            Log.w("FAV", "added '" + name + "' r=" + radius + " id=" + id);
+            return String.valueOf(id);
+        } catch (Exception e) {
+            Log.w("FAV", "add failed: " + e);
+            return "-1";
+        }
+    }
+
+    @JavascriptInterface
+    public void delFavorite(String id) {
+        try {
+            db.delFavorite(Long.parseLong(id));
+            Log.w("FAV", "deleted id=" + id);
+        } catch (Exception e) {
+            Log.w("FAV", "delete failed: " + e);
+        }
+    }
+
+    // ---- Aufnahmeprofil -----------------------------------------------------
+
+    /** Aktives Profil: sparsam, normal oder genau. */
+    @JavascriptInterface
+    public String getProfile() {
+        return TrackService.profileOf(
+                ctx.getSharedPreferences("timeline", Context.MODE_PRIVATE));
+    }
+
+    /** Letzte bekannte Position; Anker für „Add here" bei den Lieblingsorten. */
+    @JavascriptInterface
+    public String lastPoint() {
+        Seg.P p = db.last();
+        if (p == null || (p.lat == 0 && p.lon == 0)) return "{}";
+        return "{\"lat\":\"" + round5(p.lat) + "\",\"lon\":\"" + round5(p.lon) + "\",\"ts\":" + p.ts + "}";
+    }
+
+    @JavascriptInterface
+    public void setProfile(String name) {
+        TrackService.setProfile(ctx, name);
+        Log.w("PROFILE", "set to " + getProfile());
+    }
+
+    // ---- Monatsübersicht ----------------------------------------------------
+
+    /**
+     * Ein Tag je Tag des Monats mit gefahrener Strecke und Punktzahl — die
+     * Grundlage der Heatmap. Die Strecke rechnet nur echte Bewegung (Rauschen
+     * unter der Ortungsgenauigkeit zählt nicht), deshalb taugt sie für Farbe
+     * und Vergleich, nicht als amtliche Distanz.
+     */
+    @JavascriptInterface
+    public String monthSummary(String ym) {
+        try {
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM", Locale.US);
+            fmt.setLenient(false);
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTime(fmt.parse(ym == null || ym.length() != 7 ? "2026-01" : ym));
+            int maxDay = c.getActualMaximum(java.util.Calendar.DAY_OF_MONTH);
+            org.json.JSONArray out = new org.json.JSONArray();
+            double monthKm = 0;
+            int activeDays = 0;
+            for (int d = 1; d <= maxDay; d++) {
+                java.util.Calendar x = (java.util.Calendar) c.clone();
+                x.set(java.util.Calendar.DAY_OF_MONTH, d);
+                x.set(java.util.Calendar.HOUR_OF_DAY, 0);
+                x.set(java.util.Calendar.MINUTE, 0);
+                x.set(java.util.Calendar.SECOND, 0);
+                x.set(java.util.Calendar.MILLISECOND, 0);
+                long from = x.getTimeInMillis();
+                long to = Days.next(from);
+                java.util.List<Seg.P> pts = db.range(from, to);
+                double m = 0;
+                for (int i = 1; i < pts.size(); i++) m += Seg.moved(pts.get(i - 1), pts.get(i));
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("d", d);
+                o.put("km", Math.round(m / 100.0) / 10.0);
+                o.put("n", pts.size());
+                out.put(o);
+                monthKm += m;
+                if (pts.size() > 0) activeDays++;
+            }
+            org.json.JSONObject res = new org.json.JSONObject();
+            res.put("ym", ym);
+            res.put("days", out);
+            res.put("km", Math.round(monthKm / 100.0) / 10.0);
+            res.put("active", activeDays);
+            return res.toString();
+        } catch (Exception e) {
+            Log.w("MONTH", "summary failed: " + e);
+            return "{}";
+        }
     }
 
     // ---- Für die API anderer Apps ------------------------------------------
@@ -916,8 +1109,12 @@ public class Bridge {
                     j.put("start", it.leg.start);
                     j.put("end", it.leg.end);
                     j.put("dist", Math.round(it.leg.dist));
+                    // Schritte entstehen nur zu Fuß: im Auto oder auf dem Rad ist der
+                    // Zähler des Systems zwar aktiv, aber die Bewegung gehört nicht zum
+                    // Weg. Vorher bekam jede Fahrt die Tagessumme anteilig ab (Review N7).
                     long s = stepsBetween(it.leg.start, it.leg.end);
-                    if (s >= 0) daySteps += s;
+                    if (s < 0 || (!Seg.WALK.equals(mode) && !Seg.RUN.equals(mode))) s = 0;
+                    daySteps += s;
                     rawSteps.add(s);
                     j.put("steps", s);
                     org.json.JSONArray parts = new org.json.JSONArray();
@@ -937,22 +1134,30 @@ public class Bridge {
                 chainArr.put(j);
             }
             // Skalierung: Rohdaten können Doppelzählungen enthalten, deshalb
-            // skalieren wir auf die aggregierte (deduplizierte) Gesamtzahl.
+            // skalieren wir auf die aggregierte (deduplizierte) Gesamtzahl. Verteilt
+            // wird nur auf Aufenthalte und Fußwege — Fahrten tragen keine Schritte.
+            long unassigned = 0;
             if (stepsAgg >= 0 && daySteps > 0) {
                 double scale = (double) stepsAgg / (double) daySteps;
                 for (int i = 0; i < chainArr.length(); i++) {
                     org.json.JSONObject j = chainArr.getJSONObject(i);
                     long raw = rawSteps.get(i);
-                    if (raw >= 0) {
+                    if (raw > 0) {
                         long scaled = Math.round(raw * scale);
                         j.put("steps", scaled);
                     }
                 }
+                unassigned = 0;
                 daySteps = stepsAgg;
                 Log.w("DAY", "steps scaled by " + scale + " to " + stepsAgg);
+            } else if (stepsAgg > 0) {
+                // Kein Ort und kein Fußweg, aber Schritte am Tag: sie gehören keinem
+                // Abschnitt und werden als unzugeordnet ausgewiesen statt aufgeblasen.
+                unassigned = stepsAgg;
             }
             Log.w("DAY", "steps computed: " + daySteps + " from " + chain.size() + " segments");
             o.put("chain", chainArr);
+            o.put("stepsUnassigned", unassigned);
             o.put("stepsState", stepsState());
 
             org.json.JSONObject totals = new org.json.JSONObject();

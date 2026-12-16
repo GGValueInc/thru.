@@ -283,6 +283,18 @@
     <h2>Calendar</h2>
     <button id="btnCloseCal" class="ghost" onclick="document.getElementById('cal').hidden=true">✕</button>
   </div>
+  <style>
+    .mgrid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+    .mcell { border-radius:8px; min-height:44px; display:flex; flex-direction:column;
+             align-items:center; justify-content:center; font-size:12px; line-height:1.15;
+             border:1px solid #eef1f6; }
+    .mcell.empty { border:0; background:transparent; }
+    .mcell b { font-size:13px; }
+    .mcell span { font-size:10px; opacity:.85; }
+    .mwd { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin:8px 0 4px; }
+    .mwd span { text-align:center; font-size:11px; color:#7b88a1; }
+  </style>
+  <div id="calMonth"></div>
   <div id="calList"></div>
   <div id="calDay"></div>
 </div>
@@ -303,10 +315,47 @@
 
 <div class="card" id="exportCard">
   <h3 class="secH">Export</h3>
-  <p class="hint2">Hand the day to another app or a bot. Same path as the log: the share sheet opens, you pick where it goes.</p>
+  <p class="hint2">Hand a day, a week or a month to another app or a bot. Same path as the log: the share sheet opens, you pick where it goes.</p>
   <div class="btns2">
-    <button class="ghost" id="btnExportJson">As JSON</button>
-    <button class="ghost" id="btnExportGpx">As GPX</button>
+    <button class="ghost" id="btnExportGpx">GPX</button>
+    <button class="ghost" id="btnExportJson">JSON</button>
+    <button class="ghost" id="btnExportGeo">GeoJSON</button>
+    <button class="ghost" id="btnExportCsv">CSV</button>
+  </div>
+  <div class="btns2" style="margin-top:8px">
+    <button class="ghost" id="btnRangeDay">This day</button>
+    <button class="ghost" id="btnRangeWeek">7 days</button>
+    <button class="ghost" id="btnRangeMonth">30 days</button>
+  </div>
+  <p class="hint2" id="exportHint">Format and span: pick one of each, the file follows.</p>
+</div>
+
+<div class="card" id="backupCard">
+  <h3 class="secH">Full backup</h3>
+  <p class="hint2">The whole database as one file: points, corrections and your own place names. To restore, pick that file under “Import from Timeline”.</p>
+  <div class="btns2">
+    <button class="ghost" id="btnBackup">Save backup</button>
+  </div>
+</div>
+
+<div class="card" id="profileCard">
+  <h3 class="secH">Recording profile</h3>
+  <p class="hint2">Sparsam rests the GPS while you stand still, normal keeps the mix, genau asks the GPS tightly. The change takes effect immediately.</p>
+  <div class="btns2" id="profileBtns">
+    <button class="ghost" data-profile="sparsam">Sparsam</button>
+    <button class="ghost" data-profile="normal">Normal</button>
+    <button class="ghost" data-profile="genau">Genau</button>
+  </div>
+</div>
+
+<div class="card" id="favCard">
+  <h3 class="secH">Places I care about</h3>
+  <p class="hint2">A named place with a radius; the app counts visits and time of the last seven days. Tap the star on a place in the day to add it here.</p>
+  <div id="favList"></div>
+  <div style="display:flex; gap:8px; margin-top:8px">
+    <input id="favName" placeholder="Name" style="flex:1; padding:9px 10px; border:1px solid #d8dee9; border-radius:10px; font-size:13px">
+    <input id="favRadius" type="number" value="120" min="30" max="2000" step="10" style="width:84px; padding:9px 10px; border:1px solid #d8dee9; border-radius:10px; font-size:13px">
+    <button class="ghost" id="btnFavAdd" style="flex:none">Add here</button>
   </div>
 </div>
 
@@ -694,6 +743,9 @@
       const open = it.end > Date.now() - 60000 * 3;
       const conf = it.conf === 1;
       const val = (it.name && it.name !== 'Unknown place') ? esc(it.name) : '';
+      const nm = (it.name && it.name !== 'Unknown place') ? it.name.replace(/'/g, "\\'") : '';
+      const star = `<button class="favStar" title="Save as a place I care about"
+        onclick="window.__favQuick('${nm}', ${it.lat}, ${it.lon})">&#9734;</button>`;
       return `<div class="node" data-start="${it.start}" data-lat="${it.lat}" data-lon="${it.lon}">
         <div class="circ">${iconFor(it.kind)}</div>
         <div class="what">
@@ -706,7 +758,7 @@
           </div>
           <div class="sugg" style="display:none"></div>
         </div>
-        <div class="steps">${steps}</div>
+        <div class="steps">${steps}${star}</div>
       </div>`;
     }
     const parts = (it.parts && it.parts.length) ? it.parts : [it];
@@ -908,14 +960,86 @@
     renderPacks();
   });
 
-  $('btnExportJson').onclick = () => {
-    if (!A || !A.exportDay) { alert('Only works in the app.'); return; }
-    A.exportDay('json', currentDate);
+  // Export: Format und Spanne werden kombiniert, die Datei kommt über den Teilen-Dialog.
+  let expFormat = 'gpx', expDays = 1;
+  const markExp = () => {
+    const map = {btnExportGpx: 'gpx', btnExportJson: 'json', btnExportGeo: 'geojson', btnExportCsv: 'csv'};
+    for (const id in map) { const b = $(id); if (b) b.classList.toggle('active', map[id] === expFormat); }
+    const span = {btnRangeDay: 1, btnRangeWeek: 7, btnRangeMonth: 30};
+    for (const id in span) { const b = $(id); if (b) b.classList.toggle('active', span[id] === expDays); }
+    const h = $('exportHint');
+    if (h) h.textContent = expFormat.toUpperCase() + ' · ' + (expDays === 1 ? 'this day' : expDays + ' days from this day');
   };
-  $('btnExportGpx').onclick = () => {
-    if (!A || !A.exportDay) { alert('Only works in the app.'); return; }
-    A.exportDay('gpx', currentDate);
+  const doExport = (fmt, days) => {
+    expFormat = fmt; expDays = days; markExp();
+    if (!A || !A.exportRange) { alert('Only works in the app.'); return; }
+    A.exportRange(fmt, currentDate, days);
   };
+  const wireExp = (id, fmt, days) => { const b = $(id); if (b) b.onclick = () => doExport(fmt, days); };
+  wireExp('btnExportGpx', 'gpx', expDays);
+  wireExp('btnExportJson', 'json', expDays);
+  wireExp('btnExportGeo', 'geojson', expDays);
+  wireExp('btnExportCsv', 'csv', expDays);
+  wireExp('btnRangeDay', 'gpx', 1);
+  const bW = $('btnRangeWeek'); if (bW) bW.onclick = () => doExport(expFormat, 7);
+  const bM = $('btnRangeMonth'); if (bM) bM.onclick = () => doExport(expFormat, 30);
+  markExp();
+
+  const bB = $('btnBackup');
+  if (bB) bB.onclick = () => { if (A && A.backup) A.backup(); };
+
+  // Aufnahmeprofil: Knopf setzt das Profil, der aktive Knopf ist markiert.
+  function paintProfile() {
+    let cur = 'normal';
+    try { if (A && A.getProfile) cur = A.getProfile() || 'normal'; } catch (e) { }
+    document.querySelectorAll('#profileBtns button').forEach(b => {
+      b.classList.toggle('active', b.dataset.profile === cur);
+    });
+  }
+  document.querySelectorAll('#profileBtns button').forEach(b => {
+    b.onclick = () => { if (A && A.setProfile) A.setProfile(b.dataset.profile); paintProfile(); };
+  });
+  paintProfile();
+
+  // Favoriten: Liste mit Statistik, Anlegen über die letzte bekannte Position.
+  function paintFavs() {
+    const box = $('favList');
+    if (!box) return;
+    let list = [];
+    try { list = JSON.parse((A && A.favoritesJson) ? A.favoritesJson() : '[]'); } catch (e) { list = []; }
+    if (!list.length) { box.innerHTML = '<p class="hint2">No places yet.</p>'; return; }
+    box.innerHTML = list.map(f => {
+      const h = Math.floor((f.secs || 0) / 3600), m = Math.round(((f.secs || 0) % 3600) / 60);
+      const time = h > 0 ? h + ' h ' + m + ' min' : m + ' min';
+      return '<div class="favRow" style="display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #eef1f6">'
+        + '<span style="flex:1"><b>' + esc(f.name) + '</b> <span class="hint2">' + f.radius + ' m</span></span>'
+        + '<span class="hint2">' + f.visits + '× · ' + time + '</span>'
+        + '<button class="ghost" style="flex:none; padding:4px 8px" onclick="window.__favDel(\'' + f.id + '\')">✕</button>'
+        + '</div>';
+    }).join('');
+  }
+  window.__favDel = (id) => { if (A && A.delFavorite) { A.delFavorite(id); paintFavs(); } };
+  window.__favQuick = (name, lat, lon) => {
+    if (!A || !A.addFavorite) return;
+    const nm = (name && name.trim()) ? name.trim() : 'Place';
+    A.addFavorite(nm, lat, lon, 120);
+    paintFavs();
+    const f = $('favList');
+    if (f) f.scrollIntoView({ block: 'nearest' });
+  };
+  const bF = $('btnFavAdd');
+  if (bF) bF.onclick = () => {
+    const name = ($('favName') || {}).value || '';
+    const radius = parseInt((($('favRadius') || {}).value || '120'), 10) || 120;
+    if (!name.trim()) { alert('Give the place a name.'); return; }
+    let p = null;
+    try { p = JSON.parse((A && A.lastPoint) ? A.lastPoint() : '{}'); } catch (e) { p = null; }
+    if (!p || !p.lat) { alert('No location yet.'); return; }
+    A.addFavorite(name.trim(), p.lat, p.lon, radius);
+    $('favName').value = '';
+    paintFavs();
+  };
+  paintFavs();
 
   let lastPath = [];
 
@@ -975,7 +1099,10 @@
     for (const i of chain) if (i.steps >= 0) { stSum += i.steps; stAny = true; }
     $('mStops').textContent = stops;
     $('mTrips').textContent = trips;
-    $('mSteps').textContent = stAny ? nf(stSum) : '—';
+    const un = d.stepsUnassigned || 0;
+    let stepText = stAny ? nf(stSum) : '—';
+    if (un > 0) stepText += ' (' + nf(un) + ' unassigned)';
+    $('mSteps').textContent = stepText;
 
     $('chain').innerHTML = chain.length
       ? chain.map(itemHtml).join('')
@@ -1327,6 +1454,7 @@
     const detail = $('calDay');
     if (list) list.innerHTML = '';
     if (detail) detail.innerHTML = '';
+    calMonth();
     let days = [];
     try { days = JSON.parse(A.days() || '[]'); } catch (e) { days = []; }
     if (!list) return;
@@ -1339,6 +1467,54 @@
       row.onclick = () => calDay(date);
       list.appendChild(row);
     }
+  }
+
+  // Monatsansicht mit Heatmap: Farbe nach gefahrener Strecke, Summenzeile darunter.
+  let calYm = new Date().toISOString().slice(0, 7);
+  function calMonthShift(delta) {
+    const [y, m] = calYm.split('-').map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    calYm = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    calMonth();
+  }
+  window.__calPick = (iso) => { calDay(iso); };
+  window.__calMonthShift = (d) => calMonthShift(d);
+
+  function calMonth() {
+    const box = $('calMonth');
+    if (!box) return;
+    let m = {};
+    try { m = JSON.parse((A && A.monthSummary) ? A.monthSummary(calYm) : '{}'); } catch (e) { m = {}; }
+    const days = m.days || [];
+    const [yy, mm] = calYm.split('-').map(Number);
+    const first = new Date(yy, mm - 1, 1);
+    const firstWd = (first.getDay() + 6) % 7;               // Montag = 0
+    const maxKm = days.reduce((a, x) => Math.max(a, x.km || 0), 0);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    let cells = '';
+    for (let i = 0; i < firstWd; i++) cells += '<div class="mcell empty"></div>';
+    for (const x of days) {
+      const t = maxKm > 0 ? Math.min(1, (x.km || 0) / maxKm) : 0;
+      const has = (x.n || 0) > 0;
+      const bg = has ? 'rgba(2,110,255,' + (0.10 + t * 0.80).toFixed(2) + ')' : '#f7f9fc';
+      const tc = t > 0.55 ? '#ffffff' : '#1E2A4B';
+      const iso = calYm + '-' + String(x.d).padStart(2, '0');
+      const ring = iso === todayIso ? ' box-shadow:0 0 0 2px #B914FF inset;' : '';
+      cells += '<div class="mcell" style="background:' + bg + '; color:' + tc + ';' + ring + '"'
+        + ' onclick="window.__calPick(\'' + iso + '\')">'
+        + '<b>' + x.d + '</b><span>' + (x.km > 0 ? x.km.toFixed(1) : '') + '</span></div>';
+    }
+    const kmSum = (m.km || 0).toFixed(1);
+    box.innerHTML =
+      '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0 2px">'
+      + '<button class="navBtn" onclick="window.__calMonthShift(-1)">&#8249;</button>'
+      + '<b>' + calYm + '</b>'
+      + '<button class="navBtn" onclick="window.__calMonthShift(1)">&#8250;</button>'
+      + '</div>'
+      + '<div class="mwd"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>'
+      + '<div class="mgrid">' + cells + '</div>'
+      + '<p class="hint2" style="margin:8px 0 2px">' + kmSum + ' km in ' + (m.active || 0)
+      + ' active day(s). Colour scales with the distance of the day.</p>';
   }
 
 

@@ -11,20 +11,44 @@ import java.io.File;
 import java.io.FileNotFoundException;
 
 /**
- * Minimaler Datei-Aussteller fuer den Log-Export (14.12.).
+ * Minimaler Datei-Aussteller fuer Log-Export, Tagesexporte, Zeitraum-Exporte und
+ * das Vollbackup.
  *
  * Warum kein FileProvider: der Build laeuft ohne Gradle, in libs/ liegt keine
- * AndroidX-Core. Dieser Provider liefert genau eine Datei aus dem Cache aus,
- * alles andere wird abgewiesen — kein Pfad-Durchgriff moeglich.
+ * AndroidX-Core. Dieser Provider liefert nur Dateien aus dem Cache aus, deren
+ * Namen dem Muster entsprechen, alles andere wird abgewiesen — kein
+ * Pfad-Durchgriff moeglich.
  */
 public class ShareFiles extends ContentProvider {
 
     public static final String AUTHORITY = "de.ggvalueinc.thru.share";
     static final String NAME = "timeline-log.txt";
 
+    /** Erlaubte Dateiendungen im Ausgabeordner; Pfadtrenner sind verboten. */
+    private static boolean allowed(String name) {
+        if (name == null || name.isEmpty()) return false;
+        if (name.contains("/") || name.contains("\\") || name.contains("..")) return false;
+        if (!name.matches("[A-Za-z0-9._-]+")) return false;
+        return name.endsWith(".txt") || name.endsWith(".gpx") || name.endsWith(".json")
+                || name.endsWith(".csv") || name.endsWith(".db");
+    }
+
     /** URI fuer die zuletzt geschriebene Log-Datei. */
     public static Uri uri() {
-        return Uri.parse("content://" + AUTHORITY + "/" + NAME);
+        return uriFor(NAME);
+    }
+
+    /** URI fuer eine Datei im Cache, die dieser Provider ausliefern darf. */
+    public static Uri uriFor(String name) {
+        return Uri.parse("content://" + AUTHORITY + "/" + name);
+    }
+
+    public static String mime(String name) {
+        if (name.endsWith(".gpx")) return "application/gpx+xml";
+        if (name.endsWith(".json")) return "application/json";
+        if (name.endsWith(".csv")) return "text/csv";
+        if (name.endsWith(".db")) return "application/octet-stream";
+        return "text/plain";
     }
 
     @Override
@@ -34,26 +58,30 @@ public class ShareFiles extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        if (!NAME.equals(uri.getLastPathSegment())) throw new FileNotFoundException("not allowed: " + uri);
+        String name = uri.getLastPathSegment();
+        if (name == null || !allowed(name)) throw new FileNotFoundException("not allowed: " + uri);
         if (!"r".equals(mode)) throw new FileNotFoundException("read only");
-        File f = new File(getContext().getCacheDir(), NAME);
+        File f = new File(getContext().getCacheDir(), name);
+        if (!f.exists()) throw new FileNotFoundException("missing: " + name);
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
     @Override
     public String getType(Uri uri) {
-        return "text/plain";
+        String name = uri.getLastPathSegment();
+        return name == null ? "application/octet-stream" : mime(name);
     }
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String sort) {
         // Anzeigename und Groesse mitliefern, sonst zeigen manche Ziele nur die URI.
-        if (!NAME.equals(uri.getLastPathSegment())) return null;
-        java.io.File f = new java.io.File(getContext().getCacheDir(), NAME);
+        String name = uri.getLastPathSegment();
+        if (name == null || !allowed(name)) return null;
+        java.io.File f = new java.io.File(getContext().getCacheDir(), name);
         MatrixCursor c = new MatrixCursor(new String[]{
                 android.provider.OpenableColumns.DISPLAY_NAME,
                 android.provider.OpenableColumns.SIZE});
-        c.addRow(new Object[]{NAME, f.length()});
+        c.addRow(new Object[]{name, f.exists() ? f.length() : 0L});
         return c;
     }
 
@@ -64,7 +92,9 @@ public class ShareFiles extends ContentProvider {
 
     @Override
     public int delete(Uri uri, String selection, String[] args) {
-        return 0;
+        String name = uri.getLastPathSegment();
+        if (name == null || !allowed(name)) return 0;
+        return new File(getContext().getCacheDir(), name).delete() ? 1 : 0;
     }
 
     @Override
