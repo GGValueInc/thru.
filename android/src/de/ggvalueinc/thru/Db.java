@@ -13,7 +13,7 @@ import java.util.List;
 public class Db extends SQLiteOpenHelper {
 
     private static final String NAME = "timeline.db";
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
 
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
@@ -27,6 +27,7 @@ public class Db extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX idx_points_ts ON points(ts)");
         createFixes(db);
         createPlaces(db);
+        createFavorites(db);
     }
 
     /** Handkorrekturen: Zeitraum, gewünschte Art und die automatisch erkannte Art. */
@@ -43,10 +44,17 @@ public class Db extends SQLiteOpenHelper {
                 "PRIMARY KEY(lat, lon))");
     }
 
+    /** Lieblingsorte: benannter Punkt mit Radius, für Statistik und Verschleierung. */
+    private static void createFavorites(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS favorites (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, lat REAL, lon REAL, radius INTEGER)");
+    }
+
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
         if (oldV < 2) createFixes(db);
         if (oldV < 3) createPlaces(db);
+        if (oldV < 4) createFavorites(db);
     }
 
     // ---- Handkorrekturen ----------------------------------------------------
@@ -191,6 +199,36 @@ public class Db extends SQLiteOpenHelper {
         int n = c.moveToFirst() ? c.getInt(0) : 0;
         c.close();
         return n;
+    }
+
+    // ---- Lieblingsorte ------------------------------------------------------
+
+    /** Legt einen Lieblingsort an und liefert seine Kennung. */
+    public long putFavorite(String name, double lat, double lon, int radius) {
+        ContentValues v = new ContentValues();
+        v.put("name", name == null ? "" : name.trim());
+        v.put("lat", lat);
+        v.put("lon", lon);
+        v.put("radius", Math.max(30, radius));
+        return getWritableDatabase().insert("favorites", null, v);
+    }
+
+    /** Alle Lieblingsorte als {id, name, lat, lon, radius}. */
+    public List<String[]> favorites() {
+        List<String[]> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT id,name,lat,lon,radius FROM favorites ORDER BY name", null);
+        while (c.moveToNext()) {
+            out.add(new String[]{String.valueOf(c.getLong(0)), c.getString(1),
+                    String.valueOf(c.getDouble(2)), String.valueOf(c.getDouble(3)),
+                    String.valueOf(c.getInt(4))});
+        }
+        c.close();
+        return out;
+    }
+
+    public void delFavorite(long id) {
+        getWritableDatabase().delete("favorites", "id=?", new String[]{String.valueOf(id)});
     }
 
     /** Tage mit Daten, neueste zuerst, als JJJJ-MM-TT in lokaler Zeit. */

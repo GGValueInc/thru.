@@ -58,6 +58,10 @@ public class TrackService extends Service implements LocationListener, SensorEve
     private final ArrayDeque<double[]> accelWindow = new ArrayDeque<>(); // [ts, Betrag]
 
     private long lastStepMs = 0;
+    /** Solange steht, pausiert das Profil „sparsam" GPS und lässt nur Netz laufen. */
+    private boolean gpsPaused = false;
+    /** Letzte echte Bewegung; Grundlage für die Pause im Sparprofil. */
+    private long lastMoveMs = 0;
 
     public static boolean isRunning() { return running; }
 
@@ -78,6 +82,12 @@ public class TrackService extends Service implements LocationListener, SensorEve
             Log.w("SVC", "stop requested by user");
             stopSelf();
             return START_NOT_STICKY;
+        }
+        if (intent != null && "de.ggvalueinc.thru.PROFILE".equals(intent.getAction()) && running) {
+            Log.w("PROFILE", "changed to " + profile() + ", re-registering");
+            register();
+            startBeat();
+            return START_STICKY;
         }
         Log.w("SVC", "started" + (flags == 0 ? " (fresh)" : " (restarted, flags " + flags + ")"));
         // Erst der Vordergrund, dann die Frage, ob schon läuft: startForegroundService
@@ -116,6 +126,7 @@ public class TrackService extends Service implements LocationListener, SensorEve
         // Doppelte Ortungsanfragen beim selben Anbieter liefern denselben Fix zweimal;
         // deshalb fliegt eine alte Anmeldung raus, bevor neu angefragt wird.
         try { lm.removeUpdates(this); } catch (Exception ignored) { }
+        gpsPaused = false;
         boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
         boolean coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -129,8 +140,10 @@ public class TrackService extends Service implements LocationListener, SensorEve
             Log.w("PERM", "no location permission at all, nothing will be recorded");
         }
 
-        // GPS zuerst; bei feiner Berechtigung ist der Netzdienst die Rückfallebene
-        ask(LocationManager.GPS_PROVIDER);
+        // Profile: sparsam nimmt nur Netz, solange man steht; normal mischt beides;
+        // genau fragt GPS eng und ignoriert das Sparen (Feature 7 der Sammelliste).
+        Log.w("PROFILE", "active profile: " + profile());
+        if (!P_SPAR.equals(profile())) ask(LocationManager.GPS_PROVIDER);
         ask(LocationManager.NETWORK_PROVIDER);
         ask(LocationManager.PASSIVE_PROVIDER);
 
@@ -146,8 +159,32 @@ public class TrackService extends Service implements LocationListener, SensorEve
         if (step != null) sm.registerListener(this, step, SensorManager.SENSOR_DELAY_NORMAL);
         else Log.w("SENS", "no step detector on this device");
         Sensor acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-        if (acc != null) sm.registerListener(this, acc, SensorManager.SENSOR_DELAY_UI);
+        if (acc != null) sm.registerListener(this, acc,
+                P_SPAR.equals(profile()) ? SensorManager.SENSOR_DELAY_NORMAL : SensorManager.SENSOR_DELAY_UI);
         else Log.w("SENS", "no accelerometer on this device");
+    }
+
+    /** Aktives Aufnahmeprofil: sparsam, normal oder genau. */
+    public static final String P_SPAR = "sparsam";
+    public static final String P_NORMAL = "normal";
+    public static final String P_GENAU = "genau";
+
+    static String profileOf(SharedPreferences p) {
+        String s = p.getString("profile", P_NORMAL);
+        return P_SPAR.equals(s) || P_GENAU.equals(s) ? s : P_NORMAL;
+    }
+
+    private String profile() { return profileOf(prefs()); }
+
+    /** Wechselt das Profil und stellt die Ortung sofort neu ein. */
+    public static void setProfile(Context ctx, String name) {
+        String p = P_SPAR.equals(name) || P_GENAU.equals(name) ? name : P_NORMAL;
+        ctx.getSharedPreferences("timeline", MODE_PRIVATE).edit().putString("profile", p).apply();
+        if (running) {
+            Intent i = new Intent(ctx, TrackService.class);
+            i.setAction("de.ggvalueinc.thru.PROFILE");
+            ctx.startService(i);
+        }
     }
 
     /** Fordert Ortung für einen Anbieter an und protokolliert, was daraus wird. */
@@ -157,23 +194,48 @@ public class TrackService extends Service implements LocationListener, SensorEve
                 Log.w("PROV", provider + " not present");
                 return;
             }
+            String prof = profile();
             if (Build.VERSION.SDK_INT >= 31) {
                 // Ab Android 31 nimmt das System eine LocationRequest entgegen; die alte
                 // Variante mit Millisekunden wird im Hintergrund gedrosselt. Die Güte
                 // muss zum Anbieter passen: GPS darf hochgenau, Netz nur grob.
                 boolean gps = LocationManager.GPS_PROVIDER.equals(provider);
-                LocationRequest req = new LocationRequest.Builder(gps ? 5000 : 60000)
-                        .setMinUpdateIntervalMillis(gps ? 3000 : 30000)
-                        .setMinUpdateDistanceMeters(gps ? 5 : 50)
-                        .setMaxUpdateDelayMillis(gps ? 15000 : 120000)
-                        .setQuality(gps ? LocationRequest.QUALITY_HIGH_ACCURACY
+                long interval, minInt, minDist, maxDelay;
+                boolean high;
+                if (P_GENAU.equals(prof)) {
+                    interval = gps ? 2000 : 30000;
+                    minInt = gps ? 1000 : 15000;
+                    minDist = gps ? 2 : 25;
+                    maxDelay = gps ? 6000 : 60000;
+                    high = gps;
+                } else if (P_SPAR.equals(prof)) {
+                    interval = gps ? 60000 : 300000;
+                    minInt = gps ? 30000 : 120000;
+                    minDist = gps ? 50 : 150;
+                    maxDelay = gps ? 180000 : 600000;
+                    high = false;
+                } else {
+                    interval = gps ? 5000 : 60000;
+                    minInt = gps ? 3000 : 30000;
+                    minDist = gps ? 5 : 50;
+                    maxDelay = gps ? 15000 : 120000;
+                    high = gps;
+                }
+                LocationRequest req = new LocationRequest.Builder(interval)
+                        .setMinUpdateIntervalMillis(minInt)
+                        .setMinUpdateDistanceMeters(minDist)
+                        .setMaxUpdateDelayMillis(maxDelay)
+                        .setQuality(high ? LocationRequest.QUALITY_HIGH_ACCURACY
                                         : LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
                         .build();
                 lm.requestLocationUpdates(provider, req, getMainExecutor(), this);
-                Log.w("PROV", provider + " requested (modern, " + (gps ? "5 s / 5 m / high" : "60 s / 50 m / balanced") + ")");
+                Log.w("PROV", provider + " requested (" + prof + ", " + (interval / 1000) + " s / "
+                        + Math.round(minDist) + " m / " + (high ? "high" : "balanced") + ")");
             } else {
-                lm.requestLocationUpdates(provider, 3000, 5f, this);
-                Log.w("PROV", provider + " requested (3 s / 5 m, legacy)");
+                long ms = P_GENAU.equals(prof) ? 2000 : P_SPAR.equals(prof) ? 60000 : 3000;
+                float m = P_GENAU.equals(prof) ? 2f : P_SPAR.equals(prof) ? 50f : 5f;
+                lm.requestLocationUpdates(provider, ms, m, this);
+                Log.w("PROV", provider + " requested (" + prof + ", legacy " + (ms / 1000) + " s)");
             }
         } catch (SecurityException e) {
             Log.w("PROV", provider + " refused: " + e.getMessage());
@@ -200,6 +262,27 @@ public class TrackService extends Service implements LocationListener, SensorEve
                 if (age > 300 && !gapOpen) {
                     gapOpen = true;
                     Log.w("GAP", "no accepted fix for " + age + " s (open)");
+                }
+                // Sparprofil: steht man länger als zehn Minuten, wird GPS abgemeldet
+                // und nur der Netzdienst bleibt — das spart den größten Akkuanteil,
+                // ohne den Tag zu verlieren. Bewegung holt GPS zurück (Feature 7).
+                if (P_SPAR.equals(profile())) {
+                    boolean still = lastMoveMs > 0
+                            && System.currentTimeMillis() - lastMoveMs > 10 * 60000L;
+                    if (still && !gpsPaused) {
+                        try { lm.removeUpdates(TrackService.this); } catch (Exception ignored) { }
+                        ask(LocationManager.NETWORK_PROVIDER);
+                        ask(LocationManager.PASSIVE_PROVIDER);
+                        gpsPaused = true;
+                        Log.w("PROFILE", "still for 10 min, GPS paused (network only)");
+                    } else if (!still && gpsPaused) {
+                        ask(LocationManager.GPS_PROVIDER);
+                        gpsPaused = false;
+                        Log.w("PROFILE", "movement again, GPS resumed");
+                    }
+                } else if (gpsPaused) {
+                    ask(LocationManager.GPS_PROVIDER);
+                    gpsPaused = false;
                 }
                 beat.postDelayed(this, 60000);
             }
@@ -275,6 +358,8 @@ public class TrackService extends Service implements LocationListener, SensorEve
         fixes++;
         double spd = loc.hasSpeed() ? loc.getSpeed() : 0;
         store(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(), spd);
+        // Bewegung merken: Grundlage für die GPS-Pause im Sparprofil.
+        if (spd > 0.7 || motion() > 0.45 || cadence(ts) >= 55) lastMoveMs = System.currentTimeMillis();
         // Einzelfix nur alle 15 s protokollieren, sonst läuft das Protokoll voll
         if (System.currentTimeMillis() - lastFixLogMs > 15000) {
             lastFixLogMs = System.currentTimeMillis();

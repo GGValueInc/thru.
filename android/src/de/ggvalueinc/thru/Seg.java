@@ -6,6 +6,11 @@ import java.util.List;
 /**
  * Einordnung der Fortbewegung ohne Google: reine Rechnung auf Geschwindigkeit,
  * Schrittfrequenz und Körperbewegung. Keine Android-Abhängigkeit, damit prüfbar.
+ *
+ * <p>Seit 0.16 gilt: grobe Ortungen (WLAN-Zelle, Funkloch) werden nicht mehr
+ * weggeworfen. Sie taugen nicht für Strecke und Tempo, aber sie tragen den
+ * Aufenthalt — und ohne sie fiel jeder Besuch in einem Haus mit schlechtem
+ * Empfang komplett aus der Timeline (Review N1/N2).</p>
  */
 public class Seg {
 
@@ -15,6 +20,11 @@ public class Seg {
     public static final String CYCLE = "cycle";
     public static final String DRIVE = "drive";
     public static final String UNKNOWN = "unknown";
+
+    /** Ab dieser Genauigkeit ist ein Punkt zu grob für Strecke und Tempo. */
+    public static final double COARSE_ACC = 80;
+    /** Aufenthalt: Radius und Mindestdauer stehen in {@link Stays}. */
+    public static final long MIN_STAY_MS = Stays.MIN_STAY_MS;
 
     /** Ein Messpunkt, wie er in der Datenbank liegt. */
     public static class P {
@@ -60,6 +70,17 @@ public class Seg {
         return dist(a.lat, a.lon, b.lat, b.lon) / (dt / 1000.0);
     }
 
+    /**
+     * Abstand, der als Weg zählt: alles unter der Summe beider Genauigkeiten ist
+     * Rauschen der Ortung und keine Bewegung (Review N2). Ohne diese Regel hat ein
+     * stehendes Handy mit 40 Metern Zittern eine „Radfahrt" von 600 Metern erzeugt.
+     */
+    public static double moved(P a, P b) {
+        double d = dist(a.lat, a.lon, b.lat, b.lon);
+        double noise = Math.max(15, Math.max(0, a.acc) + Math.max(0, b.acc));
+        return d > noise ? d : 0;
+    }
+
     /** Ordnet einen einzelnen Punkt einer Fortbewegungsart zu. */
     public static String classify(double speed, int cad, double mot) {
         if (speed < 0.6 && cad < 25 && mot < 0.35) return STILL;
@@ -103,19 +124,49 @@ public class Seg {
     public static List<S> build(List<P> raw) {
         bridged = 0;
         skipped = 0;
-        List<P> pts = new ArrayList<>();
-        P prevKept = null;
+        // 1. Dubletten und Sprünge raus. Grobe Punkte bleiben vorerst: drinnen sind sie
+        //    oft die einzigen, und für „noch am selben Ort" reichen sie (Review N1).
+        List<P> base = new ArrayList<>();
+        P prevBase = null;
         for (P p : raw) {
-            if (p.acc > 80) continue;                       // Funkloch mit Riesenfehler
-            if (prevKept != null && p.ts - prevKept.ts < 500) continue; // Dubletten
-            double geo = prevKept != null ? speedBetween(prevKept, p) : 0;
-            if (prevKept != null && geo > 70 && p.ts - prevKept.ts <= 120000) {
-                continue;      // in zwei Minuten quer durch den Landkreis: Ausreißer
-            }                  // bei langer Lücke ist hohe Geschwindigkeit dagegen normal
-            double sp = p.spd > 0 && p.spd < 70 ? p.spd : geo;
-            p.mode = classify(sp, p.cad, p.mot);
-            p.spd = sp;
+            if (p == null || p.ts <= 0) continue;
+            if (prevBase != null && p.ts - prevBase.ts < 500) continue;       // Dubletten
+            if (prevBase != null && p.acc <= COARSE_ACC && prevBase.acc <= COARSE_ACC
+                    && speedBetween(prevBase, p) > 70 && p.ts - prevBase.ts <= 120000) {
+                continue;  // in zwei Minuten quer durch den Landkreis: Ausreißer
+            }              // bei langer Lücke ist hohe Geschwindigkeit dagegen normal
+            base.add(p);
+            prevBase = p;
+        }
+
+        // 2. Aufenthalte über den Radius (Feature 1): was beieinander bleibt, steht —
+        //    egal wie die Ortung zappelt und ob sie eine Geschwindigkeit liefert.
+        List<Stays.Stay> stays = Stays.detect(base);
+
+        // 3. Punkte außerhalb der Aufenthalte nach Tempo/Schritten einordnen. Grobe
+        //    Punkte unterwegs fliegen jetzt raus: für Strecke und Tempo taugen sie nicht.
+        List<P> pts = new ArrayList<>();
+        List<Boolean> inStay = new ArrayList<>();
+        P prevKept = null;
+        int si = 0;
+        for (P p : base) {
+            while (si < stays.size() && stays.get(si).end < p.ts) si++;
+            boolean stay = si < stays.size() && stays.get(si).contains(p.ts);
+            if (!stay && p.acc > COARSE_ACC) continue;
+            if (stay) {
+                p.mode = STILL;
+                p.spd = 0;
+            } else {
+                double geo = 0;
+                if (prevKept != null && prevKept.ts < p.ts) {
+                    geo = prevKept.acc > COARSE_ACC ? 0 : speedBetween(prevKept, p);
+                }
+                double sp = p.spd > 0 && p.spd < 70 ? p.spd : geo;
+                p.spd = sp;
+                p.mode = classify(sp, p.cad, p.mot);
+            }
             pts.add(p);
+            inStay.add(stay);
             prevKept = p;
         }
         if (pts.size() < 2) return new ArrayList<>();
@@ -123,7 +174,10 @@ public class Seg {
         // Mehrheitsfilter über fünf Punkte gegen Flackern an Schwellen
         String[] smooth = new String[pts.size()];
         for (int i = 0; i < pts.size(); i++) {
+            if (inStay.get(i)) { smooth[i] = STILL; continue; }
             int from = Math.max(0, i - 2), to = Math.min(pts.size() - 1, i + 2);
+            while (from < i && inStay.get(from)) from++;
+            while (to > i && inStay.get(to)) to--;
             String best = pts.get(i).mode;
             int bestCount = -1;
             for (int j = from; j <= to; j++) {
@@ -164,11 +218,19 @@ public class Seg {
                         bridged += d;
                     } else if (dt > 60) {
                         skipped += d;
+                    } else {
+                        // Lückenloser Wechsel zwischen Aufenthalt und Weg: der Schritt aus dem
+                        // Aufenthalt heraus (oder in ihn hinein) gehört zum Weg — sonst fehlt an
+                        // jedem Wegende ein Stück. Zwischen zwei Wegarten bleibt er offen.
+                        S before = out.size() >= 2 ? out.get(out.size() - 2) : null;
+                        if (before != null && STILL.equals(before.mode) && !STILL.equals(cur.mode)) cur.dist += d;
+                        else if (before != null && !STILL.equals(before.mode) && STILL.equals(cur.mode)) before.dist += d;
                     }
                 }
                 prev = null;      // kein Sprung aus dem vorigen Abschnitt übernehmen
             }
-            if (prev != null) cur.dist += dist(prev.lat, prev.lon, p.lat, p.lon);
+            // Im Aufenthalt gibt es keine Strecke, nur Zittern der Ortung (Review N2).
+            if (prev != null && !STILL.equals(cur.mode)) cur.dist += dist(prev.lat, prev.lon, p.lat, p.lon);
             cur.end = p.ts;
             cur.n++;
             prev = p;
