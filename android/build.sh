@@ -58,8 +58,12 @@ if [ ! -f debug.keystore ]; then
 fi
 
 "$BUILD_TOOLS/apksigner" sign --ks debug.keystore --ks-pass pass:timeline \
-    --v1-signing-enabled true --v2-signing-enabled true \
+    --min-sdk-version 28 --v1-signing-enabled true --v2-signing-enabled true \
+    --v3-signing-enabled false \
     --out "$OUT" build/aligned.apk
+# v2 muss an sein und v3 aus: apksigner 0.9 schreibt bei aktivem v3 nur das
+# v3-Schema, und der Package-Installer von Android 11+ verlangt für Apps mit
+# targetSdk 30+ ein v2-Schema. v3-only endet dort als „Paket ungültig".
 "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT"
 "$BUILD_TOOLS/aapt2" dump badging "$OUT" | head -5
 ls -lh "$OUT"
