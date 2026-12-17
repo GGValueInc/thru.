@@ -62,6 +62,8 @@ public class TrackService extends Service implements LocationListener, SensorEve
     private boolean gpsPaused = false;
     /** Letzte echte Bewegung; Grundlage für die Pause im Sparprofil. */
     private long lastMoveMs = 0;
+    /** Letzte Taktzeile im Protokoll. */
+    private long lastBeatLogMs = 0;
 
     public static boolean isRunning() { return running; }
 
@@ -254,9 +256,15 @@ public class TrackService extends Service implements LocationListener, SensorEve
                 // Zeichen zu alt ist. Sonst würde er ihn im Zehn-Minuten-Takt erfolglos anstoßen.
                 prefs().edit().putLong("beatAt", System.currentTimeMillis()).apply();
                 long age = lastFixMs == 0 ? -1 : (System.currentTimeMillis() - lastFixMs) / 1000;
-                Log.w("BEAT", "fixes=" + fixes + " drops=" + drops + " gaps=" + gaps
-                        + " lastFixAge=" + (age < 0 ? "none" : age + "s")
-                        + " points=" + db.count());
+                // Taktzeile nur alle zehn Minuten: der Beat läuft jede Minute, im Log
+                // standen sonst über 600 identische Zeilen pro Tag und verdrängten die
+                // Ausnahmen (Log 16./17.12.).
+                if (System.currentTimeMillis() - lastBeatLogMs > 600000) {
+                    lastBeatLogMs = System.currentTimeMillis();
+                    Log.w("BEAT", "fixes=" + fixes + " drops=" + drops + " gaps=" + gaps
+                            + " lastFixAge=" + (age < 0 ? "none" : age + "s")
+                            + " points=" + db.count());
+                }
                 // Eine Lücke wird notiert, wenn sie beginnt. Sonst sieht man im Protokoll
                 // nur, dass irgendwann wieder etwas kam, aber nicht, seit wann es fehlt.
                 if (age > 300 && !gapOpen) {
@@ -339,9 +347,13 @@ public class TrackService extends Service implements LocationListener, SensorEve
         // streng; nach Minuten ohne Punkt wird auch ein grober Fix genommen, sonst
         // entstehen Löcher, in denen drinnen gar nichts mehr gespeichert wird.
         long sinceStore = lastStoredMs == 0 ? Long.MAX_VALUE : ts - lastStoredMs;
-        double limit = 120;
+        // Grenze bewusst großzügig: drinnen liefert das Gerät fast nur Fixes zwischen
+        // 90 und 250 m (Log 16.12.), und mit dem engen 120-m-Limit entstanden Löcher
+        // von über einer halben Stunde. Grobe Punkte tragen den Aufenthalt (Stays),
+        // aus Strecke und Tempo fliegen sie dort ohnehin heraus.
+        double limit = 250;
         if (sinceStore > 420000) limit = 500;
-        else if (sinceStore > 180000) limit = 250;
+        else if (sinceStore > 180000) limit = 350;
         if (loc.getAccuracy() > limit) {
             drops++;
             Log.w("DROP", "accuracy " + Math.round(loc.getAccuracy()) + " m, " + loc.getProvider()
