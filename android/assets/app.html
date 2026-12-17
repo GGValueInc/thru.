@@ -141,8 +141,12 @@
   .node .name .favStar{color:#4C5866; font-size:11px; line-height:1; margin-left:3px; cursor:pointer}
   .node .name .favStar.on{color:var(--run)}
   /* Kettenglied: gleiche Groesse wie Stift und Stern, gruen im Verknuepfungsmodus */
+  /* Das Symbol war 11 px gross und damit auf dem Geraet praktisch nicht zu treffen —
+     die Trefferflaeche wird auf Daumengroesse erweitert, ohne das Layout zu verschieben. */
   .linkBtn{color:#4C5866; font-size:11px; line-height:1; margin-left:4px; cursor:pointer;
-           display:inline-flex; vertical-align:-2px}
+           display:inline-flex; vertical-align:-2px; align-items:center; justify-content:center;
+           min-width:40px; min-height:40px; margin-top:-14px; margin-bottom:-14px; margin-right:-14px;
+           padding-left:8px}
   body.linking .linkBtn{color:var(--acc)}
   body.linking .node .what, body.linking .link .what{outline:1px dashed #3E7A5A; outline-offset:2px; border-radius:8px}
   .node .name .unconf{font-size:10px; font-weight:600; color:#F2C14E; border:1px solid #4A3B12;
@@ -784,11 +788,17 @@
         <div class="steps">${steps}</div>
       </div>`;
     }
-    const parts = (it.parts && it.parts.length) ? it.parts : [it];
+    // Ein Zug ist EINE Zeile, auch wenn er aus mehreren Stücken besteht: die Stücke
+    // entstehen durch Funklöcher oder durch Verknüpfen von Hand, und die Werte sind
+    // darin schon summiert (Distanz, Dauer). Vorher wurde jedes Stück als eigene Zeile
+    // gezeigt — nach dem Verknüpfen sah es dann aus, als wäre nichts passiert.
+    const pieces = (it.parts && it.parts.length) ? it.parts.length : 1;
+    const parts = [it];
     return parts.map((p, i) => {
       const M = MODES[p.mode] || MODES.unknown;
       const edited = p.auto && p.auto !== p.mode;
-      const tail = (i === parts.length - 1 && it.steps >= 0) ? ' · ' + nf(it.steps) + ' steps' : '';
+      let tail = (it.steps >= 0) ? ' · ' + nf(it.steps) + ' steps' : '';
+      if (pieces > 1) tail += ' · ' + pieces + ' parts';
       return `<div class="link${i ? ' part' : ''}" data-start="${p.start}" data-end="${p.end}">
         <div class="rail"><i style="background:${M.color}"></i></div>
         <div class="what">
