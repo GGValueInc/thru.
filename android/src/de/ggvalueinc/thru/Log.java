@@ -23,31 +23,69 @@ public class Log {
             new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
 
     private static File file;
+    private static Context app;
 
     private Log() { }
 
     public static synchronized void init(Context c) {
-        if (file == null) file = new File(c.getFilesDir(), NAME);
+        if (c == null) return;
+        if (app == null) {
+            Context a = null;
+            try { a = c.getApplicationContext(); } catch (Exception ignored) { }
+            app = a != null ? a : c;
+        }
+        if (file == null) file = new File(app.getFilesDir(), NAME);
     }
 
     public static synchronized void w(String tag, String msg) {
-        if (file == null) return;
+        String line;
+        try {
+            line = FMT.format(new Date()) + "  " + tag + "  " + msg + "\n";
+        } catch (Exception e) {
+            return;
+        }
+        if (file == null) {
+            // Nicht mehr stumm: der Prozess hat noch keinen Log-Pfad. Passiert das in
+            // einer Komponente, die vor App.onCreate() schreibt, steht es wenigstens
+            // in logcat.
+            android.util.Log.w("thru-log", tag + "  " + msg + " (log file not initialized)");
+            return;
+        }
         try {
             if (file.length() > MAX_BYTES) rotate();
             FileOutputStream out = new FileOutputStream(file, true);
-            String line = FMT.format(new Date()) + "  " + tag + "  " + msg + "\n";
             out.write(line.getBytes("UTF-8"));
             out.close();
-        } catch (Exception ignored) {
-            // Protokoll darf die Aufzeichnung nie stören
+        } catch (Exception e) {
+            android.util.Log.e("thru-log", "log write failed", e);
+            rescue(line, e);
+        }
+    }
+
+    /**
+     * Letzter Versuch, wenn das Anhängen scheitert: Datei kürzen und die aktuelle
+     * Zeile schreiben. Der alte Inhalt ist in dem Moment ohnehin nicht mehr
+     * fortsetzbar; ohne diesen Versuch bliebe das Protokoll dauerhaft stumm.
+     */
+    private static void rescue(String line, Exception cause) {
+        try {
+            FileOutputStream out = new FileOutputStream(file, false);
+            String note = FMT.format(new Date()) + "  LOG  reset after write failure: " + cause + "\n";
+            out.write(note.getBytes("UTF-8"));
+            out.write(line.getBytes("UTF-8"));
+            out.close();
+        } catch (Exception e) {
+            android.util.Log.e("thru-log", "log rescue failed", e);
         }
     }
 
     /** Behält beim Rotieren die jüngere Hälfte. */
     private static void rotate() {
+        File tmp = null;
         try {
             long keep = MAX_BYTES / 2;
             long len = file.length();
+            if (len <= keep) return;
             byte[] buf = new byte[(int) keep];
             FileInputStream in = new FileInputStream(file);
             long skip = len - keep;
@@ -64,11 +102,32 @@ public class Log {
                 read += n;
             }
             in.close();
-            FileOutputStream out = new FileOutputStream(file, false);
-            out.write("[log rotated]\n".getBytes("UTF-8"));
-            out.write(buf, 0, read);
+
+            // Die erste Zeile kann mitten im Satz beginnen; sie wird verworfen.
+            int from = 0;
+            while (from < read && buf[from] != '\n') from++;
+            if (from < read) from++;
+            byte[] marker = "[log rotated]\n".getBytes("UTF-8");
+
+            // Erst in eine Nachbar-Datei schreiben und dann ersetzen. Scheitert das
+            // Umbenennen, wird die Zieldatei direkt gekürzt; scheitert auch das,
+            // bleibt die alte Datei wenigstens unangetastet.
+            tmp = new File(file.getParentFile(), NAME + ".rotate");
+            FileOutputStream out = new FileOutputStream(tmp, false);
+            out.write(marker);
+            out.write(buf, from, read - from);
             out.close();
-        } catch (Exception ignored) { }
+            if (!tmp.renameTo(file)) {
+                FileOutputStream direct = new FileOutputStream(file, false);
+                direct.write(marker);
+                direct.write(buf, from, read - from);
+                direct.close();
+                tmp.delete();
+            }
+        } catch (Exception e) {
+            android.util.Log.e("thru-log", "log rotation failed", e);
+            if (tmp != null) tmp.delete();
+        }
     }
 
     /** Die letzten Bytes als Text, für den Versand über das Teilen-Menü. */

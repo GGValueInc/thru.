@@ -106,20 +106,21 @@ public final class Tiles {
                         if (lon > maxLon) maxLon = lon;
                     }
                     String body = pts.toString();
-                    // Die Straße in die Kacheln eintragen, die ihre Bounding-Box berührt —
-                    // aber höchstens neun. Eine Autobahn über zwei Grad hätte sonst über
-                    // tausend Zeilen erzeugt und den Index auf Gigabyte aufgebläht.
+                    // Die Straße muss in JEDER Kachel stehen, die ihre Bounding-Box
+                    // berührt. Die frühere Kappung auf 3×3 ab der Südwestecke hat lange
+                    // Straßen am anderen Ende ihres Verlaufs unsichtbar gemacht: die
+                    // Abfrage fand dort keine Zeile mehr. Der Index wächst damit mit der
+                    // echten Ausdehnung der Straßen statt mit einer stillen Abschneidung.
                     int tx0 = (int) Math.floor(minLat / STEP), tx1 = (int) Math.floor(maxLat / STEP);
                     int ty0 = (int) Math.floor(minLon / STEP), ty1 = (int) Math.floor(maxLon / STEP);
-                    int nx = Math.min(tx1 - tx0, 2), ny = Math.min(ty1 - ty0, 2);
-                    for (int ix = 0; ix <= nx; ix++) {
-                        for (int iy = 0; iy <= ny; iy++) {
+                    for (int tx = tx0; tx <= tx1; tx++) {
+                        for (int ty = ty0; ty <= ty1; ty++) {
                             // Sammeln statt einzeln schreiben: bei einem Bundesland sind es
                             // Millionen Zeilen, und ein eigener SQL-Aufruf je Kachel hätte
                             // Stunden gebraucht (und die App vorher beendet).
                             batch.append(batch.length() > 0 ? "," : "")
                                  .append("('").append(pack).append("','")
-                                 .append(tx0 + ix).append('_').append(ty0 + iy).append("',")
+                                 .append(tx).append('_').append(ty).append("',")
                                  .append(cls).append(",'").append(body).append("')");
                             if (++pending[0] >= 400) flush(target, batch, pending);
                         }
@@ -186,19 +187,32 @@ public final class Tiles {
      *
      * <p>Alle Kacheln in EINER Abfrage: vorher lief pro Kachel eine eigene Abfrage, bei
      * einem Ausschnitt von 1,2 Grad waren das 576 Abfragen im JS-Bridge-Thread — die
-     * Oberfläche stand, Android meldete „reagiert nicht" und beendete die App.</p>
+     * Oberfläche stand, Android meldete „reagiert nicht" und beendete die App.
+     *
+     * <p>Wichtig ist aber auch, WELCHE Zeilen zurückkommen: ein schlichtes
+     * {@code LIMIT 2000} auf dem Kachel-Index liefert die ersten 2000 Zeilen in
+     * Indexreihenfolge. Die liegen bei lexikografisch sortierten Kachelschlüsseln alle
+     * in einem schmalen Streifen am Südrand des Ausschnitts; die Karte zoomt danach auf
+     * den Tagesweg, wo keine der gelieferten Straßen liegt. Deshalb wird je Kachel ein
+     * Kontingent genommen und die Kacheln werden rundherum um den Mittelpunkt bedient.
      */
     public static String roads(Context c, String id, double lat0, double lon0,
                                double lat1, double lon1, int max) {
         SQLiteDatabase db = null;
         StringBuilder sb = new StringBuilder(65536);
+        int cap = Math.max(1, max);
         try {
             db = open(c);
             int tx0 = (int) Math.floor(lat0 / STEP), tx1 = (int) Math.floor(lat1 / STEP);
             int ty0 = (int) Math.floor(lon0 / STEP), ty1 = (int) Math.floor(lon1 / STEP);
-            // Obergrenze gegen einen Ausschnitt, der die halbe Republik umfasst.
-            tx1 = Math.min(tx1, tx0 + 11);
-            ty1 = Math.min(ty1, ty0 + 11);
+            // Höchstens 12×12 Kacheln, aber um den angefragten Mittelpunkt herum.
+            // Die frühere Kappung tx1 = tx0+11 schnitt bei großen Ausschnitten nur den
+            // Südwestrand ab; der zweite, größere Versuch der Oberfläche suchte damit
+            // nicht um den Tagesweg, sondern irgendwo südwestlich davon.
+            int cx = (int) Math.floor(((lat0 + lat1) / 2) / STEP);
+            int cy = (int) Math.floor(((lon0 + lon1) / 2) / STEP);
+            if (tx1 - tx0 + 1 > 12) { tx0 = Math.max(tx0, cx - 5); tx1 = Math.min(tx1, cx + 6); }
+            if (ty1 - ty0 + 1 > 12) { ty0 = Math.max(ty0, cy - 5); ty1 = Math.min(ty1, cy + 6); }
             StringBuilder in = new StringBuilder();
             for (int tx = tx0; tx <= tx1; tx++) {
                 for (int ty = ty0; ty <= ty1; ty++) {
@@ -206,31 +220,76 @@ public final class Tiles {
                     in.append('?');
                 }
             }
-            String[] args = new String[1 + (tx1 - tx0 + 1) * (ty1 - ty0 + 1)];
+            int tileCount = (tx1 - tx0 + 1) * (ty1 - ty0 + 1);
+            String[] args = new String[1 + tileCount];
             args[0] = id;
             int k = 1;
             for (int tx = tx0; tx <= tx1; tx++) {
                 for (int ty = ty0; ty <= ty1; ty++) args[k++] = tx + "_" + ty;
             }
+
+            // Ein Durchlauf über alle Zeilen des Fensters; je Kachel höchstens so viele
+            // Kandidaten, dass die räumliche Streuung erhalten bleibt. Danach wird
+            // reihum aus den Kacheln entnommen, Mittelpunkt zuerst.
+            int perTile = Math.max(1, (cap + tileCount - 1) / tileCount);
+            java.util.LinkedHashMap<String, java.util.List<String[]>> byTile =
+                    new java.util.LinkedHashMap<>();
+            Cursor cur = db.rawQuery(
+                    "SELECT tile,cls,pts FROM roads WHERE pack=? AND tile IN (" + in + ")",
+                    args);
+            while (cur.moveToNext()) {
+                String tile = cur.getString(0);
+                java.util.List<String[]> rows = byTile.get(tile);
+                if (rows == null) {
+                    rows = new java.util.ArrayList<>();
+                    byTile.put(tile, rows);
+                }
+                if (rows.size() < perTile) {
+                    rows.add(new String[]{String.valueOf(cur.getInt(1)), cur.getString(2)});
+                }
+            }
+            cur.close();
+
+            java.util.List<String> present = new java.util.ArrayList<>(byTile.keySet());
+            final int fcx = cx, fcy = cy;
+            java.util.Collections.sort(present, new java.util.Comparator<String>() {
+                public int compare(String a, String b) {
+                    int da = dist2(a, fcx, fcy), db2 = dist2(b, fcx, fcy);
+                    if (da != db2) return da - db2;
+                    return a.compareTo(b);
+                }
+            });
+
             sb.append('[');
             boolean first = true;
             int got = 0;
-            Cursor cur = db.rawQuery(
-                    "SELECT cls,pts FROM roads WHERE pack=? AND tile IN (" + in + ") LIMIT " + Math.max(50, max),
-                    args);
-            while (cur.moveToNext()) {
-                if (!first) sb.append(',');
-                first = false;
-                sb.append('[').append(cur.getInt(0)).append(",[");
-                String[] pts = cur.getString(1).split(";");
-                for (int i = 0; i < pts.length; i++) {
-                    if (i > 0) sb.append(',');
-                    sb.append('[').append(pts[i]).append(']');
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            int[] pos = new int[present.size()];
+            boolean progress = true;
+            while (got < cap && progress) {
+                progress = false;
+                for (int i = 0; i < present.size() && got < cap; i++) {
+                    java.util.List<String[]> rows = byTile.get(present.get(i));
+                    int p = pos[i];
+                    while (p < rows.size()) {
+                        String[] row = rows.get(p++);
+                        if (!seen.add(row[1])) continue;   // Straße liegt in mehreren Kacheln
+                        if (!first) sb.append(',');
+                        first = false;
+                        sb.append('[').append(row[0]).append(",[");
+                        String[] pts = row[1].split(";");
+                        for (int j = 0; j < pts.length; j++) {
+                            if (j > 0) sb.append(',');
+                            sb.append('[').append(pts[j]).append(']');
+                        }
+                        sb.append("]]");
+                        got++;
+                        progress = true;
+                        break;
+                    }
+                    pos[i] = p;
                 }
-                sb.append("]]");
-                if (++got >= max) break;
             }
-            cur.close();
             sb.append(']');
             Log.w("TILES", "roads " + id + ": " + got + " in tiles " + tx0 + ".." + tx1 + "/" + ty0 + ".." + ty1);
             return sb.toString();
@@ -240,5 +299,14 @@ public final class Tiles {
         } finally {
             if (db != null) db.close();
         }
+    }
+
+    /** Quadratische Distanz eines Kachelschlüssels zum Mittelpunkt, für die Reihenfolge. */
+    private static int dist2(String key, int cx, int cy) {
+        int us = key.indexOf('_');
+        int x = Integer.parseInt(key.substring(0, us));
+        int y = Integer.parseInt(key.substring(us + 1));
+        int dx = x - cx, dy = y - cy;
+        return dx * dx + dy * dy;
     }
 }
