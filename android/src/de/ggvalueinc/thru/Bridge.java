@@ -535,8 +535,15 @@ public class Bridge {
             // Kein Fehler: die Ortsliste aus dem Paket trägt den Namen ohnehin.
             Log.w("PLACE", "no plain place list, names come from the map package");
         }
-        // Ortsverzeichnis aus allen installierten Kartenpaketen ergänzen
+        // Ortsverzeichnis aus allen installierten Kartenpaketen ergänzen.
+        // Große Pakete bleiben außen vor: das ganze JSON zu lesen sprengt den Speicher
+        // (250 MB Bayern), und die Ortsnamen daraus holt später der Kachelindex.
         for (String id : Packs.ids(ctx)) {
+            long sz = Packs.size(ctx, id);
+            if (sz > 32L * 1024 * 1024) {
+                Log.w("PLACE", "skip places of " + id + " (" + (sz / 1048576) + " MB) — index path");
+                continue;
+            }
             String json = Packs.read(ctx, id);
             if (json == null) continue;
             int i = json.indexOf("\"places\":[");

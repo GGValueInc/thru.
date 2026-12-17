@@ -77,6 +77,32 @@ public class Packs {
     }
 
     /** Der Inhalt eines Pakets, oder null. */
+    /**
+     * Nur der Kopf eines Pakets (erste 8 KB). Für die Liste braucht die Oberfläche nur
+     * Name, Ebene, Elternteil und Größe. Vorher rief `list()` `read()` und damit `slurp()`
+     * auf — bei einem 250-MB-Paket lag damit bei jedem Aufbau der Paketliste das ganze
+     * Paket im Speicher, und die Liste wird im Vier-Sekunden-Takt neu gebaut (P0, 17.12.).
+     */
+    public static String readHead(Context c, String id) {
+        try {
+            java.io.InputStream in;
+            File f = file(c, id);
+            if (f.exists()) in = new FileInputStream(f);
+            else in = c.getAssets().open("pack_" + id + ".json");
+            byte[] buf = new byte[8192];
+            int n = 0, r;
+            try {
+                while (n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0) n += r;
+            } finally {
+                in.close();
+            }
+            return new String(buf, 0, n, "UTF-8");
+        } catch (Exception e) {
+            Log.w("PACK", "readHead " + id + " failed: " + e);
+            return null;
+        }
+    }
+
     public static String read(Context c, String id) {
         try {
             File f = file(c, id);
@@ -150,7 +176,7 @@ public class Packs {
     public static String list(Context c) {
         org.json.JSONArray arr = new org.json.JSONArray();
         for (String id : ids(c)) {
-            String head = read(c, id);
+            String head = readHead(c, id);
             if (head == null) continue;
             try {
                 org.json.JSONObject o = new org.json.JSONObject();
