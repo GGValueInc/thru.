@@ -845,16 +845,20 @@
   // Karte laden: liegt für das Gebiet ein Kachelindex vor (große Pakete), kommen nur
   // die Straßen des Ausschnitts in den Speicher. Kleine Pakete gehen weiter als Ganzes.
   const tileCache = {};
-  function loadPack(id, lat, lon) {
+  function loadPack(id, lat, lon, span) {
     let tiles = '0';
     try { tiles = (A && A.packTiles) ? A.packTiles(id) : '0'; } catch (e) { tiles = '0'; }
     if (tiles === '1' && A && A.packRoads) {
       // Zwei Anläufe: erst der enge Ausschnitt um den Tag, bei leerem Ergebnis ein
       // weiterer. Kommt beides leer, bleibt die bisherige Karte stehen und der Hinweis
       // sagt, dass der Index zwar da ist, der Ausschnitt aber keine Straßen enthält.
-      for (const span of [0.35, 1.1]) {
-        const lat0 = lat - span, lat1 = lat + span, lon0 = lon - span, lon1 = lon + span;
-        const key = id + '|' + lat0.toFixed(2) + '|' + lon0.toFixed(2);
+      // Der Ausschnitt richtet sich nach dem Tag, nicht nach einer festen Größe: ein
+      // 60-km-Fenster um einen 4-km-Tag enthält fast nur Straßen außerhalb des Bildes.
+      // Deshalb zuerst genau der Tagesausschnitt, als Rückfall das Dreifache.
+      const sp = Math.min(0.6, Math.max(0.02, span || 0.35));
+      for (const s2 of [sp, Math.min(0.9, sp * 3)]) {
+        const lat0 = lat - s2, lat1 = lat + s2, lon0 = lon - s2, lon1 = lon + s2;
+        const key = id + '|' + lat0.toFixed(3) + '|' + lon0.toFixed(3);
         if (tileCache[key]) return tileCache[key];
         let roads = [];
         try { roads = JSON.parse(A.packRoads(id, lat0, lon0, lat1, lon1) || '[]'); } catch (e) { roads = []; }
@@ -880,9 +884,18 @@
       return;
     }
     const [lat, lon] = path[0];
+    // Ausdehnung des Tages: daraus ergibt sich, welcher Kartenausschnitt sinnvoll ist.
+    let minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
+    for (const [la, lo] of path) {
+      if (la < minLa) minLa = la;
+      if (la > maxLa) maxLa = la;
+      if (lo < minLo) minLo = lo;
+      if (lo > maxLo) maxLo = lo;
+    }
+    const span = Math.min(0.6, Math.max(0.02, Math.max(maxLa - minLa, maxLo - minLo) * 0.9 + 0.02));
     for (const p of packInfo) {
       try {
-        const d = loadPack(p.id, lat, lon);
+        const d = loadPack(p.id, lat, lon, span);
         if (!d) continue;
         const b = d.bbox;
         if (!b) continue;
@@ -892,7 +905,7 @@
         }
       } catch (e) { }
     }
-    if (!MAP) { const d = loadPack(packInfo[0].id, lat, lon); if (d) setMap(d); }
+    if (!MAP) { const d = loadPack(packInfo[0].id, lat, lon, span); if (d) setMap(d); }
   }
 
   let catalogCache = '';

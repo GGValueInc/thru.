@@ -50,6 +50,7 @@
                 android:label="Timeline: raw points" />
 
     <application
+        android:name=".App"
         android:label="thru."
         android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"
