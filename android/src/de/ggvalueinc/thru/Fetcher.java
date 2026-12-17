@@ -5,6 +5,9 @@ import android.os.Handler;
 import android.os.Looper;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -14,6 +17,11 @@ import java.net.URL;
  * App, die überhaupt eine Verbindung öffnet — und sie tut es nur, wenn jemand
  * einen Download anstößt. Gesendet werden dabei nur die Anfrage nach der Datei,
  * keine Standorte, keine Kennungen, keine Nutzung.
+ *
+ * <p>Pakete werden STREAMEND auf die Platte geschrieben. Ein Bundesland hat 250 MB;
+ * als ein String im Speicher beendet das die App (Flo 17.12.: Absturz nach dem
+ * Bayern-Download). Danach wird der Kachelindex gebaut, damit die Karte nur noch
+ * kleine Ausschnitte liest.</p>
  */
 public class Fetcher {
 
@@ -64,25 +72,41 @@ public class Fetcher {
         }, "pack-cat").start();
     }
 
-    /** Lädt ein Paket und legt es ab. */
+    /** Lädt ein Paket auf die Platte und baut daraus den Kachelindex. */
     public static void download(final Context ctx, final String id, final Callback cb) {
         if (!configured()) { cb.done(null, "noserver"); return; }
         if ("running".equals(state)) { cb.done(null, "busy"); return; }
         state = "running"; got = 0; total = 0; error = null; current = id;
         Log.w("PACK", "download started: " + id);
+        final Context appCtx = ctx.getApplicationContext();
         new Thread(new Runnable() {
             public void run() {
                 String res = null, err = null;
+                final File tmp = new File(appCtx.getCacheDir(), "pack_" + id + "_dl.json");
                 try {
-                    String body = get(BASE + "packs/" + id + ".json", new Progress() {
+                    // Streamend auf die Platte: der Speicher sieht nur 64-KB-Häppchen.
+                    long written = getToFile(BASE + "packs/" + id + ".json", tmp, new Progress() {
                         public void onTotal(long t) { total = t; }
                         public void onChunk(long g) { got = g; }
                     });
-                    String r = Packs.install(ctx, body);
-                    if (!"ok".equals(r)) err = r; else res = r;
+                    Log.w("PACK", "downloaded " + (written / 1048576) + " MB");
+                    if (written < 1024) throw new Exception("download too small");
+                    // Kopf prüfen: eine abgebrochene Datei darf nie als installiert gelten.
+                    if (!looksLikeJson(tmp)) throw new Exception("download incomplete");
+                    String r = Packs.install(ctx, tmp, id);
+                    if (!"ok".equals(r)) {
+                        err = r;
+                    } else {
+                        res = r;
+                        File stored = Packs.file(appCtx, id);
+                        int n = Tiles.build(appCtx, id, stored);
+                        Log.w("PACK", "tiles for " + id + ": " + n);
+                    }
                 } catch (Exception e) {
                     err = e.getClass().getSimpleName();
                     Log.w("PACK", "download failed: " + e);
+                } finally {
+                    if (err != null) tmp.delete();
                 }
                 final String r2 = res, e2 = err;
                 state = e2 == null ? "done" : "error";
@@ -110,33 +134,81 @@ public class Fetcher {
         }
     }
 
+    private static boolean looksLikeJson(File f) {
+        try {
+            FileInputStream in = new FileInputStream(f);
+            byte[] head = new byte[16];
+            int n = in.read(head);
+            in.close();
+            for (int i = 0; i < n; i++) {
+                if (head[i] == '{' || head[i] == '[') return true;
+                if (head[i] != ' ' && head[i] != '\n' && head[i] != '\r' && head[i] != '\t') return false;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
     private interface Progress {
         void onTotal(long t);
         void onChunk(long g);
     }
 
-    private static String get(String url, Progress p) throws Exception {
+    /** Schreibt die Antwort in eine Datei und liefert die Zahl der Bytes. */
+    private static long getToFile(String url, File target, Progress p) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
-        c.setReadTimeout(30000);
-        c.setRequestProperty("User-Agent", "Timeline/1.0");
+        c.setReadTimeout(60000);
+        c.setRequestProperty("User-Agent", "thru/1.0");
         c.connect();
         int code = c.getResponseCode();
         if (code != 200) throw new Exception("HTTP " + code);
         long len = c.getContentLength();
         if (p != null) p.onTotal(len);
         InputStream in = c.getInputStream();
-        ByteArrayOutputStream out = new ByteArrayOutputStream(len > 0 ? (int) len : 65536);
+        FileOutputStream out = new FileOutputStream(target, false);
         byte[] buf = new byte[65536];
         int n;
         long sum = 0;
-        while ((n = in.read(buf)) > 0) {
-            out.write(buf, 0, n);
-            sum += n;
-            if (p != null) p.onChunk(sum);
+        try {
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                sum += n;
+                if (p != null) p.onChunk(sum);
+            }
+            out.getFD().sync();
+        } finally {
+            try { in.close(); } catch (Exception ignored) { }
+            try { out.close(); } catch (Exception ignored) { }
+            c.disconnect();
         }
-        in.close();
-        c.disconnect();
+        return sum;
+    }
+
+    private static String get(String url, Progress p) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        c.setRequestProperty("User-Agent", "thru/1.0");
+        c.connect();
+        int code = c.getResponseCode();
+        if (code != 200) throw new Exception("HTTP " + code);
+        long len = c.getContentLength();
+        if (p != null) p.onTotal(len);
+        InputStream in = c.getInputStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream(len > 0 && len < (1 << 20) ? (int) len : 65536);
+        byte[] buf = new byte[65536];
+        int n;
+        long sum = 0;
+        try {
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                sum += n;
+                if (p != null) p.onChunk(sum);
+            }
+        } finally {
+            try { in.close(); } catch (Exception ignored) { }
+            c.disconnect();
+        }
         return out.toString("UTF-8");
     }
 }

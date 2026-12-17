@@ -18,6 +18,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Log.init(this);
+        Crash.install(this);
         Log.w("APP", "opened");
         db = new Db(this);
 
