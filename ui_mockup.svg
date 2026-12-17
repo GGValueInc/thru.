@@ -1,0 +1,255 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 2400" width="1200" height="2400">
+  <defs>
+    <rect id="phone" x="20" y="20" width="360" height="740" rx="24" fill="#0E1116" stroke="#2E3946" stroke-width="2"/>
+    <style>
+      .screen-title{font-family:-apple-system,Roboto,sans-serif;font-size:14px;font-weight:600;fill:#E8EDF2}
+      .label{font-family:-apple-system,Roboto,sans-serif;font-size:11px;fill:#6B7683}
+    </style>
+  </defs>
+
+  <!-- Screen 1: Hauptansicht -->
+  <use href="#phone" x="0" y="0"/>
+  <rect x="36" y="36" width="328" height="28" rx="14" fill="#0E1116"/>
+  
+  <!-- Status Bar -->
+  <text x="46" y="54" font-family="sans-serif" font-size="11" fill="#A7B3C0">9:41</text>
+  <text x="330" y="54" font-family="sans-serif" font-size="11" fill="#A7B3C0">85%</text>
+
+  <!-- Header Zeile 1: Zahnrad + Logo -->
+  <circle cx="56" cy="88" r="16" fill="none" stroke="#3A4654" stroke-width="1.5"/>
+  <text x="50" y="94" font-family="sans-serif" font-size="18" fill="#E8EDF2">⚙</text>
+  <text x="200" y="94" font-family="-apple-system,Roboto,sans-serif" font-size="20" font-weight="700" fill="#5BE49B" letter-spacing="-0.02em" text-anchor="middle">thru.</text>
+
+  <!-- Header Zeile 2: NavBar -->
+  <rect x="36" y="110" width="328" height="40" rx="20" fill="#1E2630" stroke="#3A4654" stroke-width="1"/>
+  <text x="60" y="136" font-family="sans-serif" font-size="20" fill="#E8EDF2">‹</text>
+  <text x="200" y="136" font-family="-apple-system,Roboto,sans-serif" font-size="15" font-weight="600" fill="#E8EDF2" text-anchor="middle">Heute · 14. Dez 2026</text>
+  <text x="340" y="136" font-family="sans-serif" font-size="20" fill="#E8EDF2">›</text>
+  <text x="340" y="136" font-family="sans-serif" font-size="14" fill="#E8EDF2">📅</text>
+
+  <!-- Distanz Card -->
+  <rect x="36" y="164" width="328" height="90" rx="16" fill="#151B23" stroke="#2C3644" stroke-width="1"/>
+  <text x="56" y="210" font-family="-apple-system,Roboto,sans-serif" font-size="40" font-weight="680" fill="#E8EDF2" letter-spacing="-1">12.4</text>
+  <text x="140" y="210" font-family="-apple-system,Roboto,sans-serif" font-size="15" fill="#A7B3C0">km today</text>
+  
+  <!-- Toggle Button -->
+  <rect x="280" y="186" width="72" height="36" rx="18" fill="#3E7A5A"/>
+  <text x="316" y="208" font-family="-apple-system,Roboto,sans-serif" font-size="13" fill="#08210F" text-anchor="middle">Start</text>
+  
+  <!-- Pill -->
+  <rect x="224" y="192" width="46" height="24" rx="12" fill="#151B23" stroke="#2C3644" stroke-width="1"/>
+  <text x="247" y="208" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0" text-anchor="middle">off</text>
+
+  <!-- Meta -->
+  <text x="56" y="240" font-family="-apple-system,Roboto,sans-serif" font-size="12.5" fill="#A7B3C0"><tspan font-weight="640" fill="#E8EDF2">3</tspan> stops</text>
+  <text x="140" y="240" font-family="-apple-system,Roboto,sans-serif" font-size="12.5" fill="#A7B3C0"><tspan font-weight="640" fill="#E8EDF2">2</tspan> trips</text>
+  <text x="224" y="240" font-family="-apple-system,Roboto,sans-serif" font-size="12.5" fill="#A7B3C0"><tspan font-weight="640" fill="#E8EDF2">1,247</tspan> steps</text>
+
+  <!-- Map Card -->
+  <rect x="36" y="270" width="328" height="200" rx="16" fill="#11161D" stroke="#2C3644" stroke-width="1"/>
+  <text x="56" y="330" font-family="sans-serif" font-size="13" fill="#4C5663">no map data</text>
+  
+  <!-- Zoom Buttons -->
+  <rect x="308" y="400" width="36" height="36" rx="10" fill="rgba(30,38,48,0.9)" stroke="#3A4654" stroke-width="1"/>
+  <text x="326" y="423" font-family="sans-serif" font-size="22" fill="#E8EDF2" text-anchor="middle">+</text>
+  <rect x="308" y="440" width="36" height="36" rx="10" fill="rgba(30,38,48,0.9)" stroke="#3A4654" stroke-width="1"/>
+  <text x="326" y="463" font-family="sans-serif" font-size="22" fill="#E8EDF2" text-anchor="middle">−</text>
+
+  <!-- Map Meta -->
+  <text x="56" y="460" font-family="-apple-system,Roboto,sans-serif" font-size="10" fill="#4C5866">Vilsbiburg</text>
+  <text x="300" y="460" font-family="-apple-system,Roboto,sans-serif" font-size="10" fill="#4C5866">© OpenStreetMap</text>
+
+  <!-- Chain Card -->
+  <rect x="36" y="482" width="328" height="200" rx="16" fill="#151B23" stroke="#2C3644" stroke-width="1"/>
+  
+  <!-- Chain Items -->
+  <circle cx="66" cy="510" r="16" fill="#101720" stroke="#2E3946" stroke-width="1.5"/>
+  <text x="92" y="505" font-family="-apple-system,Roboto,sans-serif" font-size="14" font-weight="620" fill="#E8EDF2">Home</text>
+  <text x="92" y="520" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">08:12 — 08:45</text>
+  
+  <text x="310" y="510" font-family="-apple-system,Roboto,sans-serif" font-size="13" fill="#A7B3C0">—</text>
+
+  <line x1="66" y1="530" x2="66" y2="548" stroke="#2E3946" stroke-width="2"/>
+
+  <circle cx="66" cy="558" r="16" fill="#101720" stroke="#2E3946" stroke-width="1.5"/>
+  <text x="92" y="553" font-family="-apple-system,Roboto,sans-serif" font-size="14" font-weight="620" fill="#E8EDF2">Büro</text>
+  <text x="92" y="568" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">09:02 — 17:30</text>
+  <text x="280" y="563" font-family="-apple-system,Roboto,sans-serif" font-size="13" fill="#A7B3C0">12.4 km</text>
+
+  <!-- Screen Label -->
+  <text x="200" y="720" class="screen-title" text-anchor="middle">Screen 1: Hauptansicht</text>
+
+
+  <!-- Screen 2: Settings Sheet -->
+  <use href="#phone" x="400" y="0"/>
+  <rect x="436" y="36" width="328" height="704" rx="16" fill="#0E1116"/>
+  
+  <!-- Sheet Header -->
+  <text x="456" y="70" font-family="-apple-system,Roboto,sans-serif" font-size="22" font-weight="700" fill="#E8EDF2">Settings</text>
+  <rect x="704" y="48" width="44" height="44" rx="12" fill="#1E2630" stroke="#3A4654" stroke-width="1"/>
+  <text x="726" y="76" font-family="sans-serif" font-size="20" fill="#E8EDF2">✕</text>
+
+  <!-- Calendar Button -->
+  <rect x="456" y="100" width="328" height="44" rx="14" fill="#1E2630" stroke="#3A4654" stroke-width="1"/>
+  <text x="476" y="128" font-family="-apple-system,Roboto,sans-serif" font-size="14" fill="#E8EDF2">Calendar</text>
+
+  <!-- Maps Card -->
+  <rect x="456" y="160" width="328" height="100" rx="16" fill="#151B23" stroke="#2C3644" stroke-width="1"/>
+  <text x="476" y="186" font-family="-apple-system,Roboto,sans-serif" font-size="14" font-weight="600" fill="#E8EDF2">Maps &amp; Places</text>
+  <text x="476" y="210" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">Vilsbiburg · City · built in</text>
+  <rect x="476" y="228" width="120" height="28" rx="7" fill="transparent" stroke="#2C3644" stroke-width="1"/>
+  <text x="486" y="246" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#98A4B2" font-weight="600">+ Add an area</text>
+
+  <!-- Export Card -->
+  <rect x="456" y="274" width="328" height="80" rx="16" fill="#151B23" stroke="#2C3644" stroke-width="1"/>
+  <text x="476" y="300" font-family="-apple-system,Roboto,sans-serif" font-size="14" font-weight="600" fill="#E8EDF2">Export</text>
+  <rect x="476" y="316" width="70" height="28" rx="7" fill="transparent" stroke="#2C3644" stroke-width="1"/>
+  <text x="486" y="334" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#98A4B2">JSON</text>
+  <rect x="554" y="316" width="70" height="28" rx="7" fill="transparent" stroke="#2C3644" stroke-width="1"/>
+  <text x="564" y="334" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#98A4B2">GPX</text>
+  <rect x="632" y="316" width="80" height="28" rx="7" fill="transparent" stroke="#2C3644" stroke-width="1"/>
+  <text x="642" y="334" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#98A4B2">GeoJSON</text>
+
+  <!-- Import Card -->
+  <rect x="456" y="368" width="328" height="70" rx="16" fill="#151B23" stroke="#2C3644" stroke-width="1"/>
+  <text x="476" y="394" font-family="-apple-system,Roboto,sans-serif" font-size="14" font-weight="600" fill="#E8EDF2">Import</text>
+  <text x="476" y="412" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#A7B3C0">GPX, GeoJSON, KML, TCX</text>
+  <rect x="700" y="390" width="70" height="28" rx="7" fill="transparent" stroke="#2C3644" stroke-width="1"/>
+  <text x="710" y="408" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#98A4B2">Import</text>
+
+  <!-- Tracking Profile Card -->
+  <rect x="456" y="452" width="328" height="70" rx="16" fill="#151B23" stroke="#2C3644" stroke-width="1"/>
+  <text x="476" y="478" font-family="-apple-system,Roboto,sans-serif" font-size="14" font-weight="600" fill="#E8EDF2">Tracking Profile</text>
+  <text x="476" y="496" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#A7B3C0">Energy saving — restart to apply</text>
+  <rect x="740" y="474" width="50" height="24" rx="12" fill="#1E2630" stroke="#3A4654" stroke-width="1"/>
+  <text x="765" y="490" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#98A4B2" text-anchor="middle">Off</text>
+
+  <!-- Logger Card -->
+  <rect x="456" y="536" width="328" height="140" rx="16" fill="#151B23" stroke="#2C3644" stroke-width="1"/>
+  <text x="476" y="562" font-family="-apple-system,Roboto,sans-serif" font-size="14" font-weight="600" fill="#E8EDF2">Logger</text>
+  <text x="476" y="590" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#A7B3C0">Recording · on</text>
+  <text x="476" y="606" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#A7B3C0">Location access · precise</text>
+  <text x="476" y="622" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#A7B3C0">Points today · 247</text>
+
+  <!-- Buttons -->
+  <rect x="476" y="644" width="72" height="28" rx="7" fill="#3E7A5A"/>
+  <text x="512" y="662" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#08210F" text-anchor="middle">Send log</text>
+  <rect x="556" y="644" width="72" height="28" rx="7" fill="#3E7A5A"/>
+  <text x="592" y="662" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#08210F" text-anchor="middle">Turn off</text>
+  <rect x="636" y="644" width="72" height="28" rx="7" fill="#1B222C" stroke="#2C3644" stroke-width="1"/>
+  <text x="672" y="662" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#98A4B2" text-anchor="middle">Clear</text>
+  <rect x="716" y="644" width="72" height="28" rx="7" fill="#3E7A5A"/>
+  <text x="752" y="662" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#08210F" text-anchor="middle">Setup</text>
+
+  <text x="600" y="720" class="screen-title" text-anchor="middle">Screen 2: Settings</text>
+
+
+  <!-- Screen 3: Kalender Sheet -->
+  <use href="#phone" x="800" y="0"/>
+  <rect x="836" y="36" width="328" height="704" rx="16" fill="#0E1116"/>
+  
+  <!-- Sheet Header -->
+  <text x="856" y="70" font-family="-apple-system,Roboto,sans-serif" font-size="22" font-weight="700" fill="#E8EDF2">Calendar</text>
+  <rect x="1104" y="48" width="44" height="44" rx="12" fill="#1E2630" stroke="#3A4654" stroke-width="1"/>
+  <text x="1126" y="76" font-family="sans-serif" font-size="20" fill="#E8EDF2">✕</text>
+
+  <!-- Calendar Days -->
+  <text x="856" y="110" font-family="-apple-system,Roboto,sans-serif" font-size="16" font-weight="640" fill="#E8EDF2">December 2026</text>
+  
+  <rect x="856" y="130" width="328" height="40" rx="8" fill="#1E2630"/>
+  <text x="872" y="156" font-family="-apple-system,Roboto,sans-serif" font-size="14" fill="#E8EDF2">2026-12-14</text>
+  <text x="1112" y="156" font-family="-apple-system,Roboto,sans-serif" font-size="13" fill="#5BE49B">open</text>
+  
+  <rect x="856" y="178" width="328" height="40" rx="8" fill="transparent" stroke="#2C3644" stroke-width="1"/>
+  <text x="872" y="204" font-family="-apple-system,Roboto,sans-serif" font-size="14" fill="#E8EDF2">2026-12-13</text>
+  <text x="1112" y="204" font-family="-apple-system,Roboto,sans-serif" font-size="13" fill="#5BE49B">open</text>
+  
+  <rect x="856" y="226" width="328" height="40" rx="8" fill="transparent" stroke="#2C3644" stroke-width="1"/>
+  <text x="872" y="252" font-family="-apple-system,Roboto,sans-serif" font-size="14" fill="#E8EDF2">2026-12-12</text>
+  <text x="1112" y="252" font-family="-apple-system,Roboto,sans-serif" font-size="13" fill="#5BE49B">open</text>
+
+  <text x="1000" y="720" class="screen-title" text-anchor="middle">Screen 3: Kalender</text>
+
+  <!-- Farbpalette -->
+  <text x="60" y="820" class="label" font-size="14" font-weight="600">Farbpalette</text>
+  <rect x="60" y="840" width="40" height="40" rx="8" fill="#0E1116" stroke="#2E3946"/>
+  <text x="60" y="890" class="label">BG</text>
+  <rect x="110" y="840" width="40" height="40" rx="8" fill="#151B23" stroke="#2C3644"/>
+  <text x="110" y="890" class="label">Card</text>
+  <rect x="160" y="840" width="40" height="40" rx="8" fill="#5BE49B"/>
+  <text x="160" y="890" class="label">Accent</text>
+  <rect x="210" y="840" width="40" height="40" rx="8" fill="#E8EDF2"/>
+  <text x="210" y="890" class="label">Text</text>
+  <rect x="260" y="840" width="40" height="40" rx="8" fill="#A7B3C0"/>
+  <text x="260" y="890" class="label">Sub</text>
+  <rect x="310" y="840" width="40" height="40" rx="8" fill="#3E7A5A"/>
+  <text x="310" y="890" class="label">On</text>
+  <rect x="360" y="840" width="40" height="40" rx="8" fill="#F2555A"/>
+  <text x="360" y="890" class="label">Stop</text>
+  <rect x="410" y="840" width="40" height="40" rx="8" fill="#F2C14E"/>
+  <text x="410" y="890" class="label">Warn</text>
+  <rect x="460" y="840" width="40" height="40" rx="8" fill="#56CCF2"/>
+  <text x="460" y="890" class="label">Info</text>
+  <rect x="510" y="840" width="40" height="40" rx="8" fill="#B08BFF"/>
+  <text x="510" y="890" class="label">Purple</text>
+  <rect x="560" y="840" width="40" height="40" rx="8" fill="#3A4654"/>
+  <text x="560" y="890" class="label">Line</text>
+
+  <!-- Typography -->
+  <text x="60" y="950" class="label" font-size="14" font-weight="600">Typography</text>
+  <text x="60" y="980" font-family="-apple-system,Roboto,sans-serif" font-size="22" font-weight="700" fill="#E8EDF2">thru. — Logo (22px bold)</text>
+  <text x="60" y="1010" font-family="-apple-system,Roboto,sans-serif" font-size="40" font-weight="680" fill="#E8EDF2" letter-spacing="-1">12.4 — Big Number (40px)</text>
+  <text x="60" y="1040" font-family="-apple-system,Roboto,sans-serif" font-size="15" font-weight="600" fill="#E8EDF2">Heute · 14. Dez — Nav Label (15px)</text>
+  <text x="60" y="1070" font-family="-apple-system,Roboto,sans-serif" font-size="14" font-weight="620" fill="#E8EDF2">Home — Item Title (14px)</text>
+  <text x="60" y="1100" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">08:12 — 08:45 — Item Meta (12px)</text>
+  <text x="60" y="1130" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#6B7683">Settings Section — Hint (11px)</text>
+
+  <!-- Components -->
+  <text x="60" y="1200" class="label" font-size="14" font-weight="600">Components</text>
+  
+  <!-- Button Variants -->
+  <rect x="60" y="1220" width="200" height="44" rx="14" fill="#5BE49B"/>
+  <text x="160" y="1248" font-family="-apple-system,Roboto,sans-serif" font-size="16" font-weight="650" fill="#08210F" text-anchor="middle">Primary Button</text>
+  
+  <rect x="280" y="1220" width="200" height="44" rx="14" fill="#F2555A"/>
+  <text x="380" y="1248" font-family="-apple-system,Roboto,sans-serif" font-size="16" font-weight="650" fill="#2A0507" text-anchor="middle">Stop Button</text>
+  
+  <rect x="500" y="1220" width="200" height="44" rx="14" fill="transparent" stroke="#2C3644" stroke-width="1"/>
+  <text x="600" y="1248" font-family="-apple-system,Roboto,sans-serif" font-size="14" font-weight="500" fill="#A7B3C0" text-anchor="middle">Ghost Button</text>
+
+  <!-- Pill -->
+  <rect x="60" y="1286" width="80" height="28" rx="14" fill="#151B23" stroke="#2C3644" stroke-width="1"/>
+  <text x="100" y="1304" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0" text-anchor="middle">off</text>
+  
+  <rect x="160" y="1286" width="80" height="28" rx="14" fill="#5BE49B"/>
+  <text x="200" y="1304" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#08210F" font-weight="650" text-anchor="middle">recording</text>
+
+  <!-- Nav Button -->
+  <circle cx="310" cy="1300" r="18" fill="#1E2630" stroke="#3A4654" stroke-width="1"/>
+  <text x="310" y="1306" font-family="sans-serif" font-size="18" fill="#E8EDF2" text-anchor="middle">‹</text>
+
+  <!-- Settings Button -->
+  <rect x="360" y="1282" width="40" height="40" rx="12" fill="transparent" stroke="#3A4654" stroke-width="1"/>
+  <text x="380" y="1308" font-family="sans-serif" font-size="22" fill="#E8EDF2" text-anchor="middle">⚙</text>
+
+  <!-- Toggle Switch -->
+  <rect x="440" y="1288" width="60" height="28" rx="14" fill="#1E2630" stroke="#3A4654" stroke-width="1"/>
+  <circle cx="454" cy="1302" r="10" fill="#E8EDF2"/>
+  <text x="510" y="1304" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#6B7683">Toggle Off</text>
+
+  <rect x="440" y="1330" width="60" height="28" rx="14" fill="#5BE49B"/>
+  <circle cx="486" cy="1344" r="10" fill="#08210F"/>
+  <text x="510" y="1346" font-family="-apple-system,Roboto,sans-serif" font-size="11" fill="#6B7683">Toggle On</text>
+
+  <!-- Spacing Info -->
+  <text x="60" y="1420" class="label" font-size="14" font-weight="600">Spacing &amp; Sizing</text>
+  <text x="60" y="1450" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">Phone width: 360px</text>
+  <text x="60" y="1470" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">Card padding: 16px</text>
+  <text x="60" y="1490" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">Card gap: 14px</text>
+  <text x="60" y="1510" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">Border radius (card): 16px</text>
+  <text x="60" y="1530" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">Border radius (button): 14px</text>
+  <text x="60" y="1550" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">Border radius (pill): 999px</text>
+  <text x="60" y="1570" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">Nav button: 36x36px, round</text>
+  <text x="60" y="1590" font-family="-apple-system,Roboto,sans-serif" font-size="12" fill="#A7B3C0">Settings button: 40x40px</text>
+
+</svg>
