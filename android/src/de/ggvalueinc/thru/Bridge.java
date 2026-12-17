@@ -35,6 +35,8 @@ public class Bridge {
     /** Aggregierte (deduplizierte) Gesamtschritte des Tages, korrekt laut Health Connect. */
     private static long stepsAgg = -1;
     private static long stepsAggFrom = 0, stepsAggAt = 0;
+    /** Zeitpunkt des zuletzt übernommenen Aggregatswerts (Ausreißer-Schutz). */
+    private static long stepsAggSeenAt = 0;
     private static boolean stepsAggLoading = false;
     private static String stepsAggError = null;
 
@@ -485,7 +487,19 @@ public class Bridge {
                         return;
                     }
                     stepsAggError = null;
-                    stepsAgg = chunks.get(0).count;
+                    long next = chunks.get(0).count;
+                    // Ausreißer nach oben verwerfen: Health Connect liefert beim Schreiben
+                    // gelegentlich die doppelte Summe (Log 17.12.: 2.816 → 5.752 → 2.816
+                    // innerhalb von Sekunden). Ein Sprung über 50 Prozent in zwei Minuten
+                    // ist kein echter Schrittmacher, sondern eine Doppelzählung.
+                    long mine = System.currentTimeMillis();
+                    if (stepsAgg >= 0 && next > stepsAgg + Math.max(500, stepsAgg / 2)
+                            && mine - stepsAggSeenAt < 120000) {
+                        Log.w("HC", "spike ignored: " + next + " after " + stepsAgg);
+                        return;
+                    }
+                    stepsAggSeenAt = mine;
+                    stepsAgg = next;
                 }
             });
         }
@@ -994,6 +1008,12 @@ public class Bridge {
         ensureSteps(from, to);
     }
 
+    /** Wahr, wenn der Zeitraum an der heutigen Mitternacht beginnt. */
+    private static boolean isToday(long fromMs) {
+        long now = System.currentTimeMillis();
+        return fromMs <= now && now < Days.next(fromMs);
+    }
+
     // ---- Aufbau der Tagesantwort -------------------------------------------
 
     /**
@@ -1180,11 +1200,15 @@ public class Bridge {
             // wird nur auf Aufenthalte und Fußwege — Fahrten tragen keine Schritte.
             // Liegt das Aggregat ÜBER der zuordenbaren Summe, wird nicht aufgebläht:
             // der Überschuss ist unzugeordnet und wird als solcher ausgewiesen (N7).
+            // Die aggregierte Tagessumme von Health Connect gilt immer für HEUTE.
+            // Für einen vergangenen Tag wäre sie falsch (Log 17.12. 15:52: ein alter Tag
+            // zeigte 2.816 unzugeordnete Schritte, die zu heute gehörten).
+            long agg = isToday(start) ? stepsAgg : -1;
             long unassigned = 0;
-            if (stepsAgg > 0 && daySteps > 0) {
-                double scale = (double) stepsAgg / (double) daySteps;
+            if (agg > 0 && daySteps > 0) {
+                double scale = (double) agg / (double) daySteps;
                 if (scale > 1.0) {
-                    unassigned = stepsAgg - daySteps;
+                    unassigned = agg - daySteps;
                     scale = 1.0;
                 }
                 if (scale < 1.0) {
@@ -1194,11 +1218,11 @@ public class Bridge {
                         if (raw > 0) j.put("steps", Math.round(raw * scale));
                     }
                 }
-                daySteps = stepsAgg - unassigned;
-            } else if (stepsAgg > 0) {
+                daySteps = agg - unassigned;
+            } else if (agg > 0) {
                 // Kein Ort und kein Fußweg, aber Schritte am Tag: sie gehören keinem
                 // Abschnitt und werden als unzugeordnet ausgewiesen statt aufgeblasen.
-                unassigned = stepsAgg;
+                unassigned = agg;
             }
             // Protokoll nur bei echter Änderung: die Oberfläche fragt alle vier Sekunden,
             // sonst stehen hunderte identische Zeilen pro Tag im Log und verdrängen die
