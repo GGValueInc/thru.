@@ -220,28 +220,28 @@ public final class Tiles {
             db = open(c);
             int tx0 = (int) Math.floor(lat0 / STEP), tx1 = (int) Math.floor(lat1 / STEP);
             int ty0 = (int) Math.floor(lon0 / STEP), ty1 = (int) Math.floor(lon1 / STEP);
-            // Höchstens 12×12 Kacheln, aber um den angefragten Mittelpunkt herum.
-            // Die frühere Kappung tx1 = tx0+11 schnitt bei großen Ausschnitten nur den
-            // Südwestrand ab; der zweite, größere Versuch der Oberfläche suchte damit
-            // nicht um den Tagesweg, sondern irgendwo südwestlich davon.
-            int cx = (int) Math.floor(((lat0 + lat1) / 2) / STEP);
-            int cy = (int) Math.floor(((lon0 + lon1) / 2) / STEP);
-            if (tx1 - tx0 + 1 > 12) { tx0 = Math.max(tx0, cx - 5); tx1 = Math.min(tx1, cx + 6); }
-            if (ty1 - ty0 + 1 > 12) { ty0 = Math.max(ty0, cy - 5); ty1 = Math.min(ty1, cy + 6); }
+            // Bei einem ganzen Tag mit 150 km sind es schnell über 100.000 Kacheln. Dann
+            // wird nicht mehr jede Kachel gefragt, sondern ein Gitter über die ganze
+            // Fläche gelegt: gleichmäßig verteilt statt nur in der Mitte. Vorher lagen
+            // alle Kacheln in einem Fenster um den Mittelpunkt, und der Rest der Karte
+            // blieb schwarz, obwohl die Route darüber lief.
+            int txCount = tx1 - tx0 + 1, tyCount = ty1 - ty0 + 1;
+            int stepX = Math.max(1, (int) Math.ceil(txCount / 12.0));
+            int stepY = Math.max(1, (int) Math.ceil(tyCount / 12.0));
+            boolean coarse = stepX > 1 || stepY > 1;
             StringBuilder in = new StringBuilder();
-            for (int tx = tx0; tx <= tx1; tx++) {
-                for (int ty = ty0; ty <= ty1; ty++) {
+            java.util.List<String> tiles = new java.util.ArrayList<>();
+            for (int tx = tx0; tx <= tx1; tx += stepX) {
+                for (int ty = ty0; ty <= ty1; ty += stepY) {
                     if (in.length() > 0) in.append(',');
                     in.append('?');
+                    tiles.add(tx + "_" + ty);
                 }
             }
-            int tileCount = (tx1 - tx0 + 1) * (ty1 - ty0 + 1);
+            int tileCount = tiles.size();
             String[] args = new String[1 + tileCount];
             args[0] = id;
-            int k = 1;
-            for (int tx = tx0; tx <= tx1; tx++) {
-                for (int ty = ty0; ty <= ty1; ty++) args[k++] = tx + "_" + ty;
-            }
+            for (int k = 0; k < tileCount; k++) args[k + 1] = tiles.get(k);
 
             // Ein Durchlauf über alle Zeilen des Fensters; je Kachel höchstens so viele
             // Kandidaten, dass die räumliche Streuung erhalten bleibt. Danach wird
@@ -250,7 +250,8 @@ public final class Tiles {
             java.util.LinkedHashMap<String, java.util.List<String[]>> byTile =
                     new java.util.LinkedHashMap<>();
             Cursor cur = db.rawQuery(
-                    "SELECT tile,cls,pts FROM roads WHERE pack=? AND tile IN (" + in + ")",
+                    "SELECT tile,cls,pts FROM roads WHERE pack=? AND tile IN (" + in + ")"
+                            + (coarse ? " AND cls <= 1" : ""),
                     args);
             while (cur.moveToNext()) {
                 String tile = cur.getString(0);
@@ -266,7 +267,8 @@ public final class Tiles {
             cur.close();
 
             java.util.List<String> present = new java.util.ArrayList<>(byTile.keySet());
-            final int fcx = cx, fcy = cy;
+            final int fcx = (int) Math.floor(((lat0 + lat1) / 2) / STEP);
+            final int fcy = (int) Math.floor(((lon0 + lon1) / 2) / STEP);
             java.util.Collections.sort(present, new java.util.Comparator<String>() {
                 public int compare(String a, String b) {
                     int da = dist2(a, fcx, fcy), db2 = dist2(b, fcx, fcy);
