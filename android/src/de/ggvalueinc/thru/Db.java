@@ -13,7 +13,12 @@ import java.util.List;
 public class Db extends SQLiteOpenHelper {
 
     private static final String NAME = "timeline.db";
-    private static final int VERSION = 5;
+    /**
+     * 6: Tabelle stoplinks. Wird die Fassung nicht erhoeht, laeuft onUpgrade auf einem
+     * bestehenden Geraet nie — dann fehlt die Tabelle und der Tagesaufbau scheitert mit
+     * "no such table: stoplinks", also bleibt die Tagesliste leer.
+     */
+    private static final int VERSION = 6;
 
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
@@ -29,6 +34,7 @@ public class Db extends SQLiteOpenHelper {
         createPlaces(db);
         createFavorites(db);
         createLegLinks(db);
+        createLinkTables(db);
     }
 
     /** Handkorrekturen: Zeitraum, gewünschte Art und die automatisch erkannte Art. */
@@ -57,11 +63,17 @@ public class Db extends SQLiteOpenHelper {
         if (oldV < 3) createPlaces(db);
         if (oldV < 4) createFavorites(db);
         if (oldV < 5) createLegLinks(db);
+        if (oldV < 6) createLinkTables(db);
     }
 
     /** Von Hand verknüpfte Wege: je Paar die Startzeiten der beiden Stücke. */
     private static void createLegLinks(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS leglinks (a INTEGER, b INTEGER, PRIMARY KEY(a,b))");
+    }
+
+    /** Von Hand verknüpfte Aufenthalte: je Paar die Startzeiten der beiden Besuche. */
+    private static void createLinkTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS stoplinks (a INTEGER, b INTEGER, PRIMARY KEY(a,b))");
     }
 
     // ---- Handkorrekturen ----------------------------------------------------
@@ -249,6 +261,30 @@ public class Db extends SQLiteOpenHelper {
         long lo = Math.min(a, b), hi = Math.max(a, b);
         getWritableDatabase().delete("leglinks", "a=? AND b=?", new String[]{
                 String.valueOf(lo), String.valueOf(hi)});
+    }
+
+    /** Zwei Aufenthalte als einen Besuch markieren. */
+    public void putStopLink(long a, long b) {
+        ContentValues v = new ContentValues();
+        v.put("a", Math.min(a, b));
+        v.put("b", Math.max(a, b));
+        getWritableDatabase().insertWithOnConflict("stoplinks", null, v,
+                SQLiteDatabase.CONFLICT_IGNORE);
+    }
+
+    public void delStopLink(long a, long b) {
+        long lo = Math.min(a, b), hi = Math.max(a, b);
+        getWritableDatabase().delete("stoplinks", "a=? AND b=?", new String[]{
+                String.valueOf(lo), String.valueOf(hi)});
+    }
+
+    /** Alle Verknüpfungen zweier Aufenthalte. */
+    public List<long[]> stopLinks() {
+        List<long[]> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT a,b FROM stoplinks", null);
+        while (c.moveToNext()) out.add(new long[]{c.getLong(0), c.getLong(1)});
+        c.close();
+        return out;
     }
 
     /** Alle Verknüpfungen als Paare von Startzeiten. */
