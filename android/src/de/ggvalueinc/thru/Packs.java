@@ -187,6 +187,10 @@ public class Packs {
                 o.put("parent", pa == null ? "" : pa);
                 o.put("size", size(c, id));
                 o.put("builtin", builtin(c, id));
+                // Der Ausschnitt steht im Kopf. Damit kann die Oberflaeche entscheiden,
+                // welches Paket zu einem Tag passt, ohne das Paket zu laden.
+                String bb = bboxOf(head);
+                if (bb != null) o.put("bbox", new org.json.JSONArray(bb));
                 arr.put(o);
             } catch (org.json.JSONException e) {
                 Log.w("PACK", "list entry " + id + " skipped: " + e.getMessage());
@@ -211,6 +215,28 @@ public class Packs {
         int e = i;
         while (e < json.length() && "-0123456789.".indexOf(json.charAt(e)) >= 0) e++;
         return json.substring(i, Math.min(e, json.length()));
+    }
+
+    /**
+     * Liest {@code "bbox":[a,b,c,d]} aus dem Kopf. {@link #field} taugt dafür nicht, weil
+     * es nur Zahlen und Zeichenketten kennt und bei einer Liste nach dem ersten Zeichen
+     * aufhört.
+     */
+    static String bboxOf(String head) {
+        if (head == null) return null;
+        int i = head.indexOf("\"bbox\":[");
+        if (i < 0) return null;
+        int e = head.indexOf(']', i);
+        if (e < 0) return null;
+        String body = head.substring(i + 8, e);
+        String[] parts = body.split(",");
+        if (parts.length != 4) return null;
+        StringBuilder out = new StringBuilder("[");
+        for (int k = 0; k < 4; k++) {
+            if (k > 0) out.append(',');
+            out.append(parts[k].trim());
+        }
+        return out.append(']').toString();
     }
 
     private static String json(String s) {

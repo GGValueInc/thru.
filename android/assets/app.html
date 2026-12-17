@@ -854,7 +854,9 @@
       try { return (A && A.packTiles) ? A.packTiles(id) : '0'; } catch (e) { return '0'; }
     };
     const prep = (p) => {
-      if (p.size < 40 * 1048576) return '';
+      // Schon ab wenigen MB ist der Weg ueber den Kachelindex deutlich besser als das
+      // ganze Paket als Text in die Oberflaeche zu holen.
+      if (p.size < 2 * 1048576) return '';
       if (indexOf(p.id) === '1') return '<span class="idxok">indexed</span>';
       return `<button class="prep" data-prep="${p.id}">Prepare map</button>`;
     };
@@ -920,17 +922,42 @@
       if (lo > maxLo) maxLo = lo;
     }
     const span = Math.min(0.6, Math.max(0.02, Math.max(maxLa - minLa, maxLo - minLo) * 0.9 + 0.02));
+    // Erst nach dem Ausschnitt im Kopf entscheiden, welches Paket passt — ohne ein Paket
+    // zu laden. Passen mehrere (Vilsbiburg liegt in Niederbayern), gewinnt das groesste:
+    // das kleine Stadtpaket deckt nur ein paar Strassen ab und liess die Karte leer
+    // aussehen, obwohl ein Bundeslandpaket daneben lag.
+    let pick = null;
     for (const p of packInfo) {
+      const b = p.bbox;
+      if (!b || b.length < 4) continue;
+      if (!(lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3])) continue;
+      if (!pick || (p.size || 0) > (pick.size || 0)) pick = p;
+    }
+    // Alle passenden Pakete zusammen zeichnen: das Stadtpaket bringt die Feinheiten,
+    // das Landespaket die Flaeche. Vorher gewann immer das erste — lag Vilsbiburg vor
+    // Niederbayern, blieb die Karte beim kleinen Paket stehen.
+    const usable = [];
+    const order = pick ? [pick].concat(packInfo.filter(p => p !== pick)) : packInfo;
+    for (const p of order) {
+      const b0 = p.bbox;
+      if (b0 && b0.length >= 4 && !(lat >= b0[0] && lat <= b0[2] && lon >= b0[1] && lon <= b0[3])) continue;
       try {
         const d = loadPack(p.id, lat, lon, span);
-        if (!d) continue;
-        const b = d.bbox;
-        if (!b) continue;
-        if (lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3]) {
-          if (!MAP || MAP.name !== d.name) setMap(d);
-          return;
-        }
+        if (d && d.roads && d.roads.length && d.bbox) usable.push(d);
       } catch (e) { }
+      if (usable.length >= 3) break;   // drei Pakete reichen fuer ein Tagesbild
+    }
+    if (usable.length) {
+      const roads = [];
+      for (const d of usable) for (const r of d.roads) roads.push(r);
+      const bb = usable[0].bbox.slice();
+      for (const d of usable) {
+        bb[0] = Math.min(bb[0], d.bbox[0]); bb[1] = Math.min(bb[1], d.bbox[1]);
+        bb[2] = Math.max(bb[2], d.bbox[2]); bb[3] = Math.max(bb[3], d.bbox[3]);
+      }
+      const key = usable.map(d => d.name).join('+');
+      if (!MAP || MAP.name !== key) setMap({ name: key, bbox: bb, roads });
+      return;
     }
     if (!MAP) { const d = loadPack(packInfo[0].id, lat, lon, span); if (d) setMap(d); }
   }
