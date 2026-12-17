@@ -745,11 +745,18 @@ public class Bridge {
     @JavascriptInterface
     public String packTiles(String id) {
         boolean ok = Tiles.ready(ctx, id);
-        // Einmal je Aufruf notieren, was im Index steht — ohne diese Zeile ist im Log
-        // nicht zu erkennen, ob der Index leer ist oder nur der Ausschnitt daneben liegt.
-        if (ok) Log.w("TILES", id + ": " + Tiles.stats(ctx, id));
+        // Die Oberflaeche fragt das im Sekundentakt. Eine Statistik je Aufruf zaehlt
+        // 874.000 Zeilen und sperrt dabei die Datenbank ("database is locked", im Log
+        // vom 17.12. zu sehen). Deshalb nur einmal je Paket und Sitzung.
+        if (ok && !statsLogged.contains(id)) {
+            statsLogged.add(id);
+            Log.w("TILES", id + ": " + Tiles.stats(ctx, id));
+        }
         return ok ? "1" : "0";
     }
+
+    /** Pakete, deren Index-Statistik schon im Protokoll steht. */
+    private final java.util.HashSet<String> statsLogged = new java.util.HashSet<>();
 
     /** Läuft gerade ein Indexbau? */
     private static volatile String tilesBuilding = null;

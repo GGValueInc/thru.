@@ -42,6 +42,9 @@ public final class Tiles {
 
     private static SQLiteDatabase open(Context c) {
         SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(c.getDatabasePath(DB), null);
+        // Lesen und Schreiben nacheinander: der Indexbau laeuft im Hintergrund, waehrend
+        // die Karte im Vordergrund abfragt. Ohne WAL sperren sich beide gegenseitig.
+        try { db.enableWriteAheadLogging(); } catch (Exception ignored) { }
         db.execSQL("CREATE TABLE IF NOT EXISTS roads (pack TEXT, tile TEXT, cls INTEGER, pts TEXT,"
                 + " tx INTEGER, ty INTEGER)");
         try {
