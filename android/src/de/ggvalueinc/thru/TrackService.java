@@ -71,6 +71,7 @@ public class TrackService extends Service implements LocationListener, SensorEve
     public void onCreate() {
         super.onCreate();
         Log.init(this);
+        Crash.install(this);
         Log.w("SVC", "created, android " + Build.VERSION.RELEASE + " (api " + Build.VERSION.SDK_INT + ")");
         db = new Db(this);
         lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);

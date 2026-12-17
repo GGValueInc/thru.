@@ -705,10 +705,33 @@ public class Bridge {
         return Packs.list(ctx);
     }
 
+    /** Grobe Obergrenze, die sich als Text noch sicher in die Oberfläche laden lässt. */
+    private static final long MAX_INLINE_PACK = 80L * 1024 * 1024;
+
     /** Der Inhalt eines Gebiets (Straßen und Orte). */
     @JavascriptInterface
     public String packData(String id) {
+        // Ein 250-MB-Paket als Text zu laden sprengt den Heap dreifach (Bytes, Java-Text,
+        // JS-Text) und beendet die App. Bis das Kachelformat greift, wird ein zu großes
+        // Paket mit einer klaren Meldung abgelehnt statt eines Absturzes (Flo 17.12.).
+        long size = Packs.size(ctx, id);
+        if (size > MAX_INLINE_PACK) {
+            Log.w("PACK", "refused inline load of " + id + " (" + (size / 1048576) + " MB)");
+            return "{\"error\":\"too_large\",\"id\":\"" + id + "\",\"mb\":" + (size / 1048576) + "}";
+        }
         return Packs.read(ctx, id);
+    }
+
+    /** Straßen im sichtbaren Ausschnitt (Kachelindex), gleiches Format wie das Paket. */
+    @JavascriptInterface
+    public String packRoads(String id, double lat0, double lon0, double lat1, double lon1) {
+        return Tiles.roads(ctx, id, lat0, lon0, lat1, lon1, 2000);
+    }
+
+    /** 1, wenn der Kachelindex des Pakets fertig ist, sonst 0. */
+    @JavascriptInterface
+    public String packTiles(String id) {
+        return Tiles.ready(ctx, id) ? "1" : "0";
     }
 
     @JavascriptInterface
@@ -890,6 +913,7 @@ public class Bridge {
                 }
             }
             long id = db.putFavorite(name, la, lo, radius);
+            invalidateDayCache();
             Log.w("FAV", "added '" + name + "' r=" + radius + " id=" + id);
             return String.valueOf(id);
         } catch (Exception e) {
@@ -902,6 +926,7 @@ public class Bridge {
     public void delFavorite(String id) {
         try {
             db.delFavorite(Long.parseLong(id));
+            invalidateDayCache();
             Log.w("FAV", "deleted id=" + id);
         } catch (Exception e) {
             Log.w("FAV", "delete failed: " + e);
@@ -1006,6 +1031,14 @@ public class Bridge {
     /** Stößt das Lesen der Schritte an, damit ein späterer Aufruf Werte hat. */
     public void warmSteps(long from, long to) {
         ensureSteps(from, to);
+    }
+
+    /** Liegt an dieser Stelle bereits ein gesicherter Lieblingsort (100 m)? */
+    private boolean isFavorite(double lat, double lon) {
+        for (String[] f : db.favorites()) {
+            if (Seg.dist(lat, lon, Double.parseDouble(f[2]), Double.parseDouble(f[3])) < 100) return true;
+        }
+        return false;
     }
 
     /** Wahr, wenn der Zeitraum an der heutigen Mitternacht beginnt. */
@@ -1164,6 +1197,7 @@ public class Bridge {
                     rawSteps.add(s);
                     j.put("steps", s);
                     j.put("visits", it.at.visits);
+                    j.put("fav", isFavorite(it.at.lat, it.at.lon) ? 1 : 0);
                 } else {
                     String mode = it.leg.mode == null ? Seg.UNKNOWN : it.leg.mode;
                     j.put("stop", 0);

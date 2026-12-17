@@ -49,6 +49,9 @@
   }
   button.stop{background:#F2555A; color:#2A0507}
   button.ghost{background:transparent; color:var(--sub); border:1px solid var(--line); font-weight:500; font-size:14px; padding:12px}
+  /* Aktiv markiert wird im App-Gruen (Flo, 17.12. — Blau kommt im Design nicht vor). */
+  button.ghost.active{background:var(--acc); color:#0B1410; border-color:var(--acc); font-weight:600}
+  button.ghost.active:hover{filter:brightness(1.05)}
   .seg{display:flex; align-items:center; gap:11px; padding:11px 0; border-bottom:1px solid var(--line)}
   .seg:last-child{border-bottom:0}
   .seg .what{flex:1; min-width:0}
@@ -130,6 +133,9 @@
   /* Ortsname ändern */
   .node .name{display:flex; align-items:center; gap:7px; flex-wrap:wrap; cursor:pointer}
   .node .name .pen{color:#4C5866; font-size:11px; line-height:1}
+  /* Lesezeichen: gleiche Groesse und Farbe wie der Stift, gelb wenn gesichert */
+  .node .name .favStar{color:#4C5866; font-size:11px; line-height:1; margin-left:3px; cursor:pointer}
+  .node .name .favStar.on{color:var(--run)}
   .node .name .unconf{font-size:10px; font-weight:600; color:#F2C14E; border:1px solid #4A3B12;
                       border-radius:999px; padding:1px 6px; letter-spacing:.02em}
   .editrow{display:flex; gap:6px; margin-top:7px; align-items:center}
@@ -744,12 +750,15 @@
       const conf = it.conf === 1;
       const val = (it.name && it.name !== 'Unknown place') ? esc(it.name) : '';
       const nm = (it.name && it.name !== 'Unknown place') ? it.name.replace(/'/g, "\\'") : '';
-      const star = `<button class="favStar" title="Save as a place I care about"
-        onclick="window.__favQuick('${nm}', ${it.lat}, ${it.lon})">&#9734;</button>`;
+      // Lesezeichen sitzt neben dem Stift und trägt dessen Farbton; gelb, wenn der
+      // Ort bereits in „Places I care about" steht (Flo, 17.12.).
+      const star = `<span class="favStar${it.fav ? ' on' : ''}" role="button" tabindex="0"
+        title="${it.fav ? 'Saved as a place you care about' : 'Save as a place you care about'}"
+        onclick="event.stopPropagation(); window.__favQuick('${nm}', ${it.lat}, ${it.lon})">&#9733;</span>`;
       return `<div class="node" data-start="${it.start}" data-lat="${it.lat}" data-lon="${it.lon}">
         <div class="circ">${iconFor(it.kind)}</div>
         <div class="what">
-          <div class="name"><span class="nmTxt">${esc(it.name)}</span><span class="pen">&#9998;</span>${conf ? '' : '<span class="unconf">unconfirmed</span>'}</div>
+          <div class="name"><span class="nmTxt">${esc(it.name)}</span><span class="pen">&#9998;</span>${star}${conf ? '' : '<span class="unconf">unconfirmed</span>'}</div>
           <div class="line">${hhmm(it.start)} – ${open ? 'now' : hhmm(it.end)} · ${dur(Math.round((it.end - it.start)/1000))}${it.visits > 1 ? ' · ' + it.visits + ' visits' : ''}</div>
           <div class="editrow" style="display:none">
             <input class="namein" type="text" value="${val}" placeholder="Name this place" maxlength="40">
@@ -758,7 +767,7 @@
           </div>
           <div class="sugg" style="display:none"></div>
         </div>
-        <div class="steps">${steps}${star}</div>
+        <div class="steps">${steps}</div>
       </div>`;
     }
     const parts = (it.parts && it.parts.length) ? it.parts : [it];
@@ -806,19 +815,39 @@
     fitMapToPath();
   }
 
+  // Karte laden: liegt für das Gebiet ein Kachelindex vor (große Pakete), kommen nur
+  // die Straßen des Ausschnitts in den Speicher. Kleine Pakete gehen weiter als Ganzes.
+  const tileCache = {};
+  function loadPack(id, lat, lon) {
+    let tiles = '0';
+    try { tiles = (A && A.packTiles) ? A.packTiles(id) : '0'; } catch (e) { tiles = '0'; }
+    if (tiles === '1' && A && A.packRoads) {
+      const span = 1.2;                      // rund 130 km Kantenlänge
+      const lat0 = lat - span, lat1 = lat + span, lon0 = lon - span, lon1 = lon + span;
+      const key = id + '|' + lat0.toFixed(2) + '|' + lon0.toFixed(2);
+      if (tileCache[key]) return tileCache[key];
+      let roads = [];
+      try { roads = JSON.parse(A.packRoads(id, lat0, lon0, lat1, lon1) || '[]'); } catch (e) { roads = []; }
+      tileCache[key] = { name: id, bbox: [lat0, lon0, lat1, lon1], roads };
+      return tileCache[key];
+    }
+    if (!packJson[id]) packJson[id] = A.packData(id);
+    try { return JSON.parse(packJson[id]); } catch (e) { return null; }
+  }
+
   // Das Gebiet zeigen, in dem der Tag beginnt
   function fitMapToPath() {
-    if (!A || !A.packData || !packInfo.length) return;
+    if (!A || !packInfo.length) return;
     const path = lastPath || [];
     if (!path.length) {
-      if (!MAP) { const id = packInfo[0].id; packJson[id] = packJson[id] || A.packData(id); setMap(packJson[id]); }
+      if (!MAP) { const d = loadPack(packInfo[0].id, 48.45, 12.35); if (d) setMap(d); }
       return;
     }
     const [lat, lon] = path[0];
     for (const p of packInfo) {
       try {
-        if (!packJson[p.id]) packJson[p.id] = A.packData(p.id);
-        const d = JSON.parse(packJson[p.id]);
+        const d = loadPack(p.id, lat, lon);
+        if (!d) continue;
         const b = d.bbox;
         if (!b) continue;
         if (lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3]) {
@@ -827,7 +856,7 @@
         }
       } catch (e) { }
     }
-    if (!MAP) { const id = packInfo[0].id; packJson[id] = packJson[id] || A.packData(id); setMap(packJson[id]); }
+    if (!MAP) { const d = loadPack(packInfo[0].id, lat, lon); if (d) setMap(d); }
   }
 
   let catalogCache = '';
@@ -1018,12 +1047,13 @@
         + '</div>';
     }).join('');
   }
-  window.__favDel = (id) => { if (A && A.delFavorite) { A.delFavorite(id); paintFavs(); } };
+  window.__favDel = (id) => { if (A && A.delFavorite) { A.delFavorite(id); paintFavs(); refresh(true); } };
   window.__favQuick = (name, lat, lon) => {
     if (!A || !A.addFavorite) return;
     const nm = (name && name.trim()) ? name.trim() : 'Place';
     A.addFavorite(nm, lat, lon, 120);
     paintFavs();
+    refresh(true);            // Stern im Tag sofort gelb zeichnen
     const f = $('favList');
     if (f) f.scrollIntoView({ block: 'nearest' });
   };

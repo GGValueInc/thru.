@@ -20,7 +20,7 @@ public class Packs {
         return d;
     }
 
-    private static File file(Context c, String id) {
+    public static File file(Context c, String id) {
         return new File(dir(c), id.replaceAll("[^a-zA-Z0-9_-]", "") + ".json");
     }
 
@@ -89,7 +89,39 @@ public class Packs {
         }
     }
 
-    /** Legt ein Paket ab; die Kennung steht im Inhalt. */
+    /**
+     * Legt ein heruntergeladenes Paket ab, ohne es durch den Speicher zu ziehen:
+     * die Datei wird umbenannt, die Kennung steht im Dateinamen und im Kopf.
+     */
+    public static String install(Context c, File tmp, String id) {
+        try {
+            File target = file(c, id);
+            if (tmp.renameTo(target)) {
+                Log.w("PACK", "installed " + id + " (" + target.length() / 1024 + " KB, moved)");
+                return "ok";
+            }
+            // Anderes Dateisystem: kopieren, aber in Häppchen.
+            FileInputStream in = new FileInputStream(tmp);
+            FileOutputStream out = new FileOutputStream(target);
+            byte[] buf = new byte[65536];
+            int n;
+            try {
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                out.getFD().sync();
+            } finally {
+                in.close();
+                out.close();
+            }
+            tmp.delete();
+            Log.w("PACK", "installed " + id + " (" + target.length() / 1024 + " KB, copied)");
+            return "ok";
+        } catch (Exception e) {
+            Log.w("PACK", "install failed: " + e);
+            return "error: " + e;
+        }
+    }
+
+    /** Legt ein Paket aus Text ab (kleine Pakete, Import). */
     public static String install(Context c, String json) {
         String id = field(json, "id");
         if (id == null || id.isEmpty()) return "noid";
