@@ -25,6 +25,10 @@ public class Seg {
     public static final double COARSE_ACC = 80;
     /** Aufenthalt: Radius und Mindestdauer stehen in {@link Stays}. */
     public static final long MIN_STAY_MS = Stays.MIN_STAY_MS;
+    /** Lücke, über die hinweg zwei Wege derselben Art ein Zug bleiben (Funkloch). */
+    public static final long JOIN_GAP_MS = 30 * 60 * 1000L;
+    /** Fremdabschnitt bis zu dieser Dauer wird zwischen zwei gleichen Wegen überbrückt. */
+    public static final long BRIDGE_MS = 3 * 60 * 1000L;
 
     /** Ein Messpunkt, wie er in der Datenbank liegt. */
     public static class P {
@@ -251,6 +255,47 @@ public class Seg {
                 merged.add(s);
             }
         }
-        return merged;
+        return joinRuns(merged);
+    }
+
+    /**
+     * Fasst Wege derselben Art zu einem Zug zusammen, wenn kein echter Aufenthalt
+     * dazwischen liegt (Flo 17.12.). Eine Autofahrt von 70 Kilometern kam vorher in
+     * sechs Zeilen an, weil Funklöcher und einzelne Netzfixe die Kette zerschnitten
+     * haben — zwischen den Stücken stand aber nie ein Ort, nur eine Lücke. Lücken bis
+     * {@link #JOIN_GAP_MS} und kurze Fremdabschnitte (unter {@link #BRIDGE_MS}) werden
+     * überbrückt; ein Aufenthalt ab drei Minuten trennt weiterhin.
+     */
+    private static List<S> joinRuns(List<S> in) {
+        List<S> kept = new ArrayList<>();
+        for (S s : in) {
+            // Kurzer Nicht-Aufenthalt zwischen zwei gleichartigen Wegen: Brücke.
+            if (kept.size() >= 2 && !STILL.equals(s.mode) && s.durMs() < BRIDGE_MS) {
+                S before = kept.get(kept.size() - 1);
+                S before2 = kept.get(kept.size() - 2);
+                if (!STILL.equals(before.mode) && before.mode.equals(before2.mode)
+                        && (s.start - before.end) <= JOIN_GAP_MS) {
+                    S last = kept.get(kept.size() - 1);
+                    last.end = s.end;
+                    last.dist += s.dist;
+                    last.n += s.n;
+                    continue;
+                }
+            }
+            if (!kept.isEmpty()) {
+                S last = kept.get(kept.size() - 1);
+                boolean sameMode = last.mode.equals(s.mode);
+                boolean noStay = !STILL.equals(s.mode) && !STILL.equals(last.mode);
+                if (sameMode && noStay && (s.start - last.end) <= JOIN_GAP_MS) {
+                    last.end = s.end;
+                    last.dist += s.dist;
+                    last.n += s.n;
+                    bridged += 0;
+                    continue;
+                }
+            }
+            kept.add(s);
+        }
+        return kept;
     }
 }
