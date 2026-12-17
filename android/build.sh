@@ -3,8 +3,8 @@
 # -> zipalign -> apksigner. Gradle-frei, keine Ressourcen ausser assets.
 set -euo pipefail
 
-VERSION_CODE=35
-VERSION_NAME="0.17.1"
+VERSION_CODE=36
+VERSION_NAME="0.17.2"
 
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE_DIR"

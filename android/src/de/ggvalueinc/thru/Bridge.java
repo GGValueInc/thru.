@@ -971,18 +971,26 @@ public class Bridge {
         java.util.List<long[]> links = db.legLinks();
         if (links.isEmpty() || chain == null || chain.size() < 2) return;
         for (long[] pair : links) {
-            for (int i = 0; i + 1 < chain.size(); i++) {
-                Places.Item a = chain.get(i), b = chain.get(i + 1);
-                if (a.stop || b.stop) continue;
-                if (a.leg.start != pair[0] || b.leg.start != pair[1]) continue;
-                a.leg.end = b.leg.end;
-                a.leg.dist += b.leg.dist;
-                if (a.leg.steps >= 0 && b.leg.steps >= 0) a.leg.steps += b.leg.steps;
-                a.leg.parts.addAll(b.leg.parts);
-                chain.remove(i + 1);
-                Log.w("LINK", "merged legs at " + a.leg.start);
-                return;
+            // Beide Stücke über ihre Startzeit suchen — sie müssen nicht benachbart sein.
+            // Zwischen zwei Fahrtstücken steht oft ein kurzer „Unknown place", den die
+            // Ortung aus einem Funkloch gebaut hat; beim Verknüpfen von Hand fällt er weg
+            // (der Nutzer entscheidet, nicht die Automatik).
+            int ia = -1, ib = -1;
+            for (int i = 0; i < chain.size(); i++) {
+                Places.Item it = chain.get(i);
+                if (it.stop) continue;
+                if (ia < 0 && it.leg.start == pair[0]) ia = i;
+                else if (ib < 0 && it.leg.start == pair[1]) ib = i;
             }
+            if (ia < 0 || ib < 0 || ia == ib) continue;
+            if (ia > ib) { int t = ia; ia = ib; ib = t; }
+            Places.Item a = chain.get(ia), b = chain.get(ib);
+            a.leg.end = b.leg.end;
+            a.leg.dist += b.leg.dist;
+            if (a.leg.steps >= 0 && b.leg.steps >= 0) a.leg.steps += b.leg.steps;
+            a.leg.parts.addAll(b.leg.parts);
+            for (int k = ib; k > ia; k--) chain.remove(k);
+            Log.w("LINK", "merged legs at " + a.leg.start + " (" + Math.round(a.leg.dist) + " m)");
         }
     }
 

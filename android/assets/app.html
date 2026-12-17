@@ -789,7 +789,7 @@
           <span class="txt">${p.dist ? '<b>' + km(p.dist) + ' km</b> · ' : ''}${dur(Math.round((p.end - p.start)/1000))}${tail}</span>
           ${edited ? '<button class="revert" aria-label="back to automatic">undo</button>' : ''}
           <span class="linkBtn" role="button" tabindex="0" title="Link with another entry"
-            onclick="event.stopPropagation(); window.__link('leg', ${p.start}, 0, 0, '${M.label}')">&#128279;</span>
+            onclick="event.stopPropagation(); window.__link('leg', ${it.start}, 0, 0, '${M.label}')">&#128279;</span>
         </div>
       </div>`;
     }).join('');
@@ -1080,7 +1080,11 @@
     linkHint('');
     if (a.type === 'leg' && b.type === 'leg') {
       if (String(a.start) === String(b.start)) { linkHint('That is the same entry.'); return; }
-      if (A && A.linkLegs) { A.linkLegs(String(a.start), String(b.start)); refresh(true); }
+      if (A && A.linkLegs) {
+        A.linkLegs(String(a.start), String(b.start));
+        refresh(true);
+        linkHint('Linked — the two drives are one entry now.');
+      }
       return;
     }
     if (a.type === 'stop' && b.type === 'stop') {
