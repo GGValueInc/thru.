@@ -741,6 +741,46 @@ public class Bridge {
         return Tiles.ready(ctx, id) ? "1" : "0";
     }
 
+    /** Läuft gerade ein Indexbau? */
+    private static volatile String tilesBuilding = null;
+
+    /**
+     * Baut den Kachelindex für ein bereits installiertes Paket nach. Nötig, weil der
+     * Index beim Download entsteht: ein Paket, das vor dieser Version geladen wurde,
+     * hat keinen — und ohne Index lässt sich ein 250-MB-Paket nicht zeichnen.
+     * Läuft im Hintergrund, ein Paket nach dem anderen.
+     */
+    @JavascriptInterface
+    public String prepareTiles(String id) {
+        if (Tiles.ready(ctx, id)) return "ready";
+        if (tilesBuilding != null) return "busy:" + tilesBuilding;
+        final String pack = id;
+        final Context appCtx = ctx.getApplicationContext();
+        tilesBuilding = pack;
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    java.io.File f = Packs.file(appCtx, pack);
+                    long mb = f.length() / 1048576;
+                    Log.w("TILES", "building index for " + pack + " (" + mb + " MB)");
+                    Tiles.build(appCtx, pack, f);
+                } catch (Exception e) {
+                    Log.w("TILES", "prepare " + pack + " failed: " + e);
+                } finally {
+                    tilesBuilding = null;
+                }
+            }
+        }, "tiles-build").start();
+        return "started";
+    }
+
+    /** Laeuft gerade ein Indexbau, und fuer welches Paket? */
+    @JavascriptInterface
+    public String tilesState() {
+        if (tilesBuilding != null) return "building:" + tilesBuilding;
+        return "idle";
+    }
+
     @JavascriptInterface
     public String deletePack(String id) {
         if (Packs.builtin(ctx, id)) return "builtin";

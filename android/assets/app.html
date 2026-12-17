@@ -106,6 +106,10 @@
   .pack .rm{width:auto; background:transparent; border:1px solid #2C3644; color:#98A4B2;
             font-size:11.5px; font-weight:600; padding:5px 9px; border-radius:8px; margin:0}
   .add{color:var(--acc); border-color:#26402F; font-weight:600}
+  .pack .prep{width:auto; background:transparent; border:1px solid #26402F; color:var(--acc);
+              font-size:11px; padding:5px 9px; border-radius:8px}
+  .pack .idxbusy, .pack .idxok{font-size:11px; color:#5B6675}
+  .pack .idxok{color:var(--acc)}
   .pack .get{width:auto; background:#1B2A22; border:1px solid #26402F; color:var(--acc);
              font-size:11.5px; font-weight:600; padding:5px 10px; border-radius:8px; margin:0}
   .grp{font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:#5B6675;
@@ -817,10 +821,21 @@
     let list = [];
     try { list = JSON.parse(A.packs()); } catch (e) { list = []; }
     packInfo = list;
+    // Große Pakete lassen sich nur über den Kachelindex zeichnen. Fehlt er (Paket aus
+    // einer älteren Version), wird der Bau hier angeboten — ohne neuen Download.
+    const indexOf = (id) => {
+      try { return (A && A.packTiles) ? A.packTiles(id) : '0'; } catch (e) { return '0'; }
+    };
+    const prep = (p) => {
+      if (p.size < 40 * 1048576) return '';
+      if (indexOf(p.id) === '1') return '<span class="idxok">indexed</span>';
+      return `<button class="prep" data-prep="${p.id}">Prepare map</button>`;
+    };
     $('packList').innerHTML = list.length ? list.map(p => `
       <div class="pack">
         <div class="nm">${esc(p.name)}<small>${p.level === 'state' ? 'State' : p.level === 'country' ? 'Country' : 'City'}${p.parent ? ' · ' + esc(p.parent) : ''}${p.builtin ? ' · built in' : ''}</small></div>
         <div class="sz">${fmtSize(p.size)}</div>
+        ${prep(p)}
         ${p.builtin ? '' : `<button class="rm" data-del="${p.id}">Remove</button>`}
       </div>`).join('')
       : `<div class="empty">No map yet.</div>`;
@@ -994,6 +1009,22 @@
   });
 
   $('packList').addEventListener('click', e => {
+    const prep = e.target.closest('[data-prep]');
+    if (prep) {
+      if (!A || !A.prepareTiles) return;
+      const id = prep.dataset.prep;
+      prep.outerHTML = '<span class="idxbusy">preparing…</span>';
+      A.prepareTiles(id);
+      const t = setInterval(() => {
+        let st = '0';
+        try { st = A.packTiles(id); } catch (err) { }
+        if (st === '1') {
+          clearInterval(t);
+          renderPacks(); refresh(true);
+        }
+      }, 2000);
+      return;
+    }
     const b = e.target.closest('[data-del]');
     if (!b || !A || !A.deletePack) return;
     if (!confirm('Remove this map? The recorded days stay.')) return;

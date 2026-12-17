@@ -97,9 +97,20 @@ public class TrackService extends Service implements LocationListener, SensorEve
         // verlangt, dass startForeground in jedem Fall folgt, sonst beendet Android den
         // Dienst mit einer Ausnahme.
         try {
-            startForeground(NOTIF_ID, buildNotification());
+            // Ab Android 14 muss der Typ mitgegeben werden. Ohne ihn wirft das System
+            // eine SecurityException, sobald der Dienst aus dem Hintergrund startet
+            // (Log 17.12. 17:18: „Starting FGS with type location callerApp=…"), und die
+            // Aufzeichnung bleibt tot, obwohl sie gewünscht ist.
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIF_ID, buildNotification(),
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            } else {
+                startForeground(NOTIF_ID, buildNotification());
+            }
         } catch (Throwable t) {
             Log.w("SVC", "startForeground failed: " + t);
+            // Nicht aufgeben: ohne Vordergrund läuft die Ortung nicht, aber der Wunsch
+            // bleibt gesetzt, damit der nächste Start es erneut versucht.
             stopSelf();
             return START_NOT_STICKY;
         }

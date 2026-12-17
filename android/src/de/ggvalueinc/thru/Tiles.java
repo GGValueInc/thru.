@@ -39,20 +39,34 @@ public final class Tiles {
         return db;
     }
 
+    /** Merker je Paket: Die Oberfläche fragt den Status im Sekundentakt. */
+    private static final java.util.HashMap<String, Boolean> READY = new java.util.HashMap<>();
+
     /** Ist der Kachelindex für dieses Paket vorhanden? */
     public static boolean ready(Context c, String id) {
+        synchronized (READY) {
+            Boolean known = READY.get(id);
+            if (known != null) return known;
+        }
         SQLiteDatabase db = null;
+        boolean ok = false;
         try {
             db = open(c);
             Cursor cur = db.rawQuery("SELECT roads FROM packs WHERE pack=?", new String[]{id});
-            boolean ok = cur.moveToFirst() && cur.getInt(0) > 0;
+            ok = cur.moveToFirst() && cur.getInt(0) > 0;
             cur.close();
-            return ok;
         } catch (Exception e) {
-            return false;
+            ok = false;
         } finally {
             if (db != null) db.close();
         }
+        synchronized (READY) { READY.put(id, ok); }
+        return ok;
+    }
+
+    /** Status nach einem Neubau verwerfen. */
+    static void forget(String id) {
+        synchronized (READY) { READY.remove(id); }
     }
 
     /**
@@ -69,6 +83,8 @@ public final class Tiles {
             final SQLiteDatabase target = db;
             final String pack = id;
             final int[] seen = {0};
+            final StringBuilder batch = new StringBuilder(1 << 16);
+            final int[] pending = {0};
             int count = RoadParser.parse(src, new RoadParser.Sink() {
                 public void road(int cls, double[] coords) {
                     // Fortschritt alle 20.000 Straßen: daran sieht man im Protokoll, wie
@@ -98,16 +114,24 @@ public final class Tiles {
                     int nx = Math.min(tx1 - tx0, 2), ny = Math.min(ty1 - ty0, 2);
                     for (int ix = 0; ix <= nx; ix++) {
                         for (int iy = 0; iy <= ny; iy++) {
-                            target.execSQL("INSERT INTO roads(pack,tile,cls,pts) VALUES(?,?,?,?)",
-                                    new Object[]{pack, (tx0 + ix) + "_" + (ty0 + iy), cls, body});
+                            // Sammeln statt einzeln schreiben: bei einem Bundesland sind es
+                            // Millionen Zeilen, und ein eigener SQL-Aufruf je Kachel hätte
+                            // Stunden gebraucht (und die App vorher beendet).
+                            batch.append(batch.length() > 0 ? "," : "")
+                                 .append("('").append(pack).append("','")
+                                 .append(tx0 + ix).append('_').append(ty0 + iy).append("',")
+                                 .append(cls).append(",'").append(body).append("')");
+                            if (++pending[0] >= 400) flush(target, batch, pending);
                         }
                     }
                 }
             });
+            flush(db, batch, pending);
             db.execSQL("INSERT OR REPLACE INTO packs(pack,roads,built) VALUES(?,?,?)",
                     new Object[]{id, count, System.currentTimeMillis()});
             db.setTransactionSuccessful();
             Runtime r = Runtime.getRuntime();
+            forget(id);
             Log.w("TILES", id + ": " + count + " roads indexed, heap "
                     + (r.totalMemory() - r.freeMemory()) / 1048576 + "/" + r.maxMemory() / 1048576 + " MB");
             return count;
@@ -122,6 +146,17 @@ public final class Tiles {
                 }
             } catch (Exception ignored) { }
         }
+    }
+
+        /**
+     * Schreibt die gesammelten Zeilen in einem Aufruf. Die Werte bestehen nur aus Zahlen,
+     * Kachelschlüsseln und Koordinatentext, deshalb genügt das Zusammensetzen.
+     */
+    private static void flush(SQLiteDatabase db, StringBuilder batch, int[] pending) {
+        if (pending[0] == 0) return;
+        db.execSQL("INSERT INTO roads(pack,tile,cls,pts) VALUES " + batch);
+        batch.setLength(0);
+        pending[0] = 0;
     }
 
     /**
