@@ -933,6 +933,59 @@ public class Bridge {
         }
     }
 
+    // ---- Von Hand verknüpfte Wege -------------------------------------------
+
+    /** Zwei Wege als einen Zug markieren (Startzeiten der beiden Stücke). */
+    @JavascriptInterface
+    public String linkLegs(String aStart, String bStart) {
+        try {
+            db.putLegLink(Long.parseLong(aStart), Long.parseLong(bStart));
+            invalidateDayCache();
+            Log.w("LINK", "legs " + aStart + " + " + bStart + " linked");
+            return "ok";
+        } catch (Exception e) {
+            Log.w("LINK", "link failed: " + e);
+            return "bad";
+        }
+    }
+
+    /** Verknüpfung zweier Wege wieder lösen. */
+    @JavascriptInterface
+    public String unlinkLegs(String aStart, String bStart) {
+        try {
+            db.delLegLink(Long.parseLong(aStart), Long.parseLong(bStart));
+            invalidateDayCache();
+            Log.w("LINK", "legs " + aStart + " + " + bStart + " unlinked");
+            return "ok";
+        } catch (Exception e) {
+            return "bad";
+        }
+    }
+
+    /**
+     * Verschmilzt von Hand verknüpfte Wege in der Kette: Strecke addieren, Zeit spannen.
+     * Der Aufruf steht vor dem Aufbau der Antwort, damit die Oberfläche die Verschmelzung
+     * ohne Zusatzwissen sieht.
+     */
+    private void applyLegLinks(java.util.List<Places.Item> chain) {
+        java.util.List<long[]> links = db.legLinks();
+        if (links.isEmpty() || chain == null || chain.size() < 2) return;
+        for (long[] pair : links) {
+            for (int i = 0; i + 1 < chain.size(); i++) {
+                Places.Item a = chain.get(i), b = chain.get(i + 1);
+                if (a.stop || b.stop) continue;
+                if (a.leg.start != pair[0] || b.leg.start != pair[1]) continue;
+                a.leg.end = b.leg.end;
+                a.leg.dist += b.leg.dist;
+                if (a.leg.steps >= 0 && b.leg.steps >= 0) a.leg.steps += b.leg.steps;
+                a.leg.parts.addAll(b.leg.parts);
+                chain.remove(i + 1);
+                Log.w("LINK", "merged legs at " + a.leg.start);
+                return;
+            }
+        }
+    }
+
     // ---- Aufnahmeprofil -----------------------------------------------------
 
     /** Aktives Profil: sparsam, normal oder genau. */
@@ -1142,6 +1195,7 @@ public class Bridge {
         List<Places.Item> chain = Places.build(segs, pts);
         nameStops(chain);
         Places.mergeSamePlace(chain);
+        applyLegLinks(chain);
 
         long walk = 0, cycle = 0, drive = 0, still = 0, unknown = 0, run = 0;
         for (Seg.S s : segs) {

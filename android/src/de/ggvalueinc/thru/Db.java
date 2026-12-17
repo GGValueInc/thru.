@@ -13,7 +13,7 @@ import java.util.List;
 public class Db extends SQLiteOpenHelper {
 
     private static final String NAME = "timeline.db";
-    private static final int VERSION = 4;
+    private static final int VERSION = 5;
 
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
@@ -28,6 +28,7 @@ public class Db extends SQLiteOpenHelper {
         createFixes(db);
         createPlaces(db);
         createFavorites(db);
+        createLegLinks(db);
     }
 
     /** Handkorrekturen: Zeitraum, gewünschte Art und die automatisch erkannte Art. */
@@ -55,6 +56,12 @@ public class Db extends SQLiteOpenHelper {
         if (oldV < 2) createFixes(db);
         if (oldV < 3) createPlaces(db);
         if (oldV < 4) createFavorites(db);
+        if (oldV < 5) createLegLinks(db);
+    }
+
+    /** Von Hand verknüpfte Wege: je Paar die Startzeiten der beiden Stücke. */
+    private static void createLegLinks(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS leglinks (a INTEGER, b INTEGER, PRIMARY KEY(a,b))");
     }
 
     // ---- Handkorrekturen ----------------------------------------------------
@@ -223,6 +230,32 @@ public class Db extends SQLiteOpenHelper {
                     String.valueOf(c.getDouble(2)), String.valueOf(c.getDouble(3)),
                     String.valueOf(c.getInt(4))});
         }
+        c.close();
+        return out;
+    }
+
+    // ---- Verknüpfte Wege ----------------------------------------------------
+
+    public void putLegLink(long a, long b) {
+        long lo = Math.min(a, b), hi = Math.max(a, b);
+        ContentValues v = new ContentValues();
+        v.put("a", lo);
+        v.put("b", hi);
+        getWritableDatabase().insertWithOnConflict("leglinks", null, v,
+                SQLiteDatabase.CONFLICT_IGNORE);
+    }
+
+    public void delLegLink(long a, long b) {
+        long lo = Math.min(a, b), hi = Math.max(a, b);
+        getWritableDatabase().delete("leglinks", "a=? AND b=?", new String[]{
+                String.valueOf(lo), String.valueOf(hi)});
+    }
+
+    /** Alle Verknüpfungen als Paare von Startzeiten. */
+    public List<long[]> legLinks() {
+        List<long[]> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT a,b FROM leglinks", null);
+        while (c.moveToNext()) out.add(new long[]{c.getLong(0), c.getLong(1)});
         c.close();
         return out;
     }

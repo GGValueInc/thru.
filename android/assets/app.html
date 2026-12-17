@@ -136,6 +136,10 @@
   /* Lesezeichen: gleiche Groesse und Farbe wie der Stift, gelb wenn gesichert */
   .node .name .favStar{color:#4C5866; font-size:11px; line-height:1; margin-left:3px; cursor:pointer}
   .node .name .favStar.on{color:var(--run)}
+  /* Kettenglied: gleiche Groesse wie Stift und Stern, gruen im Verknuepfungsmodus */
+  .linkBtn{color:#4C5866; font-size:11px; line-height:1; margin-left:3px; cursor:pointer}
+  body.linking .linkBtn{color:var(--acc)}
+  body.linking .node .what, body.linking .link .what{outline:1px dashed #3E7A5A; outline-offset:2px; border-radius:8px}
   .node .name .unconf{font-size:10px; font-weight:600; color:#F2C14E; border:1px solid #4A3B12;
                       border-radius:999px; padding:1px 6px; letter-spacing:.02em}
   .editrow{display:flex; gap:6px; margin-top:7px; align-items:center}
@@ -277,6 +281,7 @@
 </div>
 
 <div class="card" style="padding:8px 16px 14px">
+  <div id="linkHint" class="hint2" style="display:none; margin:0 0 6px"></div>
   <div id="chain"></div>
 </div>
 
@@ -758,7 +763,9 @@
       return `<div class="node" data-start="${it.start}" data-lat="${it.lat}" data-lon="${it.lon}">
         <div class="circ">${iconFor(it.kind)}</div>
         <div class="what">
-          <div class="name"><span class="nmTxt">${esc(it.name)}</span><span class="pen">&#9998;</span>${star}${conf ? '' : '<span class="unconf">unconfirmed</span>'}</div>
+          <div class="name"><span class="nmTxt">${esc(it.name)}</span><span class="pen">&#9998;</span>${star}${conf ? '' : '<span class="unconf">unconfirmed</span>'}
+            <span class="linkBtn" role="button" tabindex="0" title="Link with another entry"
+              onclick="event.stopPropagation(); window.__link('stop', ${it.start}, ${it.lat}, ${it.lon}, '${nm}')">&#128279;</span></div>
           <div class="line">${hhmm(it.start)} – ${open ? 'now' : hhmm(it.end)} · ${dur(Math.round((it.end - it.start)/1000))}${it.visits > 1 ? ' · ' + it.visits + ' visits' : ''}</div>
           <div class="editrow" style="display:none">
             <input class="namein" type="text" value="${val}" placeholder="Name this place" maxlength="40">
@@ -781,6 +788,8 @@
           ${modePill(p.mode)}
           <span class="txt">${p.dist ? '<b>' + km(p.dist) + ' km</b> · ' : ''}${dur(Math.round((p.end - p.start)/1000))}${tail}</span>
           ${edited ? '<button class="revert" aria-label="back to automatic">undo</button>' : ''}
+          <span class="linkBtn" role="button" tabindex="0" title="Link with another entry"
+            onclick="event.stopPropagation(); window.__link('leg', ${p.start}, 0, 0, '${M.label}')">&#128279;</span>
         </div>
       </div>`;
     }).join('');
@@ -1048,6 +1057,55 @@
     }).join('');
   }
   window.__favDel = (id) => { if (A && A.delFavorite) { A.delFavorite(id); paintFavs(); refresh(true); } };
+  // ---- Verknüpfen: erster Tipp merkt sich einen Eintrag, zweiter verknüpft -----
+  let linkArmed = null;
+  function linkHint(text) {
+    const h = $('linkHint');
+    if (!h) return;
+    h.textContent = text || '';
+    h.style.display = text ? 'block' : 'none';
+  }
+  window.__link = (type, start, lat, lon, label) => {
+    const clean = (label || '').replace(/\\'/g, "'").trim();
+    if (!linkArmed) {
+      linkArmed = { type, start, lat, lon, label: clean };
+      document.body.classList.add('linking');
+      linkHint('Now tap the other entry — ' + (type === 'leg' ? 'another drive' : 'another place')
+        + ' — to link with “' + (clean || 'this one') + '”.');
+      return;
+    }
+    const a = linkArmed, b = { type, start, lat, lon, label: clean };
+    linkArmed = null;
+    document.body.classList.remove('linking');
+    linkHint('');
+    if (a.type === 'leg' && b.type === 'leg') {
+      if (String(a.start) === String(b.start)) { linkHint('That is the same entry.'); return; }
+      if (A && A.linkLegs) { A.linkLegs(String(a.start), String(b.start)); refresh(true); }
+      return;
+    }
+    if (a.type === 'stop' && b.type === 'stop') {
+      // Der benannte Ort gewinnt: beide bekommen denselben Namen, danach fasst die
+      // Zusammenfassung sie zu einem Aufenthalt zusammen.
+      let name = a.label, target = b;
+      const unknown = s => !s || !s.length || s === 'Unknown place';
+      if (unknown(name)) { name = b.label; target = a; }
+      if (unknown(name)) { linkHint('Name one of the two places first.'); return; }
+      if (A && A.setPlaceName) {
+        A.setPlaceName(String(target.lat), String(target.lon), name);
+        refresh(true);
+      }
+      return;
+    }
+    linkHint('Link a place with a place, or a drive with a drive.');
+  };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && linkArmed) {
+      linkArmed = null;
+      document.body.classList.remove('linking');
+      linkHint('');
+    }
+  });
+
   window.__favQuick = (name, lat, lon) => {
     if (!A || !A.addFavorite) return;
     const nm = (name && name.trim()) ? name.trim() : 'Place';
