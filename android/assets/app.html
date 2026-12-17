@@ -40,6 +40,9 @@
   .dot{width:9px; height:9px; border-radius:50%; display:inline-block; flex:none}
   canvas{width:100%; height:250px; display:block; border-radius:12px; background:#11161D; touch-action:none}
   .mapmeta{display:flex; justify-content:space-between; font-size:10px; color:#4C5866; padding:6px 4px 0}
+  /* Ohne touch-action uebernimmt der Browser die Zwei-Finger-Geste zum Seitenzoom,
+     und die Karte bekommt sie nie zu sehen. */
+  #map{touch-action:none; -webkit-user-select:none; user-select:none}
   .mapZoom{position:absolute; right:14px; bottom:36px; display:flex; flex-direction:column; gap:4px; z-index:5}
   .mapZoom button{width:36px; height:36px; border-radius:10px; background:rgba(30,38,48,0.9); color:#E8EDF2; border:1px solid #3A4654; font-size:22px; line-height:1; display:flex; align-items:center; justify-content:center; padding:0; -webkit-tap-highlight-color:transparent}
   .mapZoom button:active{background:rgba(46,57,70,0.95)}
@@ -298,6 +301,7 @@
   <div class="mapZoom">
     <button id="btnZoomIn" title="Zoom in">+</button>
     <button id="btnZoomOut" title="Zoom out">−</button>
+    <button id="btnLocate" title="My position">◎</button>
   </div>
   <div class="mapmeta"><span id="mapName">Vilsbiburg</span><span>© OpenStreetMap</span></div>
 </div>
@@ -523,7 +527,13 @@
     try {
       const d = typeof json === 'string' ? JSON.parse(json) : json;
       if (!d || !d.roads || !d.roads.length) return;
+      // Aendert sich der Bezugsrahmen, sind alle gespeicherten Verschiebungen (ox/oy)
+      // wertlos: sie wurden fuer die alte bbox gerechnet. Dann muss neu eingepasst
+      // werden, sonst zeigt die Karte beim Zoomen irgendwohin ins Leere.
+      const oldBb = MAP && MAP.bbox;
+      const changed = !oldBb || !d.bbox || oldBb.join(',') !== d.bbox.join(',');
       MAP = d;
+      if (changed) fitted = false;
       const el = document.getElementById('mapName');
       if (el) el.textContent = d.name || 'Map';
       // Keine Vorab-Projektion mehr — die passiert beim Zeichnen
@@ -611,6 +621,70 @@
     view.oy = view.h / 2 - (miny + maxy) / 2 * view.base;
     view.k = 1;
   }
+
+  /**
+   * Zentriert die Karte auf einen Punkt und setzt den Zoom. Rechnet wie focusOn in
+   * relativen Koordinaten des geladenen Pakets, damit der Punkt in der Mitte steht.
+   */
+  function centerOn(lat, lon, k) {
+    if (!MAP || !MAP.bbox) return;
+    const [la1, lo1, la2, lo2] = MAP.bbox;
+    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
+    const x = (lon - lo1) * kx, y = (la2 - lat);
+    // base so waehlen, dass ein Ausschnitt von rund 0,02 Grad in die Karte passt
+    view.base = Math.min(view.w / 0.03, view.h / 0.03);
+    view.k = Math.max(0.5, Math.min(8, k || 3));
+    const kk = view.base * view.k;
+    view.ox = view.w / 2 - x * kk;
+    view.oy = view.h / 2 - y * kk;
+    drawMap(lastPath);
+  }
+  window.centerOn = centerOn;
+  /**
+   * Holt die Straßen für den gerade sichtbaren Ausschnitt. Beim Hineinzoomen liegt der
+   * Bildausschnitt viel kleiner als der geladene Bereich — ohne Nachladen bleibt die
+   * Karte beim Zoomen leer, obwohl die Daten im Index liegen.
+   */
+  let lastRefine = 0;
+  function refineView() {
+    if (!MAP || !MAP.bbox || !A || !A.packRoads) return { why: 'keine Karte' };
+    const now = Date.now();
+    if (now - lastRefine < 700) return { why: 'zu frueh' };
+    const sources = MAP.sources || [];
+    if (!sources.length) return { why: 'keine Quellen' };
+    lastRefine = now;
+    const k = view.base * view.k;
+    if (!(k > 0)) return;
+    const [la1, lo1, la2, lo2] = MAP.bbox;
+    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
+    const y0 = (0 - view.oy) / k, y1 = (view.h - view.oy) / k;
+    const x0 = (0 - view.ox) / k, x1 = (view.w - view.ox) / k;
+    let lat0 = la2 - y1, lat1 = la2 - y0;
+    let lon0 = lo1 + x0 / kx, lon1 = lo1 + x1 / kx;
+    if (!(lat1 > lat0) || !(lon1 > lon0)) return;
+    const padLa = Math.max(0.004, (lat1 - lat0) * 0.2);
+    const padLo = Math.max(0.004, (lon1 - lon0) * 0.2);
+    lat0 -= padLa; lat1 += padLa; lon0 -= padLo; lon1 += padLo;
+    const roads = [];
+    for (const id of sources) {
+      let tiles = '0';
+      try { tiles = A.packTiles ? A.packTiles(id) : '0'; } catch (e) { }
+      if (tiles !== '1') continue;
+      try {
+        const part = JSON.parse(A.packRoads(id, lat0, lon0, lat1, lon1) || '[]');
+        for (const r of part) roads.push(r);
+      } catch (e) { }
+    }
+    if (roads.length) {
+      MAP.roads = roads;
+      drawMap(lastPath);
+    }
+    return { sources, lat0, lon0, lat1, lon1, got: roads.length, k };
+  }
+  window.refineView = refineView;
+
+  window.__view = view;   // nur zur Prüfung von Zoom und Ausschnitt
+  window.getMAP = () => MAP;
 
   function drawMap(path) {
     const cv = $('map'), dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -718,9 +792,16 @@
     const cv = $('map');
     let drag = null, pinch = null;
     const pos = e => e.touches ? [e.touches[0].clientX, e.touches[0].clientY] : [e.clientX, e.clientY];
+    const rectOf = () => cv.getBoundingClientRect();
     const start = e => {
       if (e.touches && e.touches.length === 2) {
-        pinch = { d: Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY), k: view.k };
+        const r = rectOf();
+        const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
+        const my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
+        pinch = {
+          d: Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY),
+          k: view.k, mx, my, ox: view.ox, oy: view.oy
+        };
       } else {
         const [x, y] = pos(e);
         drag = { x, y, ox: view.ox, oy: view.oy };
@@ -729,7 +810,13 @@
     const move = e => {
       if (pinch && e.touches && e.touches.length === 2) {
         const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
-        view.k = Math.max(0.8, Math.min(8, pinch.k * d / pinch.d));
+        const nk = Math.max(0.8, Math.min(8, pinch.k * d / pinch.d));
+        // Um den Punkt zwischen den Fingern zoomen: der Punkt unter den Fingern bleibt
+        // stehen. Vorher zoomte die Karte um ihre Mitte und wanderte unter der Hand weg.
+        const f = nk / pinch.k;
+        view.k = nk;
+        view.ox = pinch.mx - (pinch.mx - pinch.ox) * f;
+        view.oy = pinch.my - (pinch.my - pinch.oy) * f;
         drawMap(lastPath);
         e.preventDefault(); return;
       }
@@ -740,7 +827,11 @@
       drawMap(lastPath);
       e.preventDefault();
     };
-    const end = () => { drag = null; pinch = null; };
+    const end = () => {
+      const wasPinch = !!pinch;
+      drag = null; pinch = null;
+      if (wasPinch) refineView();
+    };
     cv.addEventListener('touchstart', start, {passive: true});
     cv.addEventListener('touchmove', move, {passive: false});
     cv.addEventListener('touchend', end);
@@ -973,7 +1064,10 @@
       if (b0 && b0.length >= 4 && !(lat >= b0[0] && lat <= b0[2] && lon >= b0[1] && lon <= b0[3])) continue;
       try {
         const d = loadPack(p.id, lat, lon, span);
-        if (d && d.roads && d.roads.length && d.bbox) usable.push(d);
+        // Die Kennung mitnehmen: der Name unten links ist eine Anzeige, zum Nachladen
+        // braucht es die Paketkennung. Vorher stand hier undefined, und beim Zoomen
+        // wurde nichts nachgeladen.
+        if (d && d.roads && d.roads.length && d.bbox) { d.id = p.id; usable.push(d); }
       } catch (e) { }
       if (usable.length >= 3) break;   // drei Pakete reichen fuer ein Tagesbild
     }
@@ -989,7 +1083,7 @@
       // Deshalb: erstes Paket, bei mehreren mit Anzahl.
       const key = usable.length === 1 ? usable[0].name
         : usable[0].name + ' +' + (usable.length - 1);
-      if (!MAP || MAP.name !== key) setMap({ name: key, bbox: bb, roads });
+      if (!MAP || MAP.name !== key) setMap({ name: key, bbox: bb, roads, sources: usable.map(d => d.id) });
       return;
     }
     if (!MAP) { const d = loadPack(packInfo[0].id, lat, lon, span); if (d) setMap(d); }
@@ -1813,8 +1907,22 @@
   wire('btnPrev', prevDay);
   wire('btnNext', nextDay);
   wire('btnCalNav', calOpen);
-  wire('btnZoomIn', () => { view.k = Math.min(8, view.k * 1.4); drawMap(lastPath); });
-  wire('btnZoomOut', () => { view.k = Math.max(0.5, view.k / 1.4); drawMap(lastPath); });
+  wire('btnZoomIn', () => { view.k = Math.min(8, view.k * 1.4); drawMap(lastPath); refineView(); });
+  wire('btnZoomOut', () => { view.k = Math.max(0.5, view.k / 1.4); drawMap(lastPath); refineView(); });
+  // Auf die eigene Position zoomen: letzter Punkt des Tages, sonst die letzte Ortung
+  // des Geraets. Ohne beides bleibt die Karte, wie sie ist.
+  wire('btnLocate', () => {
+    let la = null, lo = null;
+    const p = (lastPath && lastPath.length) ? lastPath[lastPath.length - 1] : null;
+    if (p) { la = p[0]; lo = p[1]; }
+    else if (HOME && HOME.lat != null) { la = HOME.lat; lo = HOME.lon; }
+    else if (A && A.lastPoint) {
+      try { const j = JSON.parse(A.lastPoint()); if (j.lat) { la = +j.lat; lo = +j.lon; } } catch (e) { }
+    }
+    if (la == null || !MAP || !MAP.bbox) { linkHint('No position yet.'); return; }
+    centerOn(la, lo, 4);
+    refineView();
+  });
 
   function calDay(date) {
     const detail = $('calDay');
