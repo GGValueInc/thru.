@@ -375,12 +375,16 @@ public class Bridge {
     public void shareLog() {
         if (!(ctx instanceof Activity)) return;
         final Activity act = (Activity) ctx;
-        final String text = "thru. log (" + Log.size() + " bytes)\n\n" + Log.tail(200000);
+        final String text = "thru. log " + Log.stamp() + " (" + Log.size() + " bytes)\n\n"
+                + Log.tail(200000);
+        // Der Name traegt Datum und Uhrzeit: sonst heisst jede Datei gleich und beim
+        // Teilen landet immer die aelteste aus dem Download-Ordner beim Empfaenger.
+        final String name = "thru-log-" + Log.stamp().replace(' ', '_').replace(':', '-') + ".txt";
         // Als Datei teilen, nicht als Textblock: sonst landet der Log als Chatblase
         // in Telegram und flutet das Kontextfenster des Auswertenden.
         boolean fileOk = false;
         try {
-            java.io.File f = new java.io.File(ctx.getCacheDir(), ShareFiles.NAME);
+            java.io.File f = new java.io.File(ctx.getCacheDir(), name);
             java.io.FileOutputStream out = new java.io.FileOutputStream(f);
             out.write(text.getBytes("UTF-8"));
             out.close();
@@ -394,9 +398,9 @@ public class Bridge {
                 try {
                     Intent i = new Intent(Intent.ACTION_SEND);
                     i.setType("text/plain");
-                    i.putExtra(Intent.EXTRA_SUBJECT, "thru. log");
+                    i.putExtra(Intent.EXTRA_SUBJECT, name);
                     if (asFile) {
-                        i.putExtra(Intent.EXTRA_STREAM, ShareFiles.uri());
+                        i.putExtra(Intent.EXTRA_STREAM, ShareFiles.uriFor(name));
                         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     } else {
                         i.putExtra(Intent.EXTRA_TEXT, text);
@@ -404,7 +408,7 @@ public class Bridge {
                     Intent c = Intent.createChooser(i, "Send log");
                     c.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     act.startActivity(c);
-                    Log.w("LOG", "share sheet opened (" + (asFile ? "file " + ShareFiles.NAME : "text") + ")");
+                    Log.w("LOG", "share sheet opened (" + (asFile ? "file " + name : "text") + ")");
                 } catch (Exception e) {
                     Log.w("LOG", "share failed: " + e);
                 }

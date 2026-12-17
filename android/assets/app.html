@@ -841,6 +841,11 @@
   };
 
   let packInfo = [];
+  const preparing = {};        // Paket -> Index wird gerade gebaut
+  const p_size_of = id => {
+    for (const p of packInfo) if (p.id === id) return p.size || 0;
+    return 0;
+  };
   const packJson = {};          // je Gebiet einmal gelesen, nicht bei jedem Aufbau
 
   function renderPacks() {
@@ -873,10 +878,33 @@
 
   // Karte laden: liegt für das Gebiet ein Kachelindex vor (große Pakete), kommen nur
   // die Straßen des Ausschnitts in den Speicher. Kleine Pakete gehen weiter als Ganzes.
-  const tileCache = {};
+  let tileCache = {};
   function loadPack(id, lat, lon, span) {
     let tiles = '0';
     try { tiles = (A && A.packTiles) ? A.packTiles(id) : '0'; } catch (e) { tiles = '0'; }
+    // Grosse Pakete ohne Kachelindex zeichnen zu wollen, endet im Nichts ("refused
+    // inline load"). Statt den Nutzer auf einen Knopf zu verweisen, wird der Index
+    // hier im Hintergrund angestossen und die Karte danach nachgeladen. Das muss VOR
+    // der Abfrage stehen, sonst laeuft es nie — ohne Index wird der Block uebersprungen.
+    if (tiles !== '1' && p_size_of(id) > 2 * 1048576 && A && A.prepareTiles) {
+      if (!preparing[id]) {
+        preparing[id] = true;
+        A.prepareTiles(id);
+        linkHint('Preparing the map once — this takes a moment.');
+        const t = setInterval(() => {
+          let st = '0';
+          try { st = A.packTiles(id); } catch (e) { }
+          if (st === '1') {
+            clearInterval(t);
+            preparing[id] = false;
+            tileCache = {};
+            linkHint('');
+            refresh(true);
+          }
+        }, 2000);
+      }
+      return null;
+    }
     if (tiles === '1' && A && A.packRoads) {
       // Zwei Anläufe: erst der enge Ausschnitt um den Tag, bei leerem Ergebnis ein
       // weiterer. Kommt beides leer, bleibt die bisherige Karte stehen und der Hinweis

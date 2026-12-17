@@ -23,6 +23,11 @@ public class Log {
             new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
 
     private static File file;
+
+    /** Zeitstempel fuer Dateinamen: 2026-12-17 20:45. */
+    public static String stamp() {
+        return FMT.format(new Date());
+    }
     private static Context app;
 
     private Log() { }
