@@ -68,8 +68,16 @@ public final class Tiles {
             db.delete("packs", "pack=?", new String[]{id});
             final SQLiteDatabase target = db;
             final String pack = id;
+            final int[] seen = {0};
             int count = RoadParser.parse(src, new RoadParser.Sink() {
                 public void road(int cls, double[] coords) {
+                    // Fortschritt alle 20.000 Straßen: daran sieht man im Protokoll, wie
+                    // weit der Index bei einem großen Paket gekommen ist.
+                    if (++seen[0] % 20000 == 0) {
+                        Runtime r = Runtime.getRuntime();
+                        Log.w("TILES", pack + ": " + seen[0] + " roads, heap "
+                                + (r.totalMemory() - r.freeMemory()) / 1048576 + "/" + r.maxMemory() / 1048576 + " MB");
+                    }
                     StringBuilder pts = new StringBuilder(coords.length * 12);
                     double minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
                     for (int i = 0; i < coords.length; i += 2) {
@@ -82,12 +90,16 @@ public final class Tiles {
                         if (lon > maxLon) maxLon = lon;
                     }
                     String body = pts.toString();
-                    // Die Straße in jede Kachel eintragen, die ihre Bounding-Box berührt —
-                    // sonst verschwinden Straßen, die aus der Nachbarkachel hereinragen.
-                    for (double la = Math.floor(minLat / STEP) * STEP; la <= maxLat; la += STEP) {
-                        for (double lo = Math.floor(minLon / STEP) * STEP; lo <= maxLon; lo += STEP) {
+                    // Die Straße in die Kacheln eintragen, die ihre Bounding-Box berührt —
+                    // aber höchstens neun. Eine Autobahn über zwei Grad hätte sonst über
+                    // tausend Zeilen erzeugt und den Index auf Gigabyte aufgebläht.
+                    int tx0 = (int) Math.floor(minLat / STEP), tx1 = (int) Math.floor(maxLat / STEP);
+                    int ty0 = (int) Math.floor(minLon / STEP), ty1 = (int) Math.floor(maxLon / STEP);
+                    int nx = Math.min(tx1 - tx0, 2), ny = Math.min(ty1 - ty0, 2);
+                    for (int ix = 0; ix <= nx; ix++) {
+                        for (int iy = 0; iy <= ny; iy++) {
                             target.execSQL("INSERT INTO roads(pack,tile,cls,pts) VALUES(?,?,?,?)",
-                                    new Object[]{pack, tileOf(la + 1e-6, lo + 1e-6), cls, body});
+                                    new Object[]{pack, (tx0 + ix) + "_" + (ty0 + iy), cls, body});
                         }
                     }
                 }
@@ -95,7 +107,9 @@ public final class Tiles {
             db.execSQL("INSERT OR REPLACE INTO packs(pack,roads,built) VALUES(?,?,?)",
                     new Object[]{id, count, System.currentTimeMillis()});
             db.setTransactionSuccessful();
-            Log.w("TILES", id + ": " + count + " roads indexed");
+            Runtime r = Runtime.getRuntime();
+            Log.w("TILES", id + ": " + count + " roads indexed, heap "
+                    + (r.totalMemory() - r.freeMemory()) / 1048576 + "/" + r.maxMemory() / 1048576 + " MB");
             return count;
         } catch (Exception e) {
             Log.w("TILES", "build " + id + " failed: " + e);
@@ -110,37 +124,58 @@ public final class Tiles {
         }
     }
 
-    /** Straßen im Rechteck als JSON im selben Format wie das Paket. */
+    /**
+     * Straßen im Rechteck als JSON im selben Format wie das Paket.
+     *
+     * <p>Alle Kacheln in EINER Abfrage: vorher lief pro Kachel eine eigene Abfrage, bei
+     * einem Ausschnitt von 1,2 Grad waren das 576 Abfragen im JS-Bridge-Thread — die
+     * Oberfläche stand, Android meldete „reagiert nicht" und beendete die App.</p>
+     */
     public static String roads(Context c, String id, double lat0, double lon0,
                                double lat1, double lon1, int max) {
         SQLiteDatabase db = null;
         StringBuilder sb = new StringBuilder(65536);
         try {
             db = open(c);
+            int tx0 = (int) Math.floor(lat0 / STEP), tx1 = (int) Math.floor(lat1 / STEP);
+            int ty0 = (int) Math.floor(lon0 / STEP), ty1 = (int) Math.floor(lon1 / STEP);
+            // Obergrenze gegen einen Ausschnitt, der die halbe Republik umfasst.
+            tx1 = Math.min(tx1, tx0 + 11);
+            ty1 = Math.min(ty1, ty0 + 11);
+            StringBuilder in = new StringBuilder();
+            for (int tx = tx0; tx <= tx1; tx++) {
+                for (int ty = ty0; ty <= ty1; ty++) {
+                    if (in.length() > 0) in.append(',');
+                    in.append('?');
+                }
+            }
+            String[] args = new String[1 + (tx1 - tx0 + 1) * (ty1 - ty0 + 1)];
+            args[0] = id;
+            int k = 1;
+            for (int tx = tx0; tx <= tx1; tx++) {
+                for (int ty = ty0; ty <= ty1; ty++) args[k++] = tx + "_" + ty;
+            }
             sb.append('[');
             boolean first = true;
             int got = 0;
-            outer:
-            for (double la = Math.floor(lat0 / STEP) * STEP; la <= lat1; la += STEP) {
-                for (double lo = Math.floor(lon0 / STEP) * STEP; lo <= lon1; lo += STEP) {
-                    Cursor cur = db.rawQuery("SELECT cls,pts FROM roads WHERE pack=? AND tile=?",
-                            new String[]{id, tileOf(la + 1e-6, lo + 1e-6)});
-                    while (cur.moveToNext()) {
-                        if (!first) sb.append(',');
-                        first = false;
-                        sb.append('[').append(cur.getInt(0)).append(",[");
-                        String[] pts = cur.getString(1).split(";");
-                        for (int i = 0; i < pts.length; i++) {
-                            if (i > 0) sb.append(',');
-                            sb.append('[').append(pts[i]).append(']');
-                        }
-                        sb.append("]]");
-                        if (++got >= max) { cur.close(); break outer; }
-                    }
-                    cur.close();
+            Cursor cur = db.rawQuery(
+                    "SELECT cls,pts FROM roads WHERE pack=? AND tile IN (" + in + ") LIMIT " + Math.max(50, max),
+                    args);
+            while (cur.moveToNext()) {
+                if (!first) sb.append(',');
+                first = false;
+                sb.append('[').append(cur.getInt(0)).append(",[");
+                String[] pts = cur.getString(1).split(";");
+                for (int i = 0; i < pts.length; i++) {
+                    if (i > 0) sb.append(',');
+                    sb.append('[').append(pts[i]).append(']');
                 }
+                sb.append("]]");
+                if (++got >= max) break;
             }
+            cur.close();
             sb.append(']');
+            Log.w("TILES", "roads " + id + ": " + got + " in tiles " + tx0 + ".." + tx1 + "/" + ty0 + ".." + ty1);
             return sb.toString();
         } catch (Exception e) {
             Log.w("TILES", "roads " + id + " failed: " + e);

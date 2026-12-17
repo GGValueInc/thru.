@@ -83,6 +83,25 @@ public class Fetcher {
             public void run() {
                 String res = null, err = null;
                 final File tmp = new File(appCtx.getCacheDir(), "pack_" + id + "_dl.json");
+                // Speicher alle zwei Sekunden mitschreiben: wenn die App während des
+                // Downloads oder beim Indexbau stirbt, steht im Protokoll, wie weit der
+                // Heap hochgelaufen ist. Genau diese Zeile fehlte bisher.
+                final boolean[] running = {true};
+                Thread mem = new Thread(new Runnable() {
+                    public void run() {
+                        while (running[0]) {
+                            try {
+                                Runtime r = Runtime.getRuntime();
+                                long used = (r.totalMemory() - r.freeMemory()) / 1048576;
+                                Log.w("MEM", used + "/" + r.maxMemory() / 1048576 + " MB, got "
+                                        + (got / 1048576) + " MB");
+                                Thread.sleep(2000);
+                            } catch (Exception e) { return; }
+                        }
+                    }
+                }, "pack-mem");
+                mem.setDaemon(true);
+                mem.start();
                 try {
                     // Streamend auf die Platte: der Speicher sieht nur 64-KB-Häppchen.
                     long written = getToFile(BASE + "packs/" + id + ".json", tmp, new Progress() {
@@ -106,6 +125,7 @@ public class Fetcher {
                     err = e.getClass().getSimpleName();
                     Log.w("PACK", "download failed: " + e);
                 } finally {
+                    running[0] = false;
                     if (err != null) tmp.delete();
                 }
                 final String r2 = res, e2 = err;
