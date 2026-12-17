@@ -29,7 +29,7 @@ public final class Tiles {
     static final double STEP = 0.02;
 
     /** Steigt, wenn sich das Kachelformat ändert — alte Indizes gelten dann als fehlend. */
-    private static final int SCHEMA = 2;
+    private static final int SCHEMA = 3;
     private static final String DB = "roads.db";
 
     private Tiles() { }
@@ -42,8 +42,16 @@ public final class Tiles {
 
     private static SQLiteDatabase open(Context c) {
         SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(c.getDatabasePath(DB), null);
-        db.execSQL("CREATE TABLE IF NOT EXISTS roads (pack TEXT, tile TEXT, cls INTEGER, pts TEXT)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS roads (pack TEXT, tile TEXT, cls INTEGER, pts TEXT,"
+                + " tx INTEGER, ty INTEGER)");
+        try {
+            db.execSQL("ALTER TABLE roads ADD COLUMN tx INTEGER");
+            db.execSQL("ALTER TABLE roads ADD COLUMN ty INTEGER");
+        } catch (Exception ignored) { }
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_roads ON roads(pack, tile)");
+        // Für den Überblick über einen ganzen Tag wird nicht mehr je Kachel gefragt,
+        // sondern über einen Zahlenbereich — dafür braucht es diesen Index.
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_roads_xy ON roads(pack, tx, ty, cls)");
         db.execSQL("CREATE TABLE IF NOT EXISTS packs (pack TEXT PRIMARY KEY, roads INTEGER, built INTEGER)");
         try {
             db.execSQL("ALTER TABLE packs ADD COLUMN schema INTEGER DEFAULT 0");
@@ -133,10 +141,12 @@ public final class Tiles {
                             // Sammeln statt einzeln schreiben: bei einem Bundesland sind es
                             // Millionen Zeilen, und ein eigener SQL-Aufruf je Kachel hätte
                             // Stunden gebraucht (und die App vorher beendet).
+                            int ttx = tx, tty = ty;
                             batch.append(batch.length() > 0 ? "," : "")
                                  .append("('").append(pack).append("','")
-                                 .append(tx).append('_').append(ty).append("',")
-                                 .append(cls).append(",'").append(body).append("')");
+                                 .append(ttx).append('_').append(tty).append("',")
+                                 .append(cls).append(",'").append(body).append("',")
+                                 .append(ttx).append(',').append(tty).append(')');
                             if (++pending[0] >= 400) flush(target, batch, pending);
                         }
                     }
@@ -170,7 +180,7 @@ public final class Tiles {
      */
     private static void flush(SQLiteDatabase db, StringBuilder batch, int[] pending) {
         if (pending[0] == 0) return;
-        db.execSQL("INSERT INTO roads(pack,tile,cls,pts) VALUES " + batch);
+        db.execSQL("INSERT INTO roads(pack,tile,cls,pts,tx,ty) VALUES " + batch);
         batch.setLength(0);
         pending[0] = 0;
     }
@@ -226,22 +236,15 @@ public final class Tiles {
             // alle Kacheln in einem Fenster um den Mittelpunkt, und der Rest der Karte
             // blieb schwarz, obwohl die Route darüber lief.
             int txCount = tx1 - tx0 + 1, tyCount = ty1 - ty0 + 1;
-            int stepX = Math.max(1, (int) Math.ceil(txCount / 12.0));
-            int stepY = Math.max(1, (int) Math.ceil(tyCount / 12.0));
-            boolean coarse = stepX > 1 || stepY > 1;
-            StringBuilder in = new StringBuilder();
-            java.util.List<String> tiles = new java.util.ArrayList<>();
-            for (int tx = tx0; tx <= tx1; tx += stepX) {
-                for (int ty = ty0; ty <= ty1; ty += stepY) {
-                    if (in.length() > 0) in.append(',');
-                    in.append('?');
-                    tiles.add(tx + "_" + ty);
-                }
-            }
-            int tileCount = tiles.size();
-            String[] args = new String[1 + tileCount];
-            args[0] = id;
-            for (int k = 0; k < tileCount; k++) args[k + 1] = tiles.get(k);
+            // Ein Tag mit 150 km umfasst über 100.000 Kacheln; eine Liste mit 100.000
+            // Platzhaltern wäre absurd. Die Abfrage geht deshalb über den Zahlenbereich
+            // (dafür gibt es idx_roads_xy). Bei großem Ausschnitt bleiben nur die
+            // Hauptstraßen — sonst wäre das Bild bei dieser Fläche ein schwarzer Filz.
+            boolean coarse = txCount * tyCount > 400;
+            int tileCount = Math.max(1, Math.min(144, txCount * tyCount));
+            String[] args = new String[]{id,
+                    String.valueOf(tx0), String.valueOf(tx1),
+                    String.valueOf(ty0), String.valueOf(ty1)};
 
             // Ein Durchlauf über alle Zeilen des Fensters; je Kachel höchstens so viele
             // Kandidaten, dass die räumliche Streuung erhalten bleibt. Danach wird
@@ -250,8 +253,8 @@ public final class Tiles {
             java.util.LinkedHashMap<String, java.util.List<String[]>> byTile =
                     new java.util.LinkedHashMap<>();
             Cursor cur = db.rawQuery(
-                    "SELECT tile,cls,pts FROM roads WHERE pack=? AND tile IN (" + in + ")"
-                            + (coarse ? " AND cls <= 1" : ""),
+                    "SELECT tile,cls,pts FROM roads WHERE pack=? AND tx BETWEEN ? AND ?"
+                            + " AND ty BETWEEN ? AND ?",
                     args);
             while (cur.moveToNext()) {
                 String tile = cur.getString(0);
