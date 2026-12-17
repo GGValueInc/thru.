@@ -159,6 +159,28 @@ public final class Tiles {
         pending[0] = 0;
     }
 
+    /** Kurzbericht über den Index eines Pakets: Zeilen, Kacheln, Straßen laut Kopf. */
+    public static String stats(Context c, String id) {
+        SQLiteDatabase db = null;
+        try {
+            db = open(c);
+            Cursor a = db.rawQuery("SELECT COUNT(*), COUNT(DISTINCT tile) FROM roads WHERE pack=?",
+                    new String[]{id});
+            int rows = 0, tiles = 0;
+            if (a.moveToFirst()) { rows = a.getInt(0); tiles = a.getInt(1); }
+            a.close();
+            int roads = 0;
+            Cursor b = db.rawQuery("SELECT roads FROM packs WHERE pack=?", new String[]{id});
+            if (b.moveToFirst()) roads = b.getInt(0);
+            b.close();
+            return "rows=" + rows + " tiles=" + tiles + " roads=" + roads;
+        } catch (Exception e) {
+            return "stats failed: " + e;
+        } finally {
+            if (db != null) db.close();
+        }
+    }
+
     /**
      * Straßen im Rechteck als JSON im selben Format wie das Paket.
      *

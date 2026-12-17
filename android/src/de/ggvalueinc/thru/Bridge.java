@@ -738,7 +738,11 @@ public class Bridge {
     /** 1, wenn der Kachelindex des Pakets fertig ist, sonst 0. */
     @JavascriptInterface
     public String packTiles(String id) {
-        return Tiles.ready(ctx, id) ? "1" : "0";
+        boolean ok = Tiles.ready(ctx, id);
+        // Einmal je Aufruf notieren, was im Index steht — ohne diese Zeile ist im Log
+        // nicht zu erkennen, ob der Index leer ist oder nur der Ausschnitt daneben liegt.
+        if (ok) Log.w("TILES", id + ": " + Tiles.stats(ctx, id));
+        return ok ? "1" : "0";
     }
 
     /** Läuft gerade ein Indexbau? */

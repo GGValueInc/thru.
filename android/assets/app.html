@@ -505,7 +505,7 @@
   function setMap(json) {
     try {
       const d = typeof json === 'string' ? JSON.parse(json) : json;
-      if (!d || !d.roads) return;
+      if (!d || !d.roads || !d.roads.length) return;
       MAP = d;
       const el = document.getElementById('mapName');
       if (el) el.textContent = d.name || 'Map';
@@ -849,14 +849,23 @@
     let tiles = '0';
     try { tiles = (A && A.packTiles) ? A.packTiles(id) : '0'; } catch (e) { tiles = '0'; }
     if (tiles === '1' && A && A.packRoads) {
-      const span = 0.35;                     // rund 40 km Kantenlänge, 12x12 Kacheln
-      const lat0 = lat - span, lat1 = lat + span, lon0 = lon - span, lon1 = lon + span;
-      const key = id + '|' + lat0.toFixed(2) + '|' + lon0.toFixed(2);
-      if (tileCache[key]) return tileCache[key];
-      let roads = [];
-      try { roads = JSON.parse(A.packRoads(id, lat0, lon0, lat1, lon1) || '[]'); } catch (e) { roads = []; }
-      tileCache[key] = { name: id, bbox: [lat0, lon0, lat1, lon1], roads };
-      return tileCache[key];
+      // Zwei Anläufe: erst der enge Ausschnitt um den Tag, bei leerem Ergebnis ein
+      // weiterer. Kommt beides leer, bleibt die bisherige Karte stehen und der Hinweis
+      // sagt, dass der Index zwar da ist, der Ausschnitt aber keine Straßen enthält.
+      for (const span of [0.35, 1.1]) {
+        const lat0 = lat - span, lat1 = lat + span, lon0 = lon - span, lon1 = lon + span;
+        const key = id + '|' + lat0.toFixed(2) + '|' + lon0.toFixed(2);
+        if (tileCache[key]) return tileCache[key];
+        let roads = [];
+        try { roads = JSON.parse(A.packRoads(id, lat0, lon0, lat1, lon1) || '[]'); } catch (e) { roads = []; }
+        if (roads && roads.length) {
+          tileCache[key] = { name: id, bbox: [lat0, lon0, lat1, lon1], roads };
+          return tileCache[key];
+        }
+        tileCache[key] = null;               // leerer Versuch nicht als Karte merken
+      }
+      linkHint('Map index is ready, but no roads were found around this day.');
+      return null;
     }
     if (!packJson[id]) packJson[id] = A.packData(id);
     try { return JSON.parse(packJson[id]); } catch (e) { return null; }
