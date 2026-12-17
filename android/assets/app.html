@@ -831,7 +831,7 @@
     let tiles = '0';
     try { tiles = (A && A.packTiles) ? A.packTiles(id) : '0'; } catch (e) { tiles = '0'; }
     if (tiles === '1' && A && A.packRoads) {
-      const span = 1.2;                      // rund 130 km Kantenlänge
+      const span = 0.35;                     // rund 40 km Kantenlänge, 12x12 Kacheln
       const lat0 = lat - span, lat1 = lat + span, lon0 = lon - span, lon1 = lon + span;
       const key = id + '|' + lat0.toFixed(2) + '|' + lon0.toFixed(2);
       if (tileCache[key]) return tileCache[key];
