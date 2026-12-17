@@ -1002,6 +1002,33 @@ public class Bridge {
         }
     }
 
+    /** Zwei Aufenthalte als einen Besuch markieren (Startzeiten der beiden Stücke). */
+    @JavascriptInterface
+    public String linkStops(String aStart, String bStart) {
+        try {
+            db.putStopLink(Long.parseLong(aStart), Long.parseLong(bStart));
+            invalidateDayCache();
+            Log.w("LINK", "stops " + aStart + " + " + bStart + " linked");
+            return "ok";
+        } catch (Exception e) {
+            Log.w("LINK", "stop link failed: " + e);
+            return "bad";
+        }
+    }
+
+    /** Verknüpfung zweier Aufenthalte wieder lösen. */
+    @JavascriptInterface
+    public String unlinkStops(String aStart, String bStart) {
+        try {
+            db.delStopLink(Long.parseLong(aStart), Long.parseLong(bStart));
+            invalidateDayCache();
+            Log.w("LINK", "stops " + aStart + " + " + bStart + " unlinked");
+            return "ok";
+        } catch (Exception e) {
+            return "bad";
+        }
+    }
+
     /** Verknüpfung zweier Wege wieder lösen. */
     @JavascriptInterface
     public String unlinkLegs(String aStart, String bStart) {
@@ -1025,6 +1052,18 @@ public class Bridge {
         java.util.List<long[]> links = db.legLinks();
         int merged = LegLinks.apply(chain, links);
         if (merged > 0) Log.w("LINK", "merged " + merged + " link(s)");
+    }
+
+    /**
+     * Fasst von Hand verknüpfte Aufenthalte zusammen. Das passiert NACH den Wegen:
+     * erst werden Wege verschmolzen, danach können zwei Aufenthalte direkt
+     * nebeneinander stehen bleiben und zu einem Besuch werden.
+     */
+    private void applyStopLinks(java.util.List<Places.Item> chain) {
+        if (chain == null || chain.size() < 2) return;
+        java.util.List<long[]> links = db.stopLinks();
+        int merged = StopLinks.apply(chain, links);
+        if (merged > 0) Log.w("LINK", "merged " + merged + " place link(s)");
     }
 
     // ---- Aufnahmeprofil -----------------------------------------------------
@@ -1240,6 +1279,7 @@ public class Bridge {
         nameStops(chain);
         Places.mergeSamePlace(chain);
         applyLegLinks(chain);
+        applyStopLinks(chain);
 
         long walk = 0, cycle = 0, drive = 0, still = 0, unknown = 0, run = 0;
         for (Seg.S s : segs) {

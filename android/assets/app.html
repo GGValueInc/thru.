@@ -1163,15 +1163,21 @@
       return;
     }
     if (a.type === 'stop' && b.type === 'stop') {
-      // Der benannte Ort gewinnt: beide bekommen denselben Namen, danach fasst die
-      // Zusammenfassung sie zu einem Aufenthalt zusammen.
-      let name = a.label, target = b;
+      // Zwei Aufenthalte ohne Weg dazwischen sind ein Ort — egal, ob sie schon einen
+      // Namen haben. Sie werden deshalb immer zu einem Besuch verschmolzen; hat einer
+      // der beiden einen Namen, übernimmt der andere ihn zusätzlich.
       const unknown = s => !s || !s.length || s === 'Unknown place';
+      let name = a.label, target = b;
       if (unknown(name)) { name = b.label; target = a; }
-      if (unknown(name)) { linkHint('Name one of the two places first.'); return; }
-      if (A && A.setPlaceName) {
+      if (!unknown(name) && A && A.setPlaceName) {
         A.setPlaceName(String(target.lat), String(target.lon), name);
+      }
+      if (A && A.linkStops) {
+        A.linkStops(String(a.start), String(b.start));
         refresh(true);
+        linkHint('Linked — the two places are one visit now.');
+      } else {
+        linkHint('This version cannot link places.');
       }
       return;
     }
