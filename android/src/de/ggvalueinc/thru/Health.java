@@ -258,7 +258,9 @@ public class Health {
         if (!seen.add(token)) {
             // Derselbe Token noch einmal: die API macht keinen Fortschritt. Abbrechen,
             // sonst haengen dieselben Datensaetze doppelt in der Summe.
-            Log.w("HC", "Seiten-Token wiederholt sich, Abbruch nach " + page + " Seite(n)");
+            // Kein Warnfall: die API liefert am Ende denselben Token zurück. Nur beim
+            // ersten Abruf notieren, sonst füllt die Zeile das Protokoll.
+            if (page == 1) Log.w("HC", "single page, token repeats (normal)");
             ui.post(new Runnable() { public void run() { cb.done(all, null); } });
             return;
         }

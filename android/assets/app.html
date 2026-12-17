@@ -1341,6 +1341,11 @@
       // nicht neu aufbauen, solange die Auswahlliste offen sein kann
       const open = document.activeElement;
       if (open && open.classList && open.classList.contains('modesel')) return;
+      // Vergangene Tage ändern sich nicht: dort reicht ein Aufbau beim Öffnen.
+      // Vorher lief der Vier-Sekunden-Takt auch für alte Tage und rechnete
+      // Segmentierung und Ortskette immer wieder durch (Review N9).
+      const today = new Date().toISOString().slice(0, 10);
+      if (currentDate && currentDate !== today) return;
     }
     if (currentDate) {
       render(read('day', currentDate));

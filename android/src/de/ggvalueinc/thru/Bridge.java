@@ -219,6 +219,7 @@ public class Bridge {
     @JavascriptInterface
     public void clear() {
         db.clear();
+        invalidateDayCache();
     }
 
     @JavascriptInterface
@@ -242,6 +243,7 @@ public class Bridge {
             if (end <= start) return "badrange";
             if ("auto".equals(mode)) {
                 db.clearFix(start, end);
+                invalidateDayCache();
                 Log.w("MODE", "range " + start + "-" + end + " back to automatic");
                 return "ok";
             }
@@ -249,6 +251,7 @@ public class Bridge {
             String auto = autoModeFor(start, end);
             db.clearFix(start, end);
             db.putFix(start, end, mode, auto);
+            invalidateDayCache();
             Log.w("MODE", "range " + start + "-" + end + " set to " + mode
                     + " (automatic said " + auto + ")");
             return "ok";
@@ -670,6 +673,7 @@ public class Bridge {
             double lat = Double.parseDouble(latS);
             double lon = Double.parseDouble(lonS);
             db.putPlace(lat, lon, name == null ? "" : name.trim());
+            invalidateDayCache();
             Log.w("PLACE", (name == null || name.trim().isEmpty())
                     ? "name cleared" : "named " + name.trim());
             return "ok";
@@ -861,7 +865,17 @@ public class Bridge {
     @JavascriptInterface
     public String addFavorite(String name, String lat, String lon, int radius) {
         try {
-            long id = db.putFavorite(name, Double.parseDouble(lat), Double.parseDouble(lon), radius);
+            double la = Double.parseDouble(lat), lo = Double.parseDouble(lon);
+            // Doppelte Anlage verhindern: derselbe Name im Umkreis von 100 m ist
+            // derselbe Ort — der Stern wurde dann mehrfach getippt (Log 16.12.).
+            for (String[] f : db.favorites()) {
+                if (Seg.dist(la, lo, Double.parseDouble(f[2]), Double.parseDouble(f[3])) < 100
+                        && (f[1] == null ? "" : f[1]).equalsIgnoreCase(name == null ? "" : name.trim())) {
+                    Log.w("FAV", "already there: '" + name + "' id=" + f[0]);
+                    return f[0];
+                }
+            }
+            long id = db.putFavorite(name, la, lo, radius);
             Log.w("FAV", "added '" + name + "' r=" + radius + " id=" + id);
             return String.valueOf(id);
         } catch (Exception e) {
@@ -982,9 +996,37 @@ public class Bridge {
 
     // ---- Aufbau der Tagesantwort -------------------------------------------
 
+    /**
+     * Cache der Tagesantwort. Die Oberfläche fragt im Vier-Sekunden-Takt; ohne Cache
+     * werden DB-Abfrage, Segmentierung, Ortskette, Namen und JSON jedes Mal neu
+     * gerechnet — bei 4.000 Punkten am Tag war das der größte Einzelposten (Review N9).
+     * Der Schlüssel enthält alles, was das Ergebnis ändern kann; Schreibzugriffe
+     * (Name, Korrektur) leeren den Cache sofort.
+     */
+    private String dayCacheKey = null;
+    private String dayCacheJson = null;
+    /** Merker für die letzte Protokollzeile der Schrittverteilung. */
+    private static String lastStepsLog = null;
+
+    private void invalidateDayCache() {
+        dayCacheKey = null;
+        dayCacheJson = null;
+    }
+
     private String dayJson(int year, int month, int dayOfMonth) {
         try {
-            return dayJsonUnsafe(year, month, dayOfMonth);
+            Calendar c = Calendar.getInstance();
+            c.set(year, month, dayOfMonth, 0, 0, 0);
+            c.set(Calendar.MILLISECOND, 0);
+            long from = c.getTimeInMillis();
+            Seg.P last = db.last();
+            long lastTs = last == null ? 0 : last.ts;
+            String key = from + "|" + db.count() + "|" + lastTs + "|" + stepsAgg + "|" + db.fixCount();
+            if (key.equals(dayCacheKey) && dayCacheJson != null) return dayCacheJson;
+            String json = dayJsonUnsafe(year, month, dayOfMonth);
+            dayCacheKey = key;
+            dayCacheJson = json;
+            return json;
         } catch (Throwable t) {
             // Früher führte jeder Fehler hier dazu, dass die Oberfläche erfundene
             // Beispieldaten anzeigte — von echten Daten nicht zu unterscheiden.
@@ -1136,26 +1178,37 @@ public class Bridge {
             // Skalierung: Rohdaten können Doppelzählungen enthalten, deshalb
             // skalieren wir auf die aggregierte (deduplizierte) Gesamtzahl. Verteilt
             // wird nur auf Aufenthalte und Fußwege — Fahrten tragen keine Schritte.
+            // Liegt das Aggregat ÜBER der zuordenbaren Summe, wird nicht aufgebläht:
+            // der Überschuss ist unzugeordnet und wird als solcher ausgewiesen (N7).
             long unassigned = 0;
-            if (stepsAgg >= 0 && daySteps > 0) {
+            if (stepsAgg > 0 && daySteps > 0) {
                 double scale = (double) stepsAgg / (double) daySteps;
-                for (int i = 0; i < chainArr.length(); i++) {
-                    org.json.JSONObject j = chainArr.getJSONObject(i);
-                    long raw = rawSteps.get(i);
-                    if (raw > 0) {
-                        long scaled = Math.round(raw * scale);
-                        j.put("steps", scaled);
+                if (scale > 1.0) {
+                    unassigned = stepsAgg - daySteps;
+                    scale = 1.0;
+                }
+                if (scale < 1.0) {
+                    for (int i = 0; i < chainArr.length(); i++) {
+                        org.json.JSONObject j = chainArr.getJSONObject(i);
+                        long raw = rawSteps.get(i);
+                        if (raw > 0) j.put("steps", Math.round(raw * scale));
                     }
                 }
-                unassigned = 0;
-                daySteps = stepsAgg;
-                Log.w("DAY", "steps scaled by " + scale + " to " + stepsAgg);
+                daySteps = stepsAgg - unassigned;
             } else if (stepsAgg > 0) {
                 // Kein Ort und kein Fußweg, aber Schritte am Tag: sie gehören keinem
                 // Abschnitt und werden als unzugeordnet ausgewiesen statt aufgeblasen.
                 unassigned = stepsAgg;
             }
-            Log.w("DAY", "steps computed: " + daySteps + " from " + chain.size() + " segments");
+            // Protokoll nur bei echter Änderung: die Oberfläche fragt alle vier Sekunden,
+            // sonst stehen hunderte identische Zeilen pro Tag im Log und verdrängen die
+            // Befunde, für die es da ist.
+            String stepsKey = daySteps + "/" + unassigned + "/" + chain.size();
+            if (!stepsKey.equals(lastStepsLog)) {
+                lastStepsLog = stepsKey;
+                Log.w("DAY", "steps " + daySteps + " (unassigned " + unassigned + ", points "
+                        + pts.size() + ") from " + chain.size() + " segments");
+            }
             o.put("chain", chainArr);
             o.put("stepsUnassigned", unassigned);
             o.put("stepsState", stepsState());
