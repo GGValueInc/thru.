@@ -1166,7 +1166,10 @@ public class Bridge {
             long from = c.getTimeInMillis();
             Seg.P last = db.last();
             long lastTs = last == null ? 0 : last.ts;
-            String key = from + "|" + db.count() + "|" + lastTs + "|" + stepsAgg + "|" + db.fixCount();
+            // Der Aufnahmezustand gehoert in den Schluessel: sonst liefert der Cache nach
+            // dem Druck auf Start weiter "off", obwohl der Dienst laeuft.
+            String key = from + "|" + db.count() + "|" + lastTs + "|" + stepsAgg
+                    + "|" + db.fixCount() + "|" + (TrackService.isRunning() ? "1" : "0");
             if (key.equals(dayCacheKey) && dayCacheJson != null) return dayCacheJson;
             String json = dayJsonUnsafe(year, month, dayOfMonth);
             dayCacheKey = key;
