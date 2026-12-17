@@ -148,7 +148,20 @@
            min-width:40px; min-height:40px; margin-top:-14px; margin-bottom:-14px; margin-right:-14px;
            padding-left:8px}
   body.linking .linkBtn{color:var(--acc)}
+  /* Im Verknuepfungsmodus bekommt jede Zeile etwas Luft, damit die gruenen Flaechen
+     sich nicht beruehren. */
   body.linking .node .what, body.linking .link .what{outline:1px dashed #3E7A5A; outline-offset:2px; border-radius:8px}
+  body.linking .node, body.linking .link{margin-bottom:2px}
+  /* Erste Auswahl: gruen hinterlegt, mit Luft um den Text, damit der Kasten nicht am
+     Inhalt klebt. Die gestrichelte Linie faellt hier weg — sie bleibt den Eintraegen
+     vorbehalten, die man noch antippen kann, sonst wirkt die Liste unruhig. */
+  body.linking .node.armed, body.linking .link.armed{
+    background:rgba(91,228,155,.16); border-radius:10px;
+    padding:7px 10px; margin-left:-10px; margin-right:-10px}
+  body.linking .node.armed .what, body.linking .link.armed .what{outline:none}
+  /* Zweite Auswahl: kurz aufleuchten, dann wird verschmolzen. */
+  .flash{background:rgba(91,228,155,.34) !important; border-radius:10px;
+         transition:background .18s ease-out}
   .node .name .unconf{font-size:10px; font-weight:600; color:#F2C14E; border:1px solid #4A3B12;
                       border-radius:999px; padding:1px 6px; letter-spacing:.02em}
   .editrow{display:flex; gap:6px; margin-top:7px; align-items:center}
@@ -1140,19 +1153,45 @@
     h.textContent = text || '';
     h.style.display = text ? 'block' : 'none';
   }
+  /** Markiert den zuerst gewaehlten Eintrag. Muss nach jedem Neuzeichnen erneut
+   *  laufen, weil die Liste dabei komplett ersetzt wird. */
+  const markArmedAt = start => {
+    document.querySelectorAll('.armed').forEach(e => e.classList.remove('armed'));
+    if (start === null || start === undefined) return;
+    const el = document.querySelector('.node[data-start="' + start + '"], .link[data-start="' + start + '"]');
+    if (el) el.classList.add('armed');
+  };
+
   window.__link = (type, start, lat, lon, label) => {
     const clean = (label || '').replace(/\\'/g, "'").trim();
+    const markArmed = on => markArmedAt(on ? start : null);
+    const flash = () => {
+      const el = document.querySelector('.node[data-start="' + start + '"], .link[data-start="' + start + '"]');
+      if (!el) return;
+      el.classList.add('flash');
+      setTimeout(() => el.classList.remove('flash'), 240);
+    };
     if (!linkArmed) {
       linkArmed = { type, start, lat, lon, label: clean };
       document.body.classList.add('linking');
+      markArmed(true);
       linkHint('Now tap the other entry — ' + (type === 'leg' ? 'another drive' : 'another place')
         + ' — to link with “' + (clean || 'this one') + '”.');
       return;
     }
     const a = linkArmed, b = { type, start, lat, lon, label: clean };
     linkArmed = null;
-    document.body.classList.remove('linking');
-    linkHint('');
+    flash();
+    // Kurz aufleuchten lassen, dann verschmelzen — sonst ist die zweite Auswahl sofort weg.
+    setTimeout(() => {
+      document.querySelectorAll('.armed').forEach(e => e.classList.remove('armed'));
+      document.body.classList.remove('linking');
+      linkHint('');
+      doLink(a, b);
+    }, 260);
+  };
+
+  const doLink = (a, b) => {
     if (a.type === 'leg' && b.type === 'leg') {
       if (String(a.start) === String(b.start)) { linkHint('That is the same entry.'); return; }
       if (A && A.linkLegs) {
@@ -1186,6 +1225,7 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && linkArmed) {
       linkArmed = null;
+      document.querySelectorAll('.armed').forEach(el => el.classList.remove('armed'));
       document.body.classList.remove('linking');
       linkHint('');
     }
@@ -1280,6 +1320,9 @@
     $('chain').innerHTML = chain.length
       ? chain.map(itemHtml).join('')
       : `<div class="empty">Nothing here yet. Start recording and this fills up.</div>`;
+    // Das Neuzeichnen ersetzt die Liste; die Markierung der ersten Auswahl muss
+    // deshalb hier neu gesetzt werden, sonst ist sie nach vier Sekunden weg.
+    markArmedAt(linkArmed ? linkArmed.start : null);
     // Ein offenes Namensfeld überlebt das Neuzeichnen: es wird über seinen Schlüssel
     // gesucht und wieder geöffnet, statt auf eine toten Elementreferenz zu zeigen.
     reopenEditor();
