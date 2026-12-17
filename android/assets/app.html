@@ -629,14 +629,18 @@
       const visMinX = sx - buf, visMaxX = ex + buf;
       const visMinY = sy - buf, visMaxY = ey + buf;
 
+      // Kontrast: Klasse 2 sind rund 80 % aller Straßen. Vorher liefen sie in #4C5866
+      // auf #11161D — kaum ein Unterschied, die Karte wirkte leer, obwohl tausende
+      // Straßen geliefert wurden. Nebenstraßen jetzt deutlich heller, Mindestbreite
+      // so, dass eine Linie auf dem Telefon auch bei weitem Zoom steht.
       const style = [
-        [0, '#8FA3B8', 3.0],
-        [1, '#6B7A8B', 2.1],
-        [2, '#4C5866', 1.4]
+        [0, '#CBD7E3', 2.6],
+        [1, '#9DAFC2', 1.8],
+        [2, '#6E8095', 1.1]
       ];
       for (const [tier, color, width] of style) {
         g.strokeStyle = color;
-        g.lineWidth = Math.max(0.6, width * Math.min(1.6, view.k));
+        g.lineWidth = Math.max(0.9, width * Math.min(1.6, view.k));
         g.lineCap = 'round'; g.lineJoin = 'round';
         g.beginPath();
         let drawn = 0;
@@ -1023,7 +1027,12 @@
     setTimeout(renderCatalog, 2500);
     setTimeout(() => {
       if (!catalogCache) {
-        catNote = catNote || 'The list did not answer. Close this and tap “+ Add an area” again.';
+        // Die alte Meldung klang nach einem Fehler der App. Meist ist es aber das Netz:
+        // der Katalog liegt auf einem Server im Heimnetz und ist von unterwegs nicht
+        // erreichbar. Das muss dastehen, sonst sucht man den Fehler an der falschen Stelle.
+        catNote = catNote || 'The map list is not reachable. Check your connection — the '
+          + 'list lives on a server and needs it. If you are outside your home network, '
+          + 'download the package there or load it as a file.';
         renderCatalog();
       }
     }, 6000);

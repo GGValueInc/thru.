@@ -732,7 +732,9 @@ public class Bridge {
     /** Straßen im sichtbaren Ausschnitt (Kachelindex), gleiches Format wie das Paket. */
     @JavascriptInterface
     public String packRoads(String id, double lat0, double lon0, double lat1, double lon1) {
-        return Tiles.roads(ctx, id, lat0, lon0, lat1, lon1, 2000);
+        // 2000 Strassen waren bei einem Tagesausschnitt zu wenig: die Kacheln enthalten
+        // mehr, und was fehlte, sah wie ein lueckenhaftes Netz aus.
+        return Tiles.roads(ctx, id, lat0, lon0, lat1, lon1, 6000);
     }
 
     /** 1, wenn der Kachelindex des Pakets fertig ist, sonst 0. */

@@ -19,8 +19,17 @@ import java.util.Locale;
  */
 public final class Tiles {
 
-    /** Kantenlänge einer Kachel in Grad (ca. 5,5 km Nord-Süd). */
-    static final double STEP = 0.05;
+    /**
+     * Kantenlänge einer Kachel in Grad (ca. 2,2 km Nord-Süd). Bei 0,05 Grad war eine
+     * Kachel 5,5 km breit; ein Tagesausschnitt von 2 km lag dann fast vollständig
+     * innerhalb EINER Kachel, und die Karte zeigte nur den Bruchteil der Straßen, die
+     * diese Kachel enthält. Feinere Kacheln kosten Platz in der Datenbank, bringen aber
+     * genau die Straßen, die im Bild liegen.
+     */
+    static final double STEP = 0.02;
+
+    /** Steigt, wenn sich das Kachelformat ändert — alte Indizes gelten dann als fehlend. */
+    private static final int SCHEMA = 2;
     private static final String DB = "roads.db";
 
     private Tiles() { }
@@ -36,6 +45,11 @@ public final class Tiles {
         db.execSQL("CREATE TABLE IF NOT EXISTS roads (pack TEXT, tile TEXT, cls INTEGER, pts TEXT)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_roads ON roads(pack, tile)");
         db.execSQL("CREATE TABLE IF NOT EXISTS packs (pack TEXT PRIMARY KEY, roads INTEGER, built INTEGER)");
+        try {
+            db.execSQL("ALTER TABLE packs ADD COLUMN schema INTEGER DEFAULT 0");
+        } catch (Exception ignored) {
+            // Spalte ist schon da — SQLite kennt kein "ADD COLUMN IF NOT EXISTS".
+        }
         return db;
     }
 
@@ -52,8 +66,9 @@ public final class Tiles {
         boolean ok = false;
         try {
             db = open(c);
-            Cursor cur = db.rawQuery("SELECT roads FROM packs WHERE pack=?", new String[]{id});
-            ok = cur.moveToFirst() && cur.getInt(0) > 0;
+            Cursor cur = db.rawQuery("SELECT roads, IFNULL(schema,0) FROM packs WHERE pack=?",
+                    new String[]{id});
+            ok = cur.moveToFirst() && cur.getInt(0) > 0 && cur.getInt(1) == SCHEMA;
             cur.close();
         } catch (Exception e) {
             ok = false;
@@ -128,8 +143,8 @@ public final class Tiles {
                 }
             });
             flush(db, batch, pending);
-            db.execSQL("INSERT OR REPLACE INTO packs(pack,roads,built) VALUES(?,?,?)",
-                    new Object[]{id, count, System.currentTimeMillis()});
+            db.execSQL("INSERT OR REPLACE INTO packs(pack,roads,built,schema) VALUES(?,?,?,?)",
+                    new Object[]{id, count, System.currentTimeMillis(), SCHEMA});
             db.setTransactionSuccessful();
             Runtime r = Runtime.getRuntime();
             forget(id);
