@@ -17,7 +17,7 @@ export JAVA_HOME PATH
 
 BUILD_TOOLS="$ANDROID_SDK/android-14"
 ANDROID_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
-OUT="deploy/Timeline-v${VERSION_NAME}.apk"
+OUT="deploy/thru-v${VERSION_NAME}.apk"
 
 rm -rf build
 mkdir -p build/classes build/dex deploy
@@ -54,7 +54,7 @@ if [ ! -f debug.keystore ]; then
     "$JDK/bin/keytool" -genkeypair -v -keystore debug.keystore -alias app \
         -keyalg RSA -keysize 2048 -validity 10000 \
         -storepass timeline -keypass timeline \
-        -dname "CN=Timeline, OU=Flo, O=privat"
+        -dname "CN=thru., OU=Flo, O=privat"
 fi
 
 "$BUILD_TOOLS/apksigner" sign --ks debug.keystore --ks-pass pass:timeline \

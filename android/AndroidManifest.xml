@@ -41,13 +41,13 @@
                 android:protectionLevel="normal" />
     <permission android:name="de.ggvalueinc.thru.permission.READ_VISITS"
                 android:protectionLevel="dangerous"
-                android:label="Timeline: visits" />
+                android:label="thru.: visits" />
     <permission android:name="de.ggvalueinc.thru.permission.READ_TRIPS"
                 android:protectionLevel="dangerous"
-                android:label="Timeline: trips" />
+                android:label="thru.: trips" />
     <permission android:name="de.ggvalueinc.thru.permission.READ_SAMPLES"
                 android:protectionLevel="dangerous"
-                android:label="Timeline: raw points" />
+                android:label="thru.: raw points" />
 
     <application
         android:name=".App"
