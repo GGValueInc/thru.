@@ -18,7 +18,7 @@ public class Db extends SQLiteOpenHelper {
      * bestehenden Geraet nie — dann fehlt die Tabelle und der Tagesaufbau scheitert mit
      * "no such table: stoplinks", also bleibt die Tagesliste leer.
      */
-    private static final int VERSION = 6;
+    private static final int VERSION = 7;
 
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
@@ -35,6 +35,7 @@ public class Db extends SQLiteOpenHelper {
         createFavorites(db);
         createLegLinks(db);
         createLinkTables(db);
+        createLabels(db);
     }
 
     /** Handkorrekturen: Zeitraum, gewünschte Art und die automatisch erkannte Art. */
@@ -64,12 +65,63 @@ public class Db extends SQLiteOpenHelper {
         if (oldV < 4) createFavorites(db);
         if (oldV < 5) createLegLinks(db);
         if (oldV < 6) createLinkTables(db);
+        if (oldV < 7) createLabels(db);
     }
 
     /** Von Hand verknüpfte Wege: je Paar die Startzeiten der beiden Stücke. */
     private static void createLegLinks(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS leglinks (a INTEGER, b INTEGER, PRIMARY KEY(a,b))");
     }
+
+    /**
+     * Trainingsmarken: je Eintrag die Beurteilung des Nutzers. Nur fuer die Testphase —
+     * die Tabelle sammelt, was der Algorithmus richtig oder falsch erkannt hat, damit
+     * sich Schwellen und Regeln an echten Tagen nachjustieren lassen.
+     */
+    private static void createLabels(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS labels (" +
+                "start INTEGER PRIMARY KEY, end INTEGER, kind TEXT, verdict TEXT," +
+                " note TEXT, lat REAL, lon REAL, created INTEGER)");
+    }
+
+    /** Beurteilung ablegen oder überschreiben. */
+    public void putLabel(long start, long end, String kind, String verdict, String note,
+                         double lat, double lon) {
+        ContentValues v = new ContentValues();
+        v.put("start", start);
+        v.put("end", end);
+        v.put("kind", kind);
+        v.put("verdict", verdict);
+        v.put("note", note);
+        v.put("lat", lat);
+        v.put("lon", lon);
+        v.put("created", System.currentTimeMillis());
+        getWritableDatabase().insertWithOnConflict("labels", null, v,
+                SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public void delLabel(long start) {
+        getWritableDatabase().delete("labels", "start=?", new String[]{String.valueOf(start)});
+    }
+
+    /** Alle Marken eines Zeitraums als JSON-ähnliche Zeilen. */
+    public List<String[]> labels(long from, long to) {
+        List<String[]> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT start,end,kind,verdict,note,lat,lon,created FROM labels"
+                        + " WHERE start>=? AND start<? ORDER BY start", new String[]{
+                String.valueOf(from), String.valueOf(to)});
+        while (c.moveToNext()) {
+            out.add(new String[]{String.valueOf(c.getLong(0)), String.valueOf(c.getLong(1)),
+                    nz(c.getString(2)), nz(c.getString(3)), nz(c.getString(4)),
+                    String.valueOf(c.getDouble(5)), String.valueOf(c.getDouble(6)),
+                    String.valueOf(c.getLong(7))});
+        }
+        c.close();
+        return out;
+    }
+
+    private static String nz(String s) { return s == null ? "" : s; }
 
     /** Von Hand verknüpfte Aufenthalte: je Paar die Startzeiten der beiden Besuche. */
     private static void createLinkTables(SQLiteDatabase db) {
