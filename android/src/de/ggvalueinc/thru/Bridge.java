@@ -1077,6 +1077,108 @@ public class Bridge {
         if (merged > 0) Log.w("LINK", "merged " + merged + " place link(s)");
     }
 
+    // ---- Trainingsmarken (nur Testphase) ------------------------------------
+
+    /** Beurteilung eines Eintrags ablegen; leerer Beschluss loescht sie wieder. */
+    @JavascriptInterface
+    public String setLabel(String start, String end, String kind, String verdict, String note,
+                           String lat, String lon) {
+        try {
+            if (verdict == null || verdict.isEmpty()) {
+                db.delLabel(Long.parseLong(start));
+                Log.w("TRAIN", "cleared " + start);
+                return "ok";
+            }
+            db.putLabel(Long.parseLong(start), Long.parseLong(end), kind,
+                    verdict, note == null ? "" : note,
+                    lat.isEmpty() ? 0 : Double.parseDouble(lat),
+                    lon.isEmpty() ? 0 : Double.parseDouble(lon));
+            Log.w("TRAIN", kind + " " + start + " -> " + verdict
+                    + (note == null || note.isEmpty() ? "" : " (" + note + ")"));
+            return "ok";
+        } catch (Exception e) {
+            Log.w("TRAIN", "setLabel failed: " + e);
+            return "bad";
+        }
+    }
+
+    /** Marken eines Tages als JSON: Start -> Beschluss. */
+    @JavascriptInterface
+    public String dayLabels(int year, int month, int dayOfMonth) {
+        try {
+            Calendar c = Calendar.getInstance();
+            c.set(year, month, dayOfMonth, 0, 0, 0);
+            c.set(Calendar.MILLISECOND, 0);
+            long from = c.getTimeInMillis();
+            long to = from + 24L * 3600 * 1000;
+            org.json.JSONObject o = new org.json.JSONObject();
+            for (String[] r : db.labels(from, to)) {
+                org.json.JSONObject it = new org.json.JSONObject();
+                it.put("end", Long.parseLong(r[1]));
+                it.put("kind", r[2]);
+                it.put("verdict", r[3]);
+                it.put("note", r[4]);
+                o.put(r[0], it);
+            }
+            return o.toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    /** Alle Marken als CSV — zum Weitergeben an die Auswertung. */
+    @JavascriptInterface
+    public String exportLabels() {
+        try {
+            java.util.List<String[]> all = db.labels(0, Long.MAX_VALUE);
+            StringBuilder sb = new StringBuilder();
+            sb.append("start,end,kind,verdict,note,lat,lon,created\n");
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
+            for (String[] r : all) {
+                sb.append(f.format(new java.util.Date(Long.parseLong(r[0])))).append(',')
+                  .append(f.format(new java.util.Date(Long.parseLong(r[1])))).append(',')
+                  .append(r[2]).append(',').append(r[3]).append(',')
+                  .append(r[4].replace(",", ";")).append(',')
+                  .append(r[5]).append(',').append(r[6]).append(',')
+                  .append(f.format(new java.util.Date(Long.parseLong(r[7])))).append('\n');
+            }
+            // Datei teilen, wie beim Log — sonst landet die Tabelle als Textblock im Chat.
+            final String text = sb.toString();
+            final String name = "thru-training-" + Log.stamp().replace(' ', '_').replace(':', '-') + ".csv";
+            java.io.File f2 = new java.io.File(ctx.getCacheDir(), name);
+            java.io.FileOutputStream out = new java.io.FileOutputStream(f2);
+            out.write(text.getBytes("UTF-8"));
+            out.close();
+            String r = shareFile(name, text, "text/csv");
+            Log.w("TRAIN", "export " + all.size() + " labels");
+            return r;
+        } catch (Exception e) {
+            Log.w("TRAIN", "export failed: " + e);
+            return "bad";
+        }
+    }
+
+    /** Teilt eine Datei aus dem Cache (oder den Text, wenn das Teilen scheitert). */
+    private String shareFile(final String name, final String text, final String mime) {
+        if (!(ctx instanceof Activity)) return "no-activity";
+        final Activity act = (Activity) ctx;
+        act.runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType(mime);
+                    i.putExtra(Intent.EXTRA_SUBJECT, name);
+                    i.putExtra(Intent.EXTRA_STREAM, ShareFiles.uriFor(name));
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    act.startActivity(Intent.createChooser(i, "thru. training"));
+                } catch (Exception e) {
+                    Log.w("TRAIN", "share failed: " + e);
+                }
+            }
+        });
+        return "ok";
+    }
+
     // ---- Aufnahmeprofil -----------------------------------------------------
 
     /** Aktives Profil: sparsam, normal oder genau. */

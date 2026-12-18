@@ -46,6 +46,18 @@
   .mapZoom{position:absolute; right:14px; bottom:36px; display:flex; flex-direction:column; gap:4px; z-index:5}
   .mapZoom button{width:36px; height:36px; border-radius:10px; background:rgba(30,38,48,0.9); color:#E8EDF2; border:1px solid #3A4654; font-size:22px; line-height:1; display:flex; align-items:center; justify-content:center; padding:0; -webkit-tap-highlight-color:transparent}
   .mapZoom button:active{background:rgba(46,57,70,0.95)}
+  /* Trainer (nur Testphase): kleine Knoepfe je Eintrag, dezent gehalten. */
+  .tr{display:none; gap:6px; margin-left:8px; align-items:center}
+  body.train .tr{display:inline-flex}
+  .tr button{width:auto; padding:3px 8px; font-size:12px; font-weight:600;
+             background:transparent; border:1px solid #33404E; color:#9FB0C2; border-radius:7px}
+  .tr button.ok{border-color:#2E7D5B; color:#5BE49B}
+  .tr button.bad{border-color:#7D3A3A; color:#F2555A}
+  .tr input{width:120px; background:#141B23; border:1px solid #33404E; color:#E8EDF2;
+            border-radius:7px; padding:3px 6px; font-size:12px; display:none}
+  body.train .tr input.on{display:inline-block}
+  .node.lab-bad, .link.lab-bad{background:rgba(242,85,90,.10); border-radius:10px}
+  .node.lab-ok, .link.lab-ok{background:rgba(91,228,155,.07); border-radius:10px}
   button{
     width:100%; border:0; border-radius:14px; padding:15px 16px; font-size:16px;
     font-weight:650; color:#08210F; background:var(--acc); font-family:inherit;
@@ -348,6 +360,14 @@
   <div id="packList"></div>
   <button class="ghost add" id="btnAddArea">+ Add an area</button>
   <div id="packAdd" style="display:none"></div>
+</div>
+
+<div class="card">
+  <h3>Training <span class="tiny">· test only</span></h3>
+  <p class="tiny" style="margin:0 0 10px">Mark what the app got right or wrong. The marks stay on
+    this phone and can be exported as a file. This whole section goes away before release.</p>
+  <button class="ghost" id="btnTrain">Training: off</button>
+  <button class="ghost" id="btnTrainExport" style="margin-top:8px">Export training data</button>
 </div>
 
 <div class="card" id="exportCard">
@@ -686,6 +706,66 @@
   window.__view = view;   // nur zur Prüfung von Zoom und Ausschnitt
   window.getMAP = () => MAP;
 
+  // ---- Trainer (nur Testphase) -------------------------------------------
+  let TRAIN = false;
+  try { TRAIN = localStorage.getItem('thru.train') === '1'; } catch (e) { }
+  let MARKS = {};            // Startzeit -> {verdict, note}
+
+  function paintTrain() {
+    document.body.classList.toggle('train', TRAIN);
+    const b = document.getElementById('btnTrain');
+    if (b) b.textContent = 'Training: ' + (TRAIN ? 'on' : 'off');
+    if (b) b.classList.toggle('active', TRAIN);
+  }
+
+  function paintMarks() {
+    document.querySelectorAll('.lab-ok, .lab-bad').forEach(e => e.classList.remove('lab-ok', 'lab-bad'));
+    for (const el of document.querySelectorAll('[data-tr]')) {
+      const start = el.getAttribute('data-tr').split(':')[1];
+      const m = MARKS[start];
+      if (!m) continue;
+      const row = el.closest('.node, .link');
+      if (row) row.classList.add(m.verdict === 'bad' ? 'lab-bad' : 'lab-ok');
+      const inp = el.querySelector('input');
+      if (inp && m.note) { inp.value = m.note; inp.classList.add('on'); }
+    }
+  }
+
+  window.__label = (kind, start, end, verdict, note, lat, lon) => {
+    if (!A || !A.setLabel) return;
+    if (verdict === 'bad' && !note) {
+      // Ohne Notiz ist "falsch" wenig wert — Feld oeffnen und warten.
+      const el = document.querySelector('[data-tr="' + kind + ':' + start + ':' + end + '"] input');
+      if (el) { el.classList.add('on'); el.focus(); }
+      MARKS[start] = { verdict: 'bad', note: '' };
+      A.setLabel(String(start), String(end), kind, 'bad', '', String(lat), String(lon));
+      paintMarks();
+      return;
+    }
+    if (note === undefined) {
+      A.setLabel(String(start), String(end), kind, '', '', String(lat), String(lon));
+      delete MARKS[start];
+    } else {
+      A.setLabel(String(start), String(end), kind, verdict, note, String(lat), String(lon));
+      MARKS[start] = { verdict, note };
+    }
+    paintMarks();
+  };
+
+  function loadMarks() {
+    try {
+      if (!A || !A.dayLabels) return;
+      const d = currentDate || new Date();
+      MARKS = JSON.parse(A.dayLabels(d.getFullYear(), d.getMonth(), d.getDate())) || {};
+    } catch (e) {
+      // Ein Fehler beim Laden der Marken darf die Tagesliste nie verhindern.
+      MARKS = {};
+    }
+  }
+
+  // Die Verdrahtung steht weiter unten bei den übrigen Knöpfen — hier ist `wire`
+  // noch nicht deklariert (ReferenceError beim Start, Tagesliste blieb leer).
+
   function drawMap(path) {
     const cv = $('map'), dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = cv.clientWidth, h = cv.clientHeight;
@@ -884,7 +964,12 @@
         <div class="what">
           <div class="name"><span class="nmTxt">${esc(it.name)}</span><span class="pen">&#9998;</span>${star}${conf ? '' : '<span class="unconf">unconfirmed</span>'}
             <span class="linkBtn" role="button" tabindex="0" title="Link with another entry"
-              onclick="event.stopPropagation(); window.__link('stop', ${it.start}, ${it.lat}, ${it.lon}, '${nm}')">${ICON_LINK}</span></div>
+              onclick="event.stopPropagation(); window.__link('stop', ${it.start}, ${it.lat}, ${it.lon}, '${nm}')">${ICON_LINK}</span>
+            <span class="tr" data-tr="stop:${it.start}:${it.end}">
+              <button class="ok" onclick="event.stopPropagation(); window.__label('stop',${it.start},${it.end},'ok','','${it.lat}','${it.lon}')">richtig</button>
+              <button class="bad" onclick="event.stopPropagation(); window.__label('stop',${it.start},${it.end},'bad','','${it.lat}','${it.lon}')">falsch</button>
+              <input type="text" placeholder="was stattdessen?" onchange="window.__label('stop',${it.start},${it.end},'bad',this.value,'${it.lat}','${it.lon}')">
+            </span>
           <div class="line">${hhmm(it.start)} – ${open ? 'now' : hhmm(it.end)} · ${dur(Math.round((it.end - it.start)/1000))}${it.visits > 1 ? ' · ' + it.visits + ' visits' : ''}</div>
           <div class="editrow" style="display:none">
             <input class="namein" type="text" value="${val}" placeholder="Name this place" maxlength="40">
@@ -915,6 +1000,11 @@
           ${edited ? '<button class="revert" aria-label="back to automatic">undo</button>' : ''}
           <span class="linkBtn" role="button" tabindex="0" title="Link with another entry"
             onclick="event.stopPropagation(); window.__link('leg', ${it.start}, 0, 0, '${M.label}')">${ICON_LINK}</span>
+          <span class="tr" data-tr="leg:${it.start}:${it.end}">
+            <button class="ok" onclick="event.stopPropagation(); window.__label('leg',${it.start},${it.end},'ok','','0','0')">richtig</button>
+            <button class="bad" onclick="event.stopPropagation(); window.__label('leg',${it.start},${it.end},'bad','','0','0')">falsch</button>
+            <input type="text" placeholder="was stattdessen?" onchange="window.__label('leg',${it.start},${it.end},'bad',this.value,'0','0')">
+          </span>
         </div>
       </div>`;
     }).join('');
@@ -1458,6 +1548,7 @@
     $('btnToggle').className = running ? 'stop' : '';
 
     const chain = d.chain || [];
+    if (TRAIN) loadMarks();
     const moved = chain.reduce((a,i) => a + (i.stop ? 0 : (i.dist || 0)), 0);
     $('distBig').textContent = km(moved);
     const stops = chain.filter(i => i.stop).length;
@@ -1477,6 +1568,7 @@
     // Das Neuzeichnen ersetzt die Liste; die Markierung der ersten Auswahl muss
     // deshalb hier neu gesetzt werden, sonst ist sie nach vier Sekunden weg.
     markArmedAt(linkArmed ? linkArmed.start : null);
+    paintMarks();
     // Ein offenes Namensfeld überlebt das Neuzeichnen: es wird über seinen Schlüssel
     // gesucht und wieder geöffnet, statt auf eine toten Elementreferenz zu zeigen.
     reopenEditor();
@@ -1911,6 +2003,14 @@
   wire('btnZoomOut', () => { view.k = Math.max(0.5, view.k / 1.4); drawMap(lastPath); refineView(); });
   // Auf die eigene Position zoomen: letzter Punkt des Tages, sonst die letzte Ortung
   // des Geraets. Ohne beides bleibt die Karte, wie sie ist.
+  wire('btnTrain', () => {
+    TRAIN = !TRAIN;
+    try { localStorage.setItem('thru.train', TRAIN ? '1' : '0'); } catch (e) { }
+    paintTrain();
+    refresh(true);
+  });
+  wire('btnTrainExport', () => { if (A && A.exportLabels) A.exportLabels(); });
+  paintTrain();
   wire('btnLocate', () => {
     let la = null, lo = null;
     const p = (lastPath && lastPath.length) ? lastPath[lastPath.length - 1] : null;
