@@ -80,6 +80,12 @@ for (const [name, w, h, dpr] of SIZES) {
     if (o) { o.classList.remove('on'); o.hidden = true; o.style.display = 'none'; }
   });
   await page.waitForTimeout(500);
+  // Einstellungen einblenden, damit Orte-Liste und Logger mitgemessen werden.
+  await page.evaluate(() => {
+    const s = document.getElementById('settings');
+    if (s) { s.hidden = false; s.style.display = 'block'; }
+  });
+  await page.waitForTimeout(300);
 
   // Überläufe messen: alles, was breiter ist als sein Behälter oder aus dem Bild ragt.
   const report = await page.evaluate(() => {

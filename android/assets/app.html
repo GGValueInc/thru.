@@ -226,6 +226,30 @@
                       border-radius:999px; padding:1px 6px; letter-spacing:.02em;
                       max-width:100%; flex:0 1 auto; overflow:hidden; text-overflow:ellipsis;
                       white-space:nowrap}
+  /* Orte-Liste: zwei Spalten, die linke darf schrumpfen. Vorher lief die Zeile bei
+     langen Namen über den Rand und der Löschknopf war so groß wie ein Formularfeld. */
+  .favRow{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px;
+          align-items:center; padding:11px 0; border-bottom:1px solid #222A34}
+  .favRow:last-child{border-bottom:0}
+  .fBody{min-width:0}
+  .fName{font-size:14.5px; font-weight:620; color:var(--txt); letter-spacing:-.01em;
+         overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .fMeta{font-size:12px; color:var(--sub); margin-top:2px; white-space:nowrap;
+         overflow:hidden; text-overflow:ellipsis}
+  .fDel{width:30px; height:30px; min-width:30px; padding:0; margin:0; flex:none;
+        border-radius:50%; background:#1B222B; border:1px solid #2C3644;
+        color:#8A97A6; font-size:12px; line-height:28px; text-align:center}
+  .fDel:active{background:#2A1F22; border-color:#6B2E2E; color:#FFC9C9}
+  .favAdd{display:grid; grid-template-columns:minmax(0,1fr) 74px auto; gap:8px; margin-top:10px}
+  .fIn{width:100%; min-width:0; padding:10px 12px; border-radius:11px; font:inherit;
+       font-size:13.5px; background:#0F151C; border:1px solid #2C3644; color:var(--txt)}
+  .fIn::placeholder{color:#6C7A8A}
+  .fIn:focus{outline:1px solid #3A4757; border-color:#3A4757}
+  .fNum{text-align:center}
+  .fAdd{width:auto; margin:0; padding:10px 14px; border-radius:11px; font-size:13.5px;
+        font-weight:600; background:#1E2630; color:#E8EDF2; border:1px solid #3A4654;
+        white-space:nowrap}
+  .fAdd:active{background:#2E3946}
   .editrow{display:flex; gap:6px; margin-top:7px; align-items:center}
   .editrow input{
     flex:1; min-width:0; background:#0F151C; border:1px solid #2C3644; border-radius:9px;
@@ -455,10 +479,12 @@
   <h3 class="secH">Places I care about</h3>
   <p class="hint2">A named place with a radius; the app counts visits and time of the last seven days. Tap the star on a place in the day to add it here.</p>
   <div id="favList"></div>
-  <div style="display:flex; gap:8px; margin-top:8px">
-    <input id="favName" placeholder="Name" style="flex:1; padding:9px 10px; border:1px solid #d8dee9; border-radius:10px; font-size:13px">
-    <input id="favRadius" type="number" value="120" min="30" max="2000" step="10" style="width:84px; padding:9px 10px; border:1px solid #d8dee9; border-radius:10px; font-size:13px">
-    <button class="ghost" id="btnFavAdd" style="flex:none">Add here</button>
+  <!-- Die Zeile war ein Flex ohne Schrumpfgrenze: der Knopf erbte width:100% und schob
+       alles weit über den rechten Rand. Jetzt ein Raster mit klarer Spaltenaufteilung. -->
+  <div class="favAdd">
+    <input id="favName" class="fIn" placeholder="Name">
+    <input id="favRadius" class="fIn fNum" type="number" value="120" min="30" max="2000" step="10">
+    <button class="fAdd" id="btnFavAdd">Add</button>
   </div>
 </div>
 
@@ -1358,10 +1384,13 @@
     box.innerHTML = list.map(f => {
       const h = Math.floor((f.secs || 0) / 3600), m = Math.round(((f.secs || 0) % 3600) / 60);
       const time = h > 0 ? h + ' h ' + m + ' min' : m + ' min';
-      return '<div class="favRow" style="display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #eef1f6">'
-        + '<span style="flex:1"><b>' + esc(f.name) + '</b> <span class="hint2">' + f.radius + ' m</span></span>'
-        + '<span class="hint2">' + f.visits + '× · ' + time + '</span>'
-        + '<button class="ghost" style="flex:none; padding:4px 8px" onclick="window.__favDel(\'' + f.id + '\')">✕</button>'
+      return '<div class="favRow">'
+        + '<div class="fBody">'
+        +   '<div class="fName">' + esc(f.name) + '</div>'
+        +   '<div class="fMeta">' + f.radius + ' m · ' + f.visits + '× · ' + time + '</div>'
+        + '</div>'
+        + '<button class="fDel" aria-label="Remove place" title="Remove"'
+        +   ' onclick="window.__favDel(\'' + f.id + '\')">✕</button>'
         + '</div>';
     }).join('');
   }
