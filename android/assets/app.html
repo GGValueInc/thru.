@@ -295,7 +295,7 @@
 
 <div class="card">
   <div style="display:flex; align-items:center; justify-content:space-between; gap:12px">
-    <div class="big"><span id="distBig">0.0</span> <small>km today</small></div>
+    <div class="big"><span id="distBig">0.0</span> <small id="distLbl">km today</small></div>
     <div style="display:flex; align-items:center; gap:8px; flex:none">
       <div class="pill" id="statePill">off</div>
       <button id="btnToggle" style="width:auto; padding:8px 16px; font-size:13px; margin:0">Start</button>
@@ -362,13 +362,6 @@
   <div id="packAdd" style="display:none"></div>
 </div>
 
-<div class="card">
-  <h3>Training <span class="tiny">· test only</span></h3>
-  <p class="tiny" style="margin:0 0 10px">Mark what the app got right or wrong. The marks stay on
-    this phone and can be exported as a file. This whole section goes away before release.</p>
-  <button class="ghost" id="btnTrain">Training: off</button>
-  <button class="ghost" id="btnTrainExport" style="margin-top:8px">Export training data</button>
-</div>
 
 <div class="card" id="exportCard">
   <h3 class="secH">Export</h3>
@@ -706,66 +699,6 @@
   window.__view = view;   // nur zur Prüfung von Zoom und Ausschnitt
   window.getMAP = () => MAP;
 
-  // ---- Trainer (nur Testphase) -------------------------------------------
-  let TRAIN = false;
-  try { TRAIN = localStorage.getItem('thru.train') === '1'; } catch (e) { }
-  let MARKS = {};            // Startzeit -> {verdict, note}
-
-  function paintTrain() {
-    document.body.classList.toggle('train', TRAIN);
-    const b = document.getElementById('btnTrain');
-    if (b) b.textContent = 'Training: ' + (TRAIN ? 'on' : 'off');
-    if (b) b.classList.toggle('active', TRAIN);
-  }
-
-  function paintMarks() {
-    document.querySelectorAll('.lab-ok, .lab-bad').forEach(e => e.classList.remove('lab-ok', 'lab-bad'));
-    for (const el of document.querySelectorAll('[data-tr]')) {
-      const start = el.getAttribute('data-tr').split(':')[1];
-      const m = MARKS[start];
-      if (!m) continue;
-      const row = el.closest('.node, .link');
-      if (row) row.classList.add(m.verdict === 'bad' ? 'lab-bad' : 'lab-ok');
-      const inp = el.querySelector('input');
-      if (inp && m.note) { inp.value = m.note; inp.classList.add('on'); }
-    }
-  }
-
-  window.__label = (kind, start, end, verdict, note, lat, lon) => {
-    if (!A || !A.setLabel) return;
-    if (verdict === 'bad' && !note) {
-      // Ohne Notiz ist "falsch" wenig wert — Feld oeffnen und warten.
-      const el = document.querySelector('[data-tr="' + kind + ':' + start + ':' + end + '"] input');
-      if (el) { el.classList.add('on'); el.focus(); }
-      MARKS[start] = { verdict: 'bad', note: '' };
-      A.setLabel(String(start), String(end), kind, 'bad', '', String(lat), String(lon));
-      paintMarks();
-      return;
-    }
-    if (note === undefined) {
-      A.setLabel(String(start), String(end), kind, '', '', String(lat), String(lon));
-      delete MARKS[start];
-    } else {
-      A.setLabel(String(start), String(end), kind, verdict, note, String(lat), String(lon));
-      MARKS[start] = { verdict, note };
-    }
-    paintMarks();
-  };
-
-  function loadMarks() {
-    try {
-      if (!A || !A.dayLabels) return;
-      const d = currentDate || new Date();
-      MARKS = JSON.parse(A.dayLabels(d.getFullYear(), d.getMonth(), d.getDate())) || {};
-    } catch (e) {
-      // Ein Fehler beim Laden der Marken darf die Tagesliste nie verhindern.
-      MARKS = {};
-    }
-  }
-
-  // Die Verdrahtung steht weiter unten bei den übrigen Knöpfen — hier ist `wire`
-  // noch nicht deklariert (ReferenceError beim Start, Tagesliste blieb leer).
-
   function drawMap(path) {
     const cv = $('map'), dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = cv.clientWidth, h = cv.clientHeight;
@@ -965,11 +898,6 @@
           <div class="name"><span class="nmTxt">${esc(it.name)}</span><span class="pen">&#9998;</span>${star}${conf ? '' : '<span class="unconf">unconfirmed</span>'}
             <span class="linkBtn" role="button" tabindex="0" title="Link with another entry"
               onclick="event.stopPropagation(); window.__link('stop', ${it.start}, ${it.lat}, ${it.lon}, '${nm}')">${ICON_LINK}</span>
-            <span class="tr" data-tr="stop:${it.start}:${it.end}">
-              <button class="ok" onclick="event.stopPropagation(); window.__label('stop',${it.start},${it.end},'ok','','${it.lat}','${it.lon}')">richtig</button>
-              <button class="bad" onclick="event.stopPropagation(); window.__label('stop',${it.start},${it.end},'bad','','${it.lat}','${it.lon}')">falsch</button>
-              <input type="text" placeholder="was stattdessen?" onchange="window.__label('stop',${it.start},${it.end},'bad',this.value,'${it.lat}','${it.lon}')">
-            </span>
           <div class="line">${hhmm(it.start)} – ${open ? 'now' : hhmm(it.end)} · ${dur(Math.round((it.end - it.start)/1000))}${it.visits > 1 ? ' · ' + it.visits + ' visits' : ''}</div>
           <div class="editrow" style="display:none">
             <input class="namein" type="text" value="${val}" placeholder="Name this place" maxlength="40">
@@ -1000,11 +928,6 @@
           ${edited ? '<button class="revert" aria-label="back to automatic">undo</button>' : ''}
           <span class="linkBtn" role="button" tabindex="0" title="Link with another entry"
             onclick="event.stopPropagation(); window.__link('leg', ${it.start}, 0, 0, '${M.label}')">${ICON_LINK}</span>
-          <span class="tr" data-tr="leg:${it.start}:${it.end}">
-            <button class="ok" onclick="event.stopPropagation(); window.__label('leg',${it.start},${it.end},'ok','','0','0')">richtig</button>
-            <button class="bad" onclick="event.stopPropagation(); window.__label('leg',${it.start},${it.end},'bad','','0','0')">falsch</button>
-            <input type="text" placeholder="was stattdessen?" onchange="window.__label('leg',${it.start},${it.end},'bad',this.value,'0','0')">
-          </span>
         </div>
       </div>`;
     }).join('');
@@ -1548,9 +1471,18 @@
     $('btnToggle').className = running ? 'stop' : '';
 
     const chain = d.chain || [];
-    if (TRAIN) loadMarks();
     const moved = chain.reduce((a,i) => a + (i.stop ? 0 : (i.dist || 0)), 0);
     $('distBig').textContent = km(moved);
+    // Die Beschriftung richtet sich nach dem Tag: "today" stand auch bei gestern da.
+    const lblEl = $('distLbl');
+    if (lblEl) {
+      const t = new Date(); t.setHours(0, 0, 0, 0);
+      const d = currentDate ? new Date(currentDate) : new Date();
+      d.setHours(0, 0, 0, 0);
+      const diff = Math.round((t - d) / 86400000);
+      lblEl.textContent = 'km ' + (diff === 0 ? 'today' : diff === 1 ? 'yesterday'
+        : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }));
+    }
     const stops = chain.filter(i => i.stop).length;
     const trips = chain.length - stops;
     let stSum = 0, stAny = false;
@@ -1568,7 +1500,6 @@
     // Das Neuzeichnen ersetzt die Liste; die Markierung der ersten Auswahl muss
     // deshalb hier neu gesetzt werden, sonst ist sie nach vier Sekunden weg.
     markArmedAt(linkArmed ? linkArmed.start : null);
-    paintMarks();
     // Ein offenes Namensfeld überlebt das Neuzeichnen: es wird über seinen Schlüssel
     // gesucht und wieder geöffnet, statt auf eine toten Elementreferenz zu zeigen.
     reopenEditor();
@@ -2003,14 +1934,6 @@
   wire('btnZoomOut', () => { view.k = Math.max(0.5, view.k / 1.4); drawMap(lastPath); refineView(); });
   // Auf die eigene Position zoomen: letzter Punkt des Tages, sonst die letzte Ortung
   // des Geraets. Ohne beides bleibt die Karte, wie sie ist.
-  wire('btnTrain', () => {
-    TRAIN = !TRAIN;
-    try { localStorage.setItem('thru.train', TRAIN ? '1' : '0'); } catch (e) { }
-    paintTrain();
-    refresh(true);
-  });
-  wire('btnTrainExport', () => { if (A && A.exportLabels) A.exportLabels(); });
-  paintTrain();
   wire('btnLocate', () => {
     let la = null, lo = null;
     const p = (lastPath && lastPath.length) ? lastPath[lastPath.length - 1] : null;
