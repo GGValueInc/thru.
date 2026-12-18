@@ -13,7 +13,7 @@
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html{color-scheme:dark}
-  html,body{margin:0;height:100%}
+  html,body{margin:0;height:100%;overflow-x:hidden}
   ::-webkit-scrollbar{width:0;height:0}
   body{
     background:var(--bg); color:var(--txt);
@@ -22,7 +22,8 @@
   }
   h1{font-size:21px; font-weight:650; margin:0}
   .sub{color:var(--sub); font-size:13px; margin:2px 0 0}
-  .top{display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:18px}
+  .top{display:flex; align-items:flex-start; justify-content:space-between; gap:10px;
+       margin-bottom:18px; flex-wrap:wrap; min-width:0}
   .banner{margin:0 0 4px; padding:11px 14px; border-radius:12px; font-size:12.5px; line-height:1.45;
           background:#3A1D1D; color:#FFC9C9; border:1px solid #6B2E2E}
   .banner.warn{background:#33280E; color:#F2C14E; border-color:#5A4718}
@@ -33,6 +34,12 @@
   }
   .pill.on{color:#08210F; background:var(--acc); border-color:var(--acc); font-weight:650}
   .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px}
+  .sumRow{display:flex; align-items:center; justify-content:space-between; gap:12px;
+          flex-wrap:wrap; min-width:0}
+  .sumRow .big{min-width:0}
+  .sumRight{display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+            justify-content:flex-end; min-width:0}
+  .sumRight #btnToggle{width:auto; flex:0 1 auto; max-width:100%}
   .big{font-size:40px; font-weight:680; letter-spacing:-1px; line-height:1.05}
   .big small{font-size:15px; font-weight:500; color:var(--sub); letter-spacing:0}
   .row{display:flex; gap:16px; align-items:baseline; margin-top:10px; flex-wrap:wrap}
@@ -58,6 +65,25 @@
   body.train .tr input.on{display:inline-block}
   .node.lab-bad, .link.lab-bad{background:rgba(242,85,90,.10); border-radius:10px}
   .node.lab-ok, .link.lab-ok{background:rgba(91,228,155,.07); border-radius:10px}
+  /* Feste Groessenstaffel statt Zufall: unter 360 dp wird alles eine Spur kleiner,
+     damit Name, Zeit und Werte auch auf 720x1280 nebeneinander passen. */
+  @media (max-width:380px){
+    .top{gap:8px}
+    #logo{font-size:20px}
+    .topRight #btnToggle{padding:7px 11px; font-size:13px}
+    .big{font-size:34px}
+  }
+  @media (max-width:359px){
+    body{padding:16px 12px 32px; font-size:14px}
+    .node .circ{width:40px; height:40px}
+    .node .name{font-size:14px}
+    .node .line, .link .txt{font-size:11.5px}
+    .link .rail{width:38px}
+    #chain{gap:4px}
+  }
+  @media (min-width:600px){
+    body{max-width:560px}
+  }
   button{
     width:100%; border:0; border-radius:14px; padding:15px 16px; font-size:16px;
     font-weight:650; color:#08210F; background:var(--acc); font-family:inherit;
@@ -76,6 +102,7 @@
   .revert{width:auto; background:#1B222C; border:1px solid #2C3644; border-radius:7px;
                color:#98A4B2; font-size:11px; font-weight:600; padding:4px 7px; margin:0}
   .modesel{
+    flex:0 1 auto; min-width:0; max-width:100%;
     appearance:none; -webkit-appearance:none;
     background-color:#151B23; border:1px solid #2C3644; border-radius:999px;
     color:#E8EDF2; font-family:inherit; font-size:12.5px; font-weight:600;
@@ -91,19 +118,36 @@
   .meta{display:flex; gap:16px; margin-top:12px; color:var(--sub); font-size:12.5px; flex-wrap:wrap}
   .meta b{color:var(--txt); font-weight:640; font-variant-numeric:tabular-nums}
   .chain{padding:2px 0}
-  .node{display:flex; align-items:center; gap:13px}
+  /* Die Tagesliste ist eine senkrechte Spalte. Ohne diese Festlegung konnten Zeilen
+     breiter werden als der Bildschirm und die Liste lief seitlich weg. */
+  #chain{display:flex; flex-direction:column; min-width:0}
+  .node{display:grid; grid-template-columns:46px minmax(0,1fr) auto;
+        align-items:center; gap:13px; min-width:0}
   .node .circ{width:46px; height:46px; border-radius:50%; flex:none; display:flex; align-items:center;
               justify-content:center; background:#101720; border:1.5px solid #2E3946; color:#A7B3C0}
-  .node .what{flex:1; min-width:0}
-  .node .name{font-size:15px; font-weight:640; letter-spacing:-.01em}
+  .node .what{min-width:0; overflow:hidden}
+  /* Zeilen dürfen nichts nach außen tragen — auf 360 dp ragten Zeitzeile und
+     Kettensymbol sonst ein paar Pixel über den Rand. */
+  .node, .link{overflow:hidden}
+  .node .line, .link .line{max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  /* width:100% ist entscheidend: ohne sie nimmt die Namenszeile nur die Breite ihres
+     Inhalts an und das Kettensymbol kann trotz flex-wrap nicht nach unten rutschen. */
+  .node .name{font-size:15px; font-weight:640; letter-spacing:-.01em;
+              display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0; max-width:100%}
+  .node .name .nmTxt{min-width:0; overflow-wrap:anywhere; flex:0 1 auto}
   .node .line{color:var(--sub); font-size:12.5px; margin-top:2px}
-  .node .steps{flex:none; text-align:right; font-size:11px; color:var(--sub); line-height:1.25}
+  .node .steps{text-align:right; font-size:11px; color:var(--sub); line-height:1.25; white-space:nowrap}
   .node .steps b{display:block; color:var(--txt); font-size:14px; font-weight:640; font-variant-numeric:tabular-nums}
   .link{display:flex; align-items:stretch; gap:13px; padding:0}
   .link .rail{width:46px; flex:none; display:flex; justify-content:center}
   .link .rail i{display:block; width:3px; border-radius:3px; background:#2E3946}
-  .link .what{flex:1; min-width:0; display:flex; align-items:center; gap:9px; padding:9px 0; flex-wrap:wrap}
-  .link .txt{color:var(--sub); font-size:12.5px}
+  .link{min-width:0}
+  .link .what{flex:1; min-width:0; display:flex; align-items:center; gap:9px; padding:9px 0;
+              flex-wrap:wrap; overflow:hidden}
+  /* Ohne min-width:0 und Umbruch im Text schob eine lange Zeile wie
+     "171.8 km · 5 h 43 min · 0 steps · 2 parts" den Eintrag ueber den Rand. */
+  .link .txt{color:var(--sub); font-size:12.5px; min-width:0; flex:0 1 auto;
+             overflow-wrap:anywhere}
   .link .txt b{color:var(--txt); font-weight:600}
   .link.part{padding:0}
   .link.part .what{padding:7px 0}
@@ -158,10 +202,9 @@
   /* Kettenglied: gleiche Groesse wie Stift und Stern, gruen im Verknuepfungsmodus */
   /* Das Symbol war 11 px gross und damit auf dem Geraet praktisch nicht zu treffen —
      die Trefferflaeche wird auf Daumengroesse erweitert, ohne das Layout zu verschieben. */
-  .linkBtn{color:#4C5866; font-size:11px; line-height:1; margin-left:4px; cursor:pointer;
+  .linkBtn{color:#4C5866; font-size:11px; line-height:1; margin-left:2px; cursor:pointer;
            display:inline-flex; vertical-align:-2px; align-items:center; justify-content:center;
-           min-width:40px; min-height:40px; margin-top:-14px; margin-bottom:-14px; margin-right:-14px;
-           padding-left:8px}
+           min-width:34px; min-height:38px; margin:0; padding:0 4px; flex:0 0 auto}
   body.linking .linkBtn{color:var(--acc)}
   /* Im Verknuepfungsmodus bekommt jede Zeile etwas Luft, damit die gruenen Flaechen
      sich nicht beruehren. */
@@ -178,7 +221,9 @@
   .flash{background:rgba(91,228,155,.34) !important; border-radius:10px;
          transition:background .18s ease-out}
   .node .name .unconf{font-size:10px; font-weight:600; color:#F2C14E; border:1px solid #4A3B12;
-                      border-radius:999px; padding:1px 6px; letter-spacing:.02em}
+                      border-radius:999px; padding:1px 6px; letter-spacing:.02em;
+                      max-width:100%; flex:0 1 auto; overflow:hidden; text-overflow:ellipsis;
+                      white-space:nowrap}
   .editrow{display:flex; gap:6px; margin-top:7px; align-items:center}
   .editrow input{
     flex:1; min-width:0; background:#0F151C; border:1px solid #2C3644; border-radius:9px;
@@ -237,9 +282,12 @@
                   background:#1E2630; color:#E8EDF2; border:1px solid #3A4654; font-weight:500;
                   cursor:pointer; -webkit-tap-highlight-color:transparent}
   .navBar .navBtn:active{background:#2E3946}
-  .navBar #dateLabel{flex:1; text-align:center; font-size:15px; font-weight:600; color:#E8EDF2; padding:0 8px; white-space:nowrap}
-  .topRight{display:flex; align-items:center; gap:8px}
-  .topRight #btnToggle{margin:0; padding:8px 14px; font-size:14px; width:auto}
+  .navBar #dateLabel{flex:1; min-width:0; text-align:center; font-size:15px; font-weight:600;
+                     color:#E8EDF2; padding:0 6px; white-space:nowrap; overflow:hidden;
+                     text-overflow:ellipsis}
+  .topRight{display:flex; align-items:center; gap:8px; min-width:0; flex-wrap:wrap}
+  .topRight #btnToggle{margin:0; padding:8px 14px; font-size:14px; width:auto;
+                       max-width:100%; white-space:nowrap}
   .dateHead{display:flex; flex-direction:column; gap:1px}
   #dateTitle{font-size:24px; font-weight:700; letter-spacing:-.02em; margin:0; line-height:1.2}
   .dateSub{font-size:13px; color:var(--sub); margin:0}
@@ -294,11 +342,14 @@
 </div>
 
 <div class="card">
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px">
+  <!-- Diese Zeile ist der Grund fuer den Ueberlauf auf schmalen Geraeten: der rechte
+       Block hatte flex:none, konnte also nicht schrumpfen, und die Zeile durfte nicht
+       umbrechen. Bei 360 dp schob "Stop recording" alles ueber den Rand. -->
+  <div class="sumRow">
     <div class="big"><span id="distBig">0.0</span> <small id="distLbl">km today</small></div>
-    <div style="display:flex; align-items:center; gap:8px; flex:none">
+    <div class="sumRight">
       <div class="pill" id="statePill">off</div>
-      <button id="btnToggle" style="width:auto; padding:8px 16px; font-size:13px; margin:0">Start</button>
+      <button id="btnToggle" style="padding:8px 16px; font-size:13px; margin:0">Start</button>
     </div>
   </div>
   <div class="meta" id="summaryMeta">
