@@ -12,7 +12,7 @@ await p.evaluate(() => {
 });
 
 const r = await p.evaluate(() => {
-  const node = document.querySelector('#chain .node');
+  const node = document.querySelector('#chain .link');
   if (!node) return 'kein .node';
   const walk = (el, depth) => {
     const rect = el.getBoundingClientRect();
