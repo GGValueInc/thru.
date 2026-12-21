@@ -589,12 +589,13 @@ public class Bridge {
     }
 
     /**
-     * Benennt die Aufenthalte. Erst das Verzeichnis, dann die Regel: der längste
-     * Aufenthalt am Tagesrand ist die eigene Wohnung.
+     * Benennt die Aufenthalte über das Ortsverzeichnis und die eigenen Namen.
+     * Die alte Automatik „längster Aufenthalt am Tagesrand ist die eigene Wohnung"
+     * ist raus (Flo, 21.12.): auch ein Aufenthalt von über drei Stunden bei der
+     * Mutter wäre sonst fälschlich als „Home" benannt worden.
      */
     private void nameStops(List<Places.Item> chain) {
         List<Places.Place> poi = places();
-        Places.Stop longest = null;
         for (Places.Item it : chain) {
             if (!it.stop) continue;
             // Ein Aufenthalt, dessen Punkte weit streuen, hat keinen brauchbaren Mittelpunkt:
@@ -603,16 +604,8 @@ public class Bridge {
                 Places.Place near = Places.nearest(poi, it.at.lat, it.at.lon, 40);
                 if (near != null) { it.at.name = near.name; it.at.kind = near.kind; }
             }
-            if (longest == null || it.at.durMs() > longest.durMs()) longest = it.at;
         }
-        if (longest == null) return;
-        boolean edge = chain.get(0).stop ? chain.get(0).at == longest
-                : (chain.get(chain.size() - 1).stop && chain.get(chain.size() - 1).at == longest);
-        if ((longest.name == null || longest.name.isEmpty()) && longest.durMs() >= 3 * 3600000L && edge) {
-            longest.name = "Home";
-            longest.kind = "home";
-        }
-        // Eigene Namen schlagen Verzeichnis und Regel: was der Nutzer einmal
+        // Eigene Namen schlagen das Verzeichnis: was der Nutzer einmal
         // benannt hat, bleibt so — auch ein selbst vergebenes „Home".
         List<String[]> mine = db.places();
         for (Places.Item it : chain) {
@@ -1368,9 +1361,12 @@ public class Bridge {
 
     /** Fahrten tragen keine Schritte (Flo, 21.12.). Der Zähler ihres Zeitraums
      *  wandert in den nächsten Bewegungsabschnitt oder Aufenthaltsort; ist daneben
-     *  keiner, in den vorherigen Aufenthaltsort. Lücken und Stand bleiben unberührt. */
-    private static void moveDriveSteps(java.util.List<org.json.JSONObject> items,
+     *  keiner, in den vorherigen Aufenthaltsort. Lücken und Stand bleiben unberührt.
+     *  Liefert die Schrittzahl zielloser Fahrten — sie entfallen aus der Ausgabe und
+     *  werden der zugeordneten Summe entzogen (F3, „Rest zählt als unzugeordnet“). */
+    private static long moveDriveSteps(java.util.List<org.json.JSONObject> items,
                                       java.util.List<Long> raw) {
+        long dropped = 0;
         for (int i = 0; i < items.size(); i++) {
             org.json.JSONObject it = items.get(i);
             String m = it.optString("mode", "");
@@ -1381,18 +1377,27 @@ public class Bridge {
             for (int j = i + 1; j < items.size(); j++) {
                 org.json.JSONObject o = items.get(j);
                 String mj = o.optString("mode", "");
-                if (Seg.WALK.equals(mj) || Seg.RUN.equals(mj) || o.optBoolean("stop", false)) {
+                if (Seg.WALK.equals(mj) || Seg.RUN.equals(mj) || o.optInt("stop", 0) != 0) {
                     target = j;
                     break;
                 }
             }
             if (target < 0) {
                 for (int j = i - 1; j >= 0; j--) {
-                    if (items.get(j).optBoolean("stop", false)) { target = j; break; }
+                    if (items.get(j).optInt("stop", 0) != 0) { target = j; break; }
                 }
             }
             if (target < 0) {
                 Log.w("DAY", "drive steps without target: " + s + " at " + it.optLong("start"));
+                // F3: Ziellos heißt trotzdem null Schritte auf der Fahrt — der Rest
+                // zählt als unzugeordnet (Aufrufstelle zieht ihn aus daySteps heraus).
+                dropped += s;
+                try {
+                    it.put("steps", 0);
+                    raw.set(i, 0L);
+                } catch (org.json.JSONException e) {
+                    Log.w("DAY", "moveDriveSteps failed: " + e);
+                }
                 continue;
             }
             try {
@@ -1404,6 +1409,7 @@ public class Bridge {
                 Log.w("DAY", "moveDriveSteps failed: " + e);
             }
         }
+        return dropped;
     }
 
     private String dayJsonUnsafe(int year, int month, int dayOfMonth) {
@@ -1538,6 +1544,9 @@ public class Bridge {
                 if (ge - gs >= 1000) {
                     long s = stepsBetween(gs, ge);
                     if (s > 0) {
+                        // Lücken-Schritte gehören in die zugeordnete Basis (F2): sonst
+                        // liegt die Ausgabensumme über dem Health-Connect-Aggregat.
+                        daySteps += s;
                         org.json.JSONObject g = new org.json.JSONObject();
                         g.put("stop", 0);
                         g.put("mode", "unknown");
@@ -1556,7 +1565,12 @@ public class Bridge {
                 }
                 k++;
             }
-            moveDriveSteps(chainList, rawSteps);
+            long dropped = moveDriveSteps(chainList, rawSteps);
+            if (dropped > 0) {
+                // Ziellose Fahrten tragen ihre Schritte nirgends mehr (F3): sie
+                // entfallen aus der zugeordneten Basis und erscheinen im Rest.
+                daySteps -= dropped;
+            }
             org.json.JSONArray chainArr = new org.json.JSONArray();
             for (org.json.JSONObject j : chainList) chainArr.put(j);
             // Skalierung: Rohdaten können Doppelzählungen enthalten, deshalb

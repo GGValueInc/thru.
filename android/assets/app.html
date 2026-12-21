@@ -1000,7 +1000,9 @@
       const edited = p.auto && p.auto !== p.mode;
       const gap = p.gap ? '<span style="font-size:10px;color:#8A94A6">no GPS</span> ' : '';
       const linkBtn = gap ? '' : '<span class="linkBtn" role="button" tabindex="0" title="Link with another entry" onclick="event.stopPropagation(); window.__link(\'leg\', ' + it.start + ', 0, 0, \'' + M.label + '\')">' + ICON_LINK + '</span>';
-      let tail = (it.steps >= 0) ? ' · ' + nf(it.steps) + ' steps' : '';
+      // Flo, 21.12. (F4): Fahrzeugzeilen zeigen keinen Schrittswert mehr.
+      const vehicle = (p.mode === 'drive' || p.mode === 'cycle');
+      let tail = (it.steps >= 0 && !vehicle) ? ' · ' + nf(it.steps) + ' steps' : '';
       if (pieces > 1) tail += ' · ' + pieces + ' parts';
       return `<div class="link${i ? ' part' : ''}" data-start="${p.start}" data-end="${p.end}">
         <div class="rail"><i style="background:${M.color}"></i></div>
