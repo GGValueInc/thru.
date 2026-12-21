@@ -6,12 +6,31 @@
 <title>Timeline</title>
 <style>
   :root{
+    /* Farbwelt bleibt unverändert: dunkel, ein Akzent, keine Verläufe. */
     --bg:#0E1116; --card:#161B22; --line:#232B36;
     --txt:#E8EDF2; --sub:#8A96A6; --acc:#5BE49B;
+
+    /* Typografie-Skala nach Material 3, aber in unserer Groessenordnung:
+       die App bleibt leise, die Sprünge sind kleiner als im Expressive-Standard. */
+    --t-display:44px; --t-headline:22px; --t-title:17px;
+    --t-body:14.5px; --t-label:12px; --t-caption:11px;
+
+    /* Abstands-Raster in Vierteln von 4 dp — dadurch sitzt alles auf einem Raster. */
+    --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-6:24px; --s-8:32px;
+
+    /* Radien-Skala: drei Stufen reichen, statt überall Einzelwerte. */
+    --r-s:12px; --r-m:16px; --r-l:24px; --r-full:999px;
+
+    /* Bewegung: kurz und gerichtet. Kein Überschwingen — das waere lauter
+       als die Oberflaeche selbst. */
+    --ease:cubic-bezier(.2,0,0,1); --dur-1:120ms; --dur-2:180ms;
     --walk:#5BE49B; --run:#F2C14E; --cycle:#56CCF2; --drive:#B08BFF;
     --still:#5B6675; --unknown:#3A424E;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  /* Sichtbarer Fokus fuer Tastatur und TalkBack — Standard, den die App bisher
+     nicht hatte. Nur bei Tastaturbedienung, damit Tippen nichts aufblitzen laesst. */
+  :focus-visible{outline:2px solid var(--acc); outline-offset:2px; border-radius:var(--r-s)}
   html{color-scheme:dark}
   html,body{margin:0;height:100%;overflow-x:hidden}
   ::-webkit-scrollbar{width:0;height:0}
@@ -33,7 +52,8 @@
     font-size:12px; color:var(--sub); white-space:nowrap
   }
   .pill.on{color:#08210F; background:var(--acc); border-color:var(--acc); font-weight:650}
-  .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--r-m);
+        padding:var(--s-4); margin-bottom:var(--s-3)}
   .sumRow{display:flex; align-items:center; justify-content:space-between; gap:12px;
           flex-wrap:wrap; min-width:0}
   .sumRow .big{min-width:0}
@@ -85,11 +105,16 @@
     body{max-width:560px}
   }
   button{
-    width:100%; border:0; border-radius:14px; padding:15px 16px; font-size:16px;
+    width:100%; border:0; border-radius:var(--r-m); padding:15px 16px; font-size:16px;
     font-weight:650; color:#08210F; background:var(--acc); font-family:inherit;
+    /* Touch-Ziel nie unter 48 dp — Material-Standard, hier als Mindesthoehe. */
+    min-height:48px;
+    transition:background var(--dur-1) var(--ease), border-radius var(--dur-2) var(--ease);
   }
+  button:active{filter:brightness(.94)}
   button.stop{background:#F2555A; color:#2A0507}
-  button.ghost{background:transparent; color:var(--sub); border:1px solid var(--line); font-weight:500; font-size:14px; padding:12px}
+  button.ghost{background:transparent; color:var(--sub); border:1px solid var(--line);
+               font-weight:500; font-size:var(--t-body); padding:12px; min-height:48px}
   /* Aktiv markiert wird im App-Gruen (Flo, 17.12. — Blau kommt im Design nicht vor). */
   button.ghost.active{background:var(--acc); color:#0B1410; border-color:var(--acc); font-weight:600}
   button.ghost.active:hover{filter:brightness(1.05)}
@@ -102,7 +127,7 @@
   .revert{width:auto; background:#1B222C; border:1px solid #2C3644; border-radius:7px;
                color:#98A4B2; font-size:11px; font-weight:600; padding:4px 7px; margin:0}
   .modesel{
-    flex:0 1 auto; min-width:0; max-width:100%;
+    flex:0 1 auto; min-width:0; max-width:100%; min-height:44px;
     appearance:none; -webkit-appearance:none;
     background-color:#151B23; border:1px solid #2C3644; border-radius:999px;
     color:#E8EDF2; font-family:inherit; font-size:12.5px; font-weight:600;
@@ -122,7 +147,7 @@
      breiter werden als der Bildschirm und die Liste lief seitlich weg. */
   #chain{display:flex; flex-direction:column; align-items:stretch; min-width:0}
   .node{display:grid; grid-template-columns:46px minmax(0,1fr) minmax(0,86px);
-        align-items:center; gap:13px; min-width:0}
+        align-items:center; gap:13px; min-width:0; min-height:48px}
   .node .circ{width:46px; height:46px; border-radius:50%; flex:none; display:flex; align-items:center;
               justify-content:center; background:#101720; border:1.5px solid #2E3946; color:#A7B3C0}
   .node .what{min-width:0; overflow:hidden}
@@ -194,17 +219,40 @@
   .diag button{flex:1 1 40%; margin:0; padding:11px 6px; font-size:12.5px; font-weight:600;
                background:#232C38; color:#E8EDF2; border:1px solid #2C3644; border-radius:10px}
   .diag button#btnLogClear{background:transparent; color:#98A4B2; font-weight:500}
+  /* Zeile fuer die Zeitraum-Auswahl: gleiche Höhe wie ein Knopf, ruhig gehalten. */
+  .logRangeRow{display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
+               gap:10px; margin:2px 0 10px}
+  .logRangeRow label{font-size:12px; color:var(--sub); font-weight:600;
+                     letter-spacing:.02em; text-transform:uppercase}
+  .logRangeRow select{
+    width:100%; min-width:0; min-height:44px; padding:0 12px; font:inherit;
+    font-size:var(--t-body); color:var(--txt); background:#151B23;
+    border:1px solid var(--outline); border-radius:var(--r-s);
+    appearance:none; -webkit-appearance:none;
+    background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),
+                     linear-gradient(135deg,var(--sub) 50%,transparent 50%);
+    background-position:calc(100% - 18px) 19px, calc(100% - 13px) 19px;
+    background-size:5px 5px, 5px 5px; background-repeat:no-repeat;
+  }
+  .logRangeRow select:focus{outline:2px solid var(--acc); outline-offset:2px}
   .diag .hint{color:#7E8A99; font-size:11px; line-height:1.5; margin:10px 0 0}
   /* Ortsname ändern */
   .node .name{display:flex; align-items:center; gap:7px; flex-wrap:wrap; cursor:pointer}
-  .node .name .pen{color:#4C5866; font-size:11px; line-height:1}
+  .node .name .pen{color:#4C5866; font-size:11px; line-height:1; position:relative}
+  /* Material verlangt 48 dp Trefferflaeche. Die Symbole bleiben so klein wie sie
+     aussehen sollen, das Polster vergroessert nur die Flaeche zum Treffen. */
+  .node .name .pen::after, .node .name .favStar::after{
+    content:""; position:absolute; inset:-13px -2px; border-radius:var(--r-s)}
+  .linkBtn::after{content:""; position:absolute; inset:-9px -1px; border-radius:var(--r-s)}
   /* Lesezeichen: gleiche Groesse und Farbe wie der Stift, gelb wenn gesichert */
-  .node .name .favStar{color:#4C5866; font-size:11px; line-height:1; margin-left:3px; cursor:pointer}
+  .node .name .favStar{color:#4C5866; font-size:11px; line-height:1; margin-left:3px;
+                       cursor:pointer; position:relative}
   .node .name .favStar.on{color:var(--run)}
   /* Kettenglied: gleiche Groesse wie Stift und Stern, gruen im Verknuepfungsmodus */
   /* Das Symbol war 11 px gross und damit auf dem Geraet praktisch nicht zu treffen —
      die Trefferflaeche wird auf Daumengroesse erweitert, ohne das Layout zu verschieben. */
   .linkBtn{color:#4C5866; font-size:11px; line-height:1; margin-left:2px; cursor:pointer;
+           position:relative;
            display:inline-flex; vertical-align:-2px; align-items:center; justify-content:center;
            min-width:34px; min-height:38px; margin:0; padding:0 4px; flex:0 0 auto}
   body.linking .linkBtn{color:var(--acc)}
@@ -236,9 +284,13 @@
          overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .fMeta{font-size:12px; color:var(--sub); margin-top:2px; white-space:nowrap;
          overflow:hidden; text-overflow:ellipsis}
+  /* Optisch bleibt der Knopf klein, die Flaeche zum Treffen ist 44 px gross:
+     Material verlangt mindestens 48 dp, hier ueber ein unsichtbares Polster. */
   .fDel{width:30px; height:30px; min-width:30px; padding:0; margin:0; flex:none;
         border-radius:50%; background:#1B222B; border:1px solid #2C3644;
-        color:#8A97A6; font-size:12px; line-height:28px; text-align:center}
+        color:#8A97A6; font-size:12px; line-height:28px; text-align:center;
+        position:relative}
+  .fDel::after{content:""; position:absolute; inset:-7px; border-radius:50%}
   .fDel:active{background:#2A1F22; border-color:#6B2E2E; color:#FFC9C9}
   .favAdd{display:grid; grid-template-columns:minmax(0,1fr) 74px auto; gap:8px; margin-top:10px}
   .fIn{width:100%; min-width:0; padding:10px 12px; border-radius:11px; font:inherit;
@@ -491,6 +543,18 @@
 <div class="diag" id="diagCard">
   <h3>Logger</h3>
   <div id="diagLines"></div>
+  <!-- Zeitraum fuer den Versand: beim Melden eines Problems interessiert meist nur
+       die letzte Stunde, nicht das ganze Protokoll. -->
+  <div class="logRangeRow">
+    <label for="logRange">Zeitraum</label>
+    <select id="logRange">
+      <option value="1h">letzte Stunde</option>
+      <option value="6h">letzte 6 Stunden</option>
+      <option value="24h" selected>letzte 24 Stunden</option>
+      <option value="7d">letzte 7 Tage</option>
+      <option value="all">alles</option>
+    </select>
+  </div>
   <div class="btns">
     <button id="btnLog">Send log</button>
     <button id="btnBattery">Turn off</button>
@@ -1801,7 +1865,9 @@
 
   $('btnLog').onclick = () => {
     if (!A || !A.shareLog) { alert('Only works in the app.'); return; }
-    A.shareLog();
+    // Der gewaehlte Zeitraum geht mit; die App filtert danach die Zeilen.
+    const sel = $('logRange');
+    A.shareLog(sel ? sel.value : 'all');
   };
 
   $('btnLogClear').onclick = () => {
@@ -1906,7 +1972,8 @@
 
   // ---- Kalender und Menue (14.12., innerhalb der Kapsel: nur hier sind $, A,
   // currentDate, render und read sichtbar) ----
-  window.ThruLog = () => { try { if (A && A.shareLog) A.shareLog(); } catch (e) { } };
+  // Notfall-Link unter der Liste: schickt immer alles, unabhaengig von der Auswahl.
+  window.ThruLog = () => { try { if (A && A.shareLog) A.shareLog('all'); } catch (e) { } };
   window.ThruImport = () => { try { if (A && A.importFiles) A.importFiles(); } catch (e) { } };
 
   function groupChain(chain) {

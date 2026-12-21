@@ -370,16 +370,41 @@ public class Bridge {
         Log.clear();
     }
 
+    /**
+     * Liefert das gefilterte Protokoll als Text, ohne Teilen-Dialog.
+     * Fuer die Pruefung am Geraet: so laesst sich nachsehen, welche Zeilen eine
+     * Auswahl tatsaechlich enthaelt.
+     */
+    @JavascriptInterface
+    public String logRange(String range) {
+        return Log.since(ageOf(range));
+    }
+
+    /** Uebersetzt die Auswahl aus dem Dropdown in ein Zeitfenster. */
+    private static long ageOf(String range) {
+        if (range == null) return 0;
+        switch (range) {
+            case "1h":  return 60L * 60 * 1000;
+            case "6h":  return 6L * 60 * 60 * 1000;
+            case "24h": return 24L * 60 * 60 * 1000;
+            case "7d":  return 7L * 24 * 60 * 60 * 1000;
+            default:    return 0;      // "all"
+        }
+    }
+
     /** Öffnet das Teilen-Menü mit dem Protokoll als Textdatei (seit 14.12.). */
     @JavascriptInterface
-    public void shareLog() {
+    public void shareLog(String range) {
         if (!(ctx instanceof Activity)) return;
         final Activity act = (Activity) ctx;
-        final String text = "thru. log " + Log.stamp() + " (" + Log.size() + " bytes)\n\n"
-                + Log.tail(200000);
-        // Der Name traegt Datum und Uhrzeit: sonst heisst jede Datei gleich und beim
-        // Teilen landet immer die aelteste aus dem Download-Ordner beim Empfaenger.
-        final String name = "thru-log-" + Log.stamp().replace(' ', '_').replace(':', '-') + ".txt";
+        final long age = ageOf(range);
+        final String body = Log.since(age);
+        final String text = "thru. log " + Log.stamp() + " · Zeitraum: " + Log.span(age)
+                + " · Datei: " + Log.size() + " Bytes\n\n" + body;
+        // Der Name traegt Datum, Uhrzeit und Zeitraum: sonst heisst jede Datei gleich
+        // und beim Teilen landet immer die aelteste beim Empfaenger.
+        final String name = "thru-log-" + Log.stamp().replace(' ', '_').replace(':', '-')
+                + "-" + range + ".txt";
         // Als Datei teilen, nicht als Textblock: sonst landet der Log als Chatblase
         // in Telegram und flutet das Kontextfenster des Auswertenden.
         boolean fileOk = false;
