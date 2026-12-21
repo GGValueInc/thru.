@@ -1428,7 +1428,7 @@ public class Bridge {
             }
             o.put("segments", segArr);
 
-            org.json.JSONArray chainArr = new org.json.JSONArray();
+            java.util.List<org.json.JSONObject> chainList = new java.util.ArrayList<>();
             long daySteps = 0;
             java.util.List<Long> rawSteps = new java.util.ArrayList<>();
             for (Places.Item it : chain) {
@@ -1456,12 +1456,18 @@ public class Bridge {
                     j.put("start", it.leg.start);
                     j.put("end", it.leg.end);
                     j.put("dist", Math.round(it.leg.dist));
-                    // Schritte entstehen nur zu Fuß: im Auto oder auf dem Rad ist der
-                    // Zähler des Systems zwar aktiv, aber die Bewegung gehört nicht zum
-                    // Weg. Vorher bekam jede Fahrt die Tagessumme anteilig ab (Review N7).
+                    // Schritte kommen aus dem Zähler des Systems für den Zeitraum des
+                    // Abschnitts. Review N7 hieße: keine Schritte bei Auto oder Rad.
+                    // Aufgehoben, weil der Zeitraum den Abschnitt deckt und die
+                    // Distanz getrennt bleibt — die Schritte sind echte Schritte,
+                    // auch ohne GPS-Signal oder bei Stand zwischen zwei Wegen.
                     long s = stepsBetween(it.leg.start, it.leg.end);
-                    if (s < 0 || (!Seg.WALK.equals(mode) && !Seg.RUN.equals(mode))) s = 0;
-                    daySteps += s;
+                    // Schritte werden dem Abschnitt mit seinem Zeitraum zugeordnet,
+                    // auch bei Stand oder unklarem Modus: dort kann Gehen ohne GPS-
+                    // Signal vorliegen, der Zähler zählt es trotzdem. Auto und Rad
+                    // sind keine Ausnahme mehr — die Distanz bleibt der Weg, die
+                    // Schritte sind der Zähler des Systems für diesen Zeitraum.
+                    daySteps += s >= 0 ? s : 0;
                     rawSteps.add(s);
                     j.put("steps", s);
                     org.json.JSONArray parts = new org.json.JSONArray();
@@ -1478,13 +1484,46 @@ public class Bridge {
                     }
                     j.put("parts", parts);
                 }
-                chainArr.put(j);
+                chainList.add(j);
             }
+            // Zeiträume zwischen zwei Einträgen, die der Zähler Schritte enthalten
+            // hat, werden als eigener Eintrag angehängt (gap): Die Kette kennt
+            // Orte und Wege, die Zeit dazwischen wäre sonst schlicht weg und die
+            // Schritte unzugeordnet. Der Zeitraum bleibt sichtbar.
+            long dayEndMs = to.getTimeInMillis();
+            int k = 0;
+            while (k < chainList.size()) {
+                long gs = chainList.get(k).getLong("end");
+                long ge = (k + 1 < chainList.size()) ? chainList.get(k + 1).getLong("start") : dayEndMs;
+                if (ge - gs >= 1000) {
+                    long s = stepsBetween(gs, ge);
+                    if (s > 0) {
+                        org.json.JSONObject g = new org.json.JSONObject();
+                        g.put("stop", 0);
+                        g.put("mode", "unknown");
+                        g.put("auto", "unknown");
+                        g.put("start", gs);
+                        g.put("end", ge);
+                        g.put("dist", 0);
+                        g.put("steps", s);
+                        g.put("parts", new org.json.JSONArray());
+                        g.put("gap", 1);
+                        chainList.add(k + 1, g);
+                        rawSteps.add(k + 1, s);
+                        k += 2;
+                        continue;
+                    }
+                }
+                k++;
+            }
+            org.json.JSONArray chainArr = new org.json.JSONArray();
+            for (org.json.JSONObject j : chainList) chainArr.put(j);
             // Skalierung: Rohdaten können Doppelzählungen enthalten, deshalb
             // skalieren wir auf die aggregierte (deduplizierte) Gesamtzahl. Verteilt
-            // wird nur auf Aufenthalte und Fußwege — Fahrten tragen keine Schritte.
-            // Liegt das Aggregat ÜBER der zuordenbaren Summe, wird nicht aufgebläht:
-            // der Überschuss ist unzugeordnet und wird als solcher ausgewiesen (N7).
+            // wird auf alle Einträge inklusive der Lücken — die tragen jetzt auch
+            // Schritte. Liegt das Aggregat ÜBER der zuordenbaren Summe, wird nicht
+            // aufgebläht: der Überschuss ist unzugeordnet und wird als solcher
+            // ausgewiesen (N7).
             // Die aggregierte Tagessumme von Health Connect gilt immer für HEUTE.
             // Für einen vergangenen Tag wäre sie falsch (Log 17.12. 15:52: ein alter Tag
             // zeigte 2.816 unzugeordnete Schritte, die zu heute gehörten).
@@ -1497,8 +1536,8 @@ public class Bridge {
                     scale = 1.0;
                 }
                 if (scale < 1.0) {
-                    for (int i = 0; i < chainArr.length(); i++) {
-                        org.json.JSONObject j = chainArr.getJSONObject(i);
+                    for (int i = 0; i < chainList.size(); i++) {
+                        org.json.JSONObject j = chainList.get(i);
                         long raw = rawSteps.get(i);
                         if (raw > 0) j.put("steps", Math.round(raw * scale));
                     }
@@ -1517,7 +1556,7 @@ public class Bridge {
                 lastStepsLog = stepsKey;
                 Log.w("DAY", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date(from.getTimeInMillis()))
                         + " steps " + daySteps + " (unassigned " + unassigned + ", points "
-                        + pts.size() + ") from " + chain.size() + " segments");
+                        + pts.size() + ") from " + chainArr.length() + " entries");
             }
             o.put("chain", chainArr);
             o.put("stepsUnassigned", unassigned);

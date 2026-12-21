@@ -998,16 +998,18 @@
     return parts.map((p, i) => {
       const M = MODES[p.mode] || MODES.unknown;
       const edited = p.auto && p.auto !== p.mode;
+      const gap = p.gap ? '<span style="font-size:10px;color:#8A94A6">no GPS</span> ' : '';
+      const linkBtn = gap ? '' : '<span class="linkBtn" role="button" tabindex="0" title="Link with another entry" onclick="event.stopPropagation(); window.__link(\'leg\', ' + it.start + ', 0, 0, \'' + M.label + '\')">' + ICON_LINK + '</span>';
       let tail = (it.steps >= 0) ? ' · ' + nf(it.steps) + ' steps' : '';
       if (pieces > 1) tail += ' · ' + pieces + ' parts';
       return `<div class="link${i ? ' part' : ''}" data-start="${p.start}" data-end="${p.end}">
         <div class="rail"><i style="background:${M.color}"></i></div>
         <div class="what">
           ${modePill(p.mode)}
+          ${gap}
           <span class="txt">${p.dist ? '<b>' + km(p.dist) + ' km</b> · ' : ''}${dur(Math.round((p.end - p.start)/1000))}${tail}</span>
           ${edited ? '<button class="revert" aria-label="back to automatic">undo</button>' : ''}
-          <span class="linkBtn" role="button" tabindex="0" title="Link with another entry"
-            onclick="event.stopPropagation(); window.__link('leg', ${it.start}, 0, 0, '${M.label}')">${ICON_LINK}</span>
+          ${linkBtn}
         </div>
       </div>`;
     }).join('');
@@ -1567,7 +1569,7 @@
         : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }));
     }
     const stops = chain.filter(i => i.stop).length;
-    const trips = chain.length - stops;
+    const trips = chain.filter(i => !i.stop && !i.gap).length;
     let stSum = 0, stAny = false;
     for (const i of chain) if (i.steps >= 0) { stSum += i.steps; stAny = true; }
     $('mStops').textContent = stops;
