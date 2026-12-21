@@ -61,10 +61,11 @@ public final class Stays {
         return 1.0 / (a * a);
     }
 
-    /** Wie weit darf ein Punkt vom Mittelpunkt liegen, um noch dazuzugehören? */
+    /** Wie weit darf ein Punkt vom Mittelpunkt liegen, um noch dazuzugehören?
+     *  Flo, 21.12.: engerer Klemmbereich — mindestens 20, höchstens 50 Meter. */
     static double radius(Seg.P p, Stay s) {
         double r = 1.2 * accOf(p) + 0.5 * s.meanAcc() + 30;
-        return Math.max(75, Math.min(250, r));
+        return Math.max(20, Math.min(50, r));
     }
 
     static boolean moving(Seg.P p) {
