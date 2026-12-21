@@ -1515,7 +1515,8 @@ public class Bridge {
             String stepsKey = daySteps + "/" + unassigned + "/" + chain.size();
             if (!stepsKey.equals(lastStepsLog)) {
                 lastStepsLog = stepsKey;
-                Log.w("DAY", "steps " + daySteps + " (unassigned " + unassigned + ", points "
+                Log.w("DAY", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date(from.getTimeInMillis()))
+                        + " steps " + daySteps + " (unassigned " + unassigned + ", points "
                         + pts.size() + ") from " + chain.size() + " segments");
             }
             o.put("chain", chainArr);

@@ -21,8 +21,10 @@ import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.Process;
 
 import java.util.ArrayDeque;
 import java.util.Iterator;
@@ -48,7 +50,12 @@ public class TrackService extends Service implements LocationListener, SensorEve
     private long lastGpsGoodMs = 0;
     private boolean gapOpen = false;
     private long lastBeat = 0;
-    private final Handler beat = new Handler(Looper.getMainLooper());
+    /** Beat auf einem eigenen Hintergrund-Thread: Die Oberfläche darf den
+     *  Main-Thread blockieren, ohne dass der Wachhund den Dienst für tot hält
+     *  und ihn alle zehn Minuten unnötig neu startet (Log 18.12.: „no beat for
+     *  188 s“ bei laufendem Dienst). */
+    private HandlerThread beatThread;
+    private Handler beat;
 
     private LocationManager lm;
     private SensorManager sm;
@@ -76,6 +83,11 @@ public class TrackService extends Service implements LocationListener, SensorEve
         db = new Db(this);
         lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        // Beat auf eigenem Thread, damit eine blockierte Oberfläche den
+        // Lebenszeichen-Stand nicht stehen lässt (siehe Feld-Kommentar).
+        beatThread = new HandlerThread("thru-beat", Process.THREAD_PRIORITY_BACKGROUND);
+        beatThread.start();
+        beat = new Handler(beatThread.getLooper());
         db.purge(60);
     }
 
@@ -92,7 +104,6 @@ public class TrackService extends Service implements LocationListener, SensorEve
             startBeat();
             return START_STICKY;
         }
-        Log.w("SVC", "started" + (flags == 0 ? " (fresh)" : " (restarted, flags " + flags + ")"));
         // Erst der Vordergrund, dann die Frage, ob schon läuft: startForegroundService
         // verlangt, dass startForeground in jedem Fall folgt, sonst beendet Android den
         // Dienst mit einer Ausnahme.
@@ -130,6 +141,7 @@ public class TrackService extends Service implements LocationListener, SensorEve
             startBeat();
             return START_STICKY;
         }
+        Log.w("SVC", "started (fresh)");
         prefs().edit().putBoolean("running", true).commit();
         running = true;
         KeepAlive.schedule(this);
@@ -324,6 +336,7 @@ public class TrackService extends Service implements LocationListener, SensorEve
     public void onDestroy() {
         Log.w("SVC", "destroyed after " + fixes + " fixes, " + drops + " dropped, " + gaps + " gaps");
         beat.removeCallbacksAndMessages(null);
+        if (beatThread != null) beatThread.quitSafely();
         running = false;
         prefs().edit().putBoolean("running", false).apply();
         KeepAlive.cancel(this);
