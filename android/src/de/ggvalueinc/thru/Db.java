@@ -18,7 +18,7 @@ public class Db extends SQLiteOpenHelper {
      * bestehenden Geraet nie — dann fehlt die Tabelle und der Tagesaufbau scheitert mit
      * "no such table: stoplinks", also bleibt die Tagesliste leer.
      */
-    private static final int VERSION = 7;
+    private static final int VERSION = 8;
 
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
@@ -28,7 +28,8 @@ public class Db extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE points (" +
                 "ts INTEGER PRIMARY KEY," +
-                "lat REAL, lon REAL, acc REAL, spd REAL, cad INTEGER, mot REAL)");
+                "lat REAL, lon REAL, acc REAL, spd REAL, cad INTEGER, mot REAL," +
+                " gyr REAL, gfr REAL, gax REAL, afr REAL)");
         db.execSQL("CREATE INDEX idx_points_ts ON points(ts)");
         createFixes(db);
         createPlaces(db);
@@ -66,6 +67,14 @@ public class Db extends SQLiteOpenHelper {
         if (oldV < 5) createLegLinks(db);
         if (oldV < 6) createLinkTables(db);
         if (oldV < 7) createLabels(db);
+        if (oldV < 8) {
+            // Messwerte fuer den Profilvergleich: Drehrate (Varianz, dominante Frequenz,
+            // Achsenanteil) und die dominante Frequenz der Beschleunigung.
+            db.execSQL("ALTER TABLE points ADD COLUMN gyr REAL");
+            db.execSQL("ALTER TABLE points ADD COLUMN gfr REAL");
+            db.execSQL("ALTER TABLE points ADD COLUMN gax REAL");
+            db.execSQL("ALTER TABLE points ADD COLUMN afr REAL");
+        }
     }
 
     /** Von Hand verknüpfte Wege: je Paar die Startzeiten der beiden Stücke. */
@@ -168,6 +177,12 @@ public class Db extends SQLiteOpenHelper {
     }
 
     public void insert(long ts, double lat, double lon, double acc, double spd, int cad, double mot) {
+        insert(ts, lat, lon, acc, spd, cad, mot, 0, 0, 0, 0);
+    }
+
+    /** Wie oben, mit den Bewegungsmerkmalen (Drehrate und Frequenzen). */
+    public void insert(long ts, double lat, double lon, double acc, double spd, int cad, double mot,
+                       double gyr, double gfr, double gax, double afr) {
         ContentValues v = new ContentValues();
         v.put("ts", ts);
         v.put("lat", lat);
@@ -176,6 +191,10 @@ public class Db extends SQLiteOpenHelper {
         v.put("spd", spd);
         v.put("cad", cad);
         v.put("mot", mot);
+        v.put("gyr", gyr);
+        v.put("gfr", gfr);
+        v.put("gax", gax);
+        v.put("afr", afr);
         getWritableDatabase().insertWithOnConflict("points", null, v, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
@@ -183,7 +202,7 @@ public class Db extends SQLiteOpenHelper {
     public List<Seg.P> range(long fromMs, long toMs) {
         List<Seg.P> out = new ArrayList<>();
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT ts,lat,lon,acc,spd,cad,mot FROM points WHERE ts>=? AND ts<? ORDER BY ts",
+                "SELECT ts,lat,lon,acc,spd,cad,mot,gyr,gfr,gax,afr FROM points WHERE ts>=? AND ts<? ORDER BY ts",
                 new String[]{String.valueOf(fromMs), String.valueOf(toMs)});
         while (c.moveToNext()) {
             Seg.P p = new Seg.P();
@@ -194,6 +213,10 @@ public class Db extends SQLiteOpenHelper {
             p.spd = c.getDouble(4);
             p.cad = c.getInt(5);
             p.mot = c.getDouble(6);
+            p.gyr = c.getDouble(7);
+            p.gfr = c.getDouble(8);
+            p.gax = c.getDouble(9);
+            p.afr = c.getDouble(10);
             out.add(p);
         }
         c.close();
