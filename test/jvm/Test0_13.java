@@ -1,5 +1,5 @@
-import de.flo.timeline.Seg;
-import de.flo.timeline.Places;
+import de.ggvalueinc.thru.Seg;
+import de.ggvalueinc.thru.Places;
 
 import java.util.ArrayList;
 import java.util.List;
