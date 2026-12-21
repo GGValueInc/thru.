@@ -1,0 +1,25 @@
+# Prüft den Tagesablauf der App so, wie ein Mensch ihn antippen würde.
+# Maestro arbeitet mit Text statt Pixeln — dadurch übersteht der Ablauf kleine
+# Layoutänderungen, bei denen feste Koordinaten sofort brechen.
+appId: de.ggvalueinc.thru
+---
+- launchApp:
+    clearState: false
+- assertVisible: "thru."
+- assertVisible: "km"
+# Aufnahmezustand umschalten und wieder zurück
+- tapOn:
+    text: "Stop recording"
+    optional: true
+- assertVisible: "Start recording"
+- tapOn: "Start recording"
+- assertVisible: "Stop recording"
+# Einstellungen öffnen und die Orte-Liste prüfen
+- tapOn:
+    id: "btnSettings"
+    optional: true
+- assertVisible:
+    text: "PLACES I CARE ABOUT"
+    optional: true
+- takeScreenshot: "settings"
+- back
