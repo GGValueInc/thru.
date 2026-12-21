@@ -134,7 +134,7 @@
     padding:5px 24px 5px 11px; margin:0; max-width:150px;
     background-image:linear-gradient(45deg,transparent 50%,#98A4B2 50%),
                      linear-gradient(135deg,#98A4B2 50%,transparent 50%);
-    background-position:right 10px top 12px, right 4px top 12px;
+    background-position:right 10px center, right 4px center;
     background-size:6px 6px, 6px 6px; background-repeat:no-repeat;
   }
   .modesel:focus{outline:1px solid #3A4757}
@@ -180,9 +180,14 @@
   .link.part .what{padding:7px 0}
   .link.part .txt{font-size:12px; color:#75808F}
   .secH{font-size:13px; font-weight:600; color:var(--sub); text-transform:uppercase;
-        letter-spacing:.06em; margin:0 0 10px}
+        letter-spacing:.06em; margin:0 0 12px}
+  /* Hinweis-Karten behalten ihre Farbe, aber dieselbe Überschriftenform. */
+  .secH.warnH{color:#F2C14E}
+  /* Der letzte Block einer Karte schliesst mit demselben Abstand ab wie er beginnt. */
+  .card > .btns2:last-child, .card > .hint2:last-child{margin-bottom:0}
   .hint2{color:#7E8A99; font-size:12px; line-height:1.5; margin:0 0 12px}
-  .btns2{display:flex; gap:8px}
+  .btns2{display:flex; gap:8px; margin-bottom:12px}
+  .btns2:last-child{margin-bottom:0}
   .btns2 button{flex:1; margin:0}
   .pack{display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line)}
   .pack:last-child{border-bottom:0}
@@ -377,6 +382,13 @@
   .navBtn:active{background:#f0f0f0}
   .sheet{position:fixed; inset:0; z-index:70; background:var(--bg,#F7F7F5);
          overflow-y:auto; padding:18px 16px 40px}
+  /* Ein Raster fuer alle Karten im Einstellungsfenster: gleicher Abstand nach unten,
+     gleiche Innenabstaende — vorher sassen die Karten unterschiedlich dicht. */
+  .sheet > .card{margin-bottom:14px}
+  .sheet > .card:last-of-type{margin-bottom:22px}
+  /* Die beiden freien Knoepfe ueber den Karten brauchen denselben Takt. */
+  .sheet > button.ghost{margin-bottom:8px}
+  .sheet > .card + button.ghost{margin-top:14px}
   .sheetHead{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px}
   .sheetHead h2{font-size:22px; margin:0}
   #btnCloseMenu, #btnCloseCal{width:44px!important; height:44px!important; min-width:44px; padding:0!important;
@@ -541,7 +553,7 @@
 </div>
 
 <div class="diag" id="diagCard">
-  <h3>Logger</h3>
+  <h3 class="secH">Logger</h3>
   <div id="diagLines"></div>
   <!-- Zeitraum fuer den Versand: beim Melden eines Problems interessiert meist nur
        die letzte Stunde, nicht das ganze Protokoll. -->
@@ -565,20 +577,20 @@
 </div>
 
 <div class="card warn" id="approxCard" style="display:none">
-  <b>Location is only approximate</b>
+  <h3 class="secH warnH">Location is only approximate</h3>
   <p>Android handed out “approximate” instead of “precise”. With that, the GPS is refused
      and no distance can be measured. Switch it back to precise in the app settings.</p>
   <button class="ghost" id="btnPrecise">Open app settings</button>
 </div>
 
 <div class="card warn" id="bgCard" style="display:none">
-  <b>Keep recording after a restart</b>
+  <h3 class="secH warnH">Keep recording after a restart</h3>
   <p>Right now the track stops when the phone reboots. Allow location
      <b>all&nbsp;the&nbsp;time</b> and it picks up again by itself.</p>
   <button class="ghost" id="btnBg">Allow all the time</button>
 </div>
 <div class="card warn" id="hcCard" style="display:none">
-  <b>Steps come from Health Connect</b>
+  <h3 class="secH warnH">Steps come from Health Connect</h3>
   <p id="hcText">Health Connect is where Android keeps the steps the phone counted.
      Allow reading once and every stay and every trip gets its own step count.</p>
   <button class="ghost" id="btnHc">Allow step access</button>
