@@ -269,6 +269,20 @@ public class Bridge {
     }
 
     /** Welche Art hatte die Automatik für diesen Zeitraum? Für die Rückmeldung. */
+    /**
+     * Was die Automatik fuer diesen Zeitraum erkannt hat — als Text, fuer die Diagnose.
+     * Damit laesst sich am Geraet nachsehen, ob eine angezeigte Art von der Automatik
+     * abweicht oder ob nur die Anzeige hinterherhaengt.
+     */
+    @JavascriptInterface
+    public String autoMode(String startStr, String endStr) {
+        try {
+            return autoModeFor(Long.parseLong(startStr), Long.parseLong(endStr));
+        } catch (Exception e) {
+            return "error: " + e;
+        }
+    }
+
     private String autoModeFor(long start, long end) {
         Calendar c = Calendar.getInstance();
         c.setTimeInMillis(start);
@@ -1692,15 +1706,39 @@ public class Bridge {
         List<String[]> fixes = db.fixes(from, to);
         for (String[] f : fixes) {
             long fs = Long.parseLong(f[0]), fe = Long.parseLong(f[1]);
-            Seg.S best = null;
-            long bestOverlap = 0;
+            String mode = f[2];
+            if (mode == null || mode.isEmpty() || fe <= fs) continue;
+            // Frueher wurde nur EIN Segment umgeschrieben (das mit der groessten
+            // Ueberlappung). Lag die Korrektur nur ueber einem Teil eines laengeren
+            // Abschnitts, traf sie damit den falschen — im Protokoll sichtbar als
+            // "set to drive (automatic said drive)", waehrend die Anzeige weiter
+            // "Unclear" zeigte. Jetzt wird der Abschnitt an den Grenzen der Korrektur
+            // geteilt: nur das Stueck dazwischen bekommt die neue Art.
+            java.util.List<Seg.S> pieces = new java.util.ArrayList<>();
             for (Seg.S s : segs) {
-                long overlap = Math.min(fe, s.end) - Math.max(fs, s.start);
-                if (overlap > bestOverlap) { bestOverlap = overlap; best = s; }
+                if (s.end <= fs || s.start >= fe) { pieces.add(s); continue; }   // unberuehrt
+                if (s.start >= fs && s.end <= fe) { s.mode = mode; pieces.add(s); continue; } // ganz drin
+                if (s.start < fs) pieces.add(cloneSeg(s, s.start, fs, s.mode, autos.get(s)));
+                Seg.S mid = cloneSeg(s, Math.max(s.start, fs), Math.min(s.end, fe), mode, autos.get(s));
+                pieces.add(mid);
+                if (s.end > fe) pieces.add(cloneSeg(s, fe, s.end, s.mode, autos.get(s)));
             }
-            if (best != null && f[2] != null && !f[2].isEmpty()) best.mode = f[2];
+            pieces.sort((a, b) -> Long.compare(a.start, b.start));
+            segs.clear();
+            segs.addAll(pieces);
         }
         return autos;
+    }
+
+    /** Kopie eines Abschnitts mit neuen Grenzen; die automatische Art bleibt erhalten. */
+    private static Seg.S cloneSeg(Seg.S src, long start, long end, String mode, String auto) {
+        Seg.S s = new Seg.S();
+        s.start = start;
+        s.end = end;
+        s.mode = mode;
+        s.dist = src.dist * ((double) (end - start) / Math.max(1, src.end - src.start));
+        s.n = src.n;
+        return s;
     }
 
     /** 0 stehen, 1 gehen, 2 laufen, 3 Rad, 4 Fahrzeug, 5 unklar. */

@@ -1058,7 +1058,14 @@
     // darin schon summiert (Distanz, Dauer). Vorher wurde jedes Stück als eigene Zeile
     // gezeigt — nach dem Verknüpfen sah es dann aus, als wäre nichts passiert.
     const pieces = (it.parts && it.parts.length) ? it.parts.length : 1;
-    const parts = [it];
+    // Ein Zug bleibt eine Zeile — aber nur, solange alle Stücke dieselbe Art haben.
+    // Bei gemischten Arten (etwa ein Stück „Unclear" neben einem Stück „Drive") wurde
+    // die Zeile bisher als Ganzes gezeigt, mit EINEM Auswahlfeld für den ersten Modus.
+    // Das andere Stück liess sich dadurch nicht umstellen — genau der Fehler, den Flo
+    // am 21.12. gemeldet hat. Gemischte Stücke werden deshalb einzeln gezeigt.
+    const mixed = it.parts && it.parts.length > 1
+      && it.parts.some(x => x.mode !== it.parts[0].mode);
+    const parts = mixed ? it.parts : [it];
     return parts.map((p, i) => {
       const M = MODES[p.mode] || MODES.unknown;
       const edited = p.auto && p.auto !== p.mode;
@@ -1066,8 +1073,9 @@
       const linkBtn = gap ? '' : '<span class="linkBtn" role="button" tabindex="0" title="Link with another entry" onclick="event.stopPropagation(); window.__link(\'leg\', ' + it.start + ', 0, 0, \'' + M.label + '\')">' + ICON_LINK + '</span>';
       // Flo, 21.12. (F4): Fahrzeugzeilen zeigen keinen Schrittswert mehr.
       const vehicle = (p.mode === 'drive' || p.mode === 'cycle');
-      let tail = (it.steps >= 0 && !vehicle) ? ' · ' + nf(it.steps) + ' steps' : '';
-      if (pieces > 1) tail += ' · ' + pieces + ' parts';
+      const stepsOf = mixed ? it.steps : it.steps;      // Schritte haengen am Eintrag
+      let tail = (stepsOf >= 0 && !vehicle) ? ' · ' + nf(stepsOf) + ' steps' : '';
+      if (!mixed && pieces > 1) tail += ' · ' + pieces + ' parts';
       return `<div class="link${i ? ' part' : ''}" data-start="${p.start}" data-end="${p.end}">
         <div class="rail"><i style="background:${M.color}"></i></div>
         <div class="what">
