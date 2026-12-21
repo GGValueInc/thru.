@@ -1563,6 +1563,9 @@ public class Bridge {
                     String mode = it.leg.mode == null ? Seg.UNKNOWN : it.leg.mode;
                     j.put("stop", 0);
                     j.put("mode", mode);
+                    // Wie sicher der Profilvergleich ist, und welche Art fast gleichauf lag.
+                    j.put("conf", Math.round(it.leg.conf * 100) / 100.0);
+                    if (it.leg.second != null) j.put("second", it.leg.second);
                     j.put("start", it.leg.start);
                     j.put("end", it.leg.end);
                     j.put("dist", Math.round(it.leg.dist));

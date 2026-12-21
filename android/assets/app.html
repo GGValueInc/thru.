@@ -126,6 +126,8 @@
   .seg .dist{color:var(--sub); font-size:13px; white-space:nowrap; display:flex; align-items:center; gap:8px}
   .revert{width:auto; background:#1B222C; border:1px solid #2C3644; border-radius:7px;
                color:#98A4B2; font-size:11px; font-weight:600; padding:4px 7px; margin:0}
+  .conf{font-size:10px;color:#6B7688;margin-left:6px;white-space:nowrap}
+  .conf.low{color:#F2C14E}
   .modesel{
     flex:0 1 auto; min-width:0; max-width:100%; min-height:44px;
     appearance:none; -webkit-appearance:none;
@@ -1089,6 +1091,15 @@
       const M = MODES[p.mode] || MODES.unknown;
       const edited = p.auto && p.auto !== p.mode;
       const isGap = !!p.gap;
+      // Wie sicher ist die Art? Der Profilvergleich liefert eine Konfidenz; unter 0,6
+      // schreiben wir die zweitbeste Art dazu, damit niemand eine Vermutung fuer eine
+      // Messung haelt.
+      const cf = (p.conf === undefined || p.conf === null) ? null : Number(p.conf);
+      const unsure = cf !== null && cf < 0.6;
+      const confTag = (cf === null) ? ''
+        : `<span class="conf${unsure ? ' low' : ''}" title="Wie sicher die Art erkannt wurde">`
+          + (unsure && p.second ? `maybe ${(MODES[p.second]||MODES.unknown).label}` : `${Math.round(cf*100)}%`)
+          + `</span>`;
       const gap = isGap ? '<span style="font-size:10px;color:#8A94A6">no GPS</span> ' : '';
       const linkBtn = gap ? '' : '<span class="linkBtn" role="button" tabindex="0" title="Link with another entry" onclick="event.stopPropagation(); window.__link(\'leg\', ' + it.start + ', 0, 0, \'' + M.label + '\')">' + ICON_LINK + '</span>';
       // Flo, 21.12. (F4): Fahrzeugzeilen zeigen keinen Schrittswert mehr.
@@ -1099,7 +1110,7 @@
       return `<div class="link${i ? ' part' : ''}" data-start="${p.start}" data-end="${p.end}" data-gap="${isGap ? 1 : 0}">
         <div class="rail"><i style="background:${M.color}"></i></div>
         <div class="what">
-          ${modePill(p.mode, !isGap)}
+          ${modePill(p.mode, !isGap)}${confTag}
           ${gap}
           <span class="txt">${p.dist ? '<b>' + km(p.dist) + ' km</b> · ' : ''}${dur(Math.round((p.end - p.start)/1000))}${tail}</span>
           ${edited ? '<button class="revert" aria-label="back to automatic">undo</button>' : ''}

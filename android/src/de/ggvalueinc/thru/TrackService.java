@@ -64,6 +64,10 @@ public class TrackService extends Service implements LocationListener, SensorEve
 
     private final ArrayDeque<Long> stepTimes = new ArrayDeque<>();   // Zeitpunkte einzelner Schritte
     private final ArrayDeque<double[]> accelWindow = new ArrayDeque<>(); // [ts, Betrag]
+    /** Drehrate je Achse, damit sich Frequenz und Achsenanteil bestimmen lassen. */
+    private final ArrayDeque<double[]> gyroWindow = new ArrayDeque<>();  // [ts, x, y, z]
+    /** Beschleunigung je Achse — fuer die seitliche Wackelbewegung des Radfahrens. */
+    private final ArrayDeque<double[]> accelAxis = new ArrayDeque<>();   // [ts, x, y, z]
 
     private long lastStepMs = 0;
     /** Solange steht, pausiert das Profil „sparsam" GPS und lässt nur Netz laufen. */
@@ -200,6 +204,13 @@ public class TrackService extends Service implements LocationListener, SensorEve
         if (acc != null) sm.registerListener(this, acc,
                 P_SPAR.equals(profile()) ? SensorManager.SENSOR_DELAY_NORMAL : SensorManager.SENSOR_DELAY_UI);
         else Log.w("SENS", "no accelerometer on this device");
+        // Das Gyroskop ist das Merkmal, das Rad von Fahrzeug trennt: Trittfrequenz
+        // pendelt mit 1 bis 1,7 Hz um die Laengsachse, eine Kurvenfahrt im Auto bleibt
+        // unter 0,5 Hz. Ohne diesen Sensor ist die Unterscheidung nicht moeglich.
+        Sensor gyro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        if (gyro != null) sm.registerListener(this, gyro,
+                P_SPAR.equals(profile()) ? SensorManager.SENSOR_DELAY_NORMAL : SensorManager.SENSOR_DELAY_UI);
+        else Log.w("SENS", "no gyroscope on this device — Rad und Fahrzeug bleiben unsicher");
     }
 
     /** Aktives Aufnahmeprofil: sparsam, normal oder genau. */
@@ -471,7 +482,9 @@ public class TrackService extends Service implements LocationListener, SensorEve
             lastFixLogMs = System.currentTimeMillis();
             Log.w("FIX", loc.getProvider() + " acc=" + Math.round(loc.getAccuracy())
                     + " spd=" + Math.round(spd * 10) / 10.0
-                    + " cad=" + cadence(ts) + " mot=" + Math.round(motion() * 100) / 100.0);
+                    + " cad=" + cadence(ts) + " mot=" + Math.round(motion() * 100) / 100.0
+                    + " gyr=" + round3(gyroFeatures()[0]) + " gfr=" + round3(gyroFeatures()[1])
+                    + " gax=" + round3(gyroFeatures()[2]) + " afr=" + round3(accelFrequency()));
         }
     }
 
@@ -480,8 +493,12 @@ public class TrackService extends Service implements LocationListener, SensorEve
     @Override public void onStatusChanged(String provider, int status, Bundle extras) { }
 
     private void store(long ts, double lat, double lon, double acc, double spd) {
-        db.insert(ts, lat, lon, acc, spd, cadence(ts), motion());
+        double[] gf = gyroFeatures();
+        db.insert(ts, lat, lon, acc, spd, cadence(ts), motion(),
+                round3(gf[0]), round3(gf[1]), round3(gf[2]), round3(accelFrequency()));
     }
+
+    private static double round3(double v) { return Math.round(v * 1000.0) / 1000.0; }
 
     // ---- Sensoren -----------------------------------------------------------
 
@@ -498,6 +515,13 @@ public class TrackService extends Service implements LocationListener, SensorEve
             accelWindow.addLast(new double[]{now, mag});
             while (!accelWindow.isEmpty() && now - accelWindow.peekFirst()[0] > 2000)
                 accelWindow.removeFirst();
+            accelAxis.addLast(new double[]{now, x, y, z});
+            while (!accelAxis.isEmpty() && now - accelAxis.peekFirst()[0] > 8000)
+                accelAxis.removeFirst();
+        } else if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE) {
+            gyroWindow.addLast(new double[]{now, e.values[0], e.values[1], e.values[2]});
+            while (!gyroWindow.isEmpty() && now - gyroWindow.peekFirst()[0] > 8000)
+                gyroWindow.removeFirst();
         }
     }
 
@@ -528,6 +552,88 @@ public class TrackService extends Service implements LocationListener, SensorEve
         double sq = 0;
         for (double[] v : accelWindow) { double d = v[1] - mean; sq += d * d; }
         return Math.sqrt(sq / n);
+    }
+
+
+    // ---- Bewegungsmerkmale fuer den Profilvergleich -------------------------
+    //
+    // Statt einer einzelnen Wackelzahl werden Frequenz und Achsenanteil bestimmt.
+    // Die Frequenz kommt aus den Nulldurchgaengen des mittelwertfreien Signals; das
+    // ist billiger als eine Fourier-Transformation und fuer ein einzelnes Merkmal
+    // genau genug. Ein Achsenanteil nahe 1 heisst: die Drehung laeuft um eine Achse
+    // (Radfahren pendelt um die Laengsachse), ein niedriger Anteil heisst: es dreht
+    // unregelmaessig in alle Richtungen (Gehen, Kurvenfahrt).
+
+    private double[] gyroFeatures() {
+        if (gyroWindow.size() < 16) return new double[]{0, 0, 0};
+        int n = gyroWindow.size();
+        double[] sx = new double[n], sy = new double[n], sz = new double[n];
+        long t0 = 0, t1 = 0;
+        int i = 0;
+        for (double[] v : gyroWindow) {
+            if (i == 0) t0 = (long) v[0];
+            t1 = (long) v[0];
+            sx[i] = v[1]; sy[i] = v[2]; sz[i] = v[3];
+            i++;
+        }
+        double mx = mean(sx), my = mean(sy), mz = mean(sz);
+        double vx = variance(sx, mx), vy = variance(sy, my), vz = variance(sz, mz);
+        double sum = vx + vy + vz;
+        double var = Math.sqrt(sum / 3.0);
+        double axis = sum <= 1e-9 ? 0 : Math.max(vx, Math.max(vy, vz)) / sum;
+        // Nulldurchgaenge auf der stärksten Achse: zwei Durchgaenge ergeben eine Periode.
+        double[] dom = (vx >= vy && vx >= vz) ? sx : (vy >= vz ? sy : sz);
+        double m = (dom == sx) ? mx : (dom == sy ? my : mz);
+        double rms = Math.sqrt((dom == sx ? vx : (dom == sy ? vy : vz)));
+        int cross = 0;
+        boolean above = false;
+        for (int k = 0; k < dom.length; k++) {
+            boolean now = (dom[k] - m) > 0;
+            if (k > 0 && now != above) cross++;
+            above = now;
+        }
+        double secs = Math.max(0.001, (t1 - t0) / 1000.0);
+        double hz = (cross / 2.0) / secs;
+        // Bei fast stehendem Gerät ist die Frequenz Rauschen, nicht Rhythmus.
+        if (rms < 0.02) hz = 0;
+        return new double[]{var, hz, axis};
+    }
+
+    private double accelFrequency() {
+        if (accelAxis.size() < 16) return 0;
+        int n = accelAxis.size();
+        double[] mag = new double[n];
+        long t0 = 0, t1 = 0;
+        int i = 0;
+        for (double[] v : accelAxis) {
+            if (i == 0) t0 = (long) v[0];
+            t1 = (long) v[0];
+            mag[i++] = Math.sqrt(v[1] * v[1] + v[2] * v[2] + v[3] * v[3]);
+        }
+        double m = mean(mag);
+        double rms = Math.sqrt(variance(mag, m));
+        if (rms < 0.08) return 0;   // kaum Bewegung: keine sinnvolle Frequenz
+        int cross = 0;
+        boolean above = false;
+        for (int k = 0; k < mag.length; k++) {
+            boolean now = (mag[k] - m) > 0;
+            if (k > 0 && now != above) cross++;
+            above = now;
+        }
+        double secs = Math.max(0.001, (t1 - t0) / 1000.0);
+        return (cross / 2.0) / secs;
+    }
+
+    private static double mean(double[] a) {
+        double s = 0;
+        for (double v : a) s += v;
+        return a.length == 0 ? 0 : s / a.length;
+    }
+
+    private static double variance(double[] a, double m) {
+        double s = 0;
+        for (double v : a) { double d = v - m; s += d * d; }
+        return a.length == 0 ? 0 : s / a.length;
     }
 
     // ---- Benachrichtigung ---------------------------------------------------

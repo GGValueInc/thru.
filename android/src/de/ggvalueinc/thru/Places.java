@@ -29,6 +29,10 @@ public class Places {
         public String mode;          // überwiegende Art
         public double dist;          // Meter
         public long steps = -1;
+        /** Wie sicher die angezeigte Art ist (0..1), aus dem Profilvergleich. */
+        public double conf;
+        /** Zweitbeste Art, falls zwei Profile fast gleichauf liegen. */
+        public String second;
         public List<Seg.S> parts = new ArrayList<>();   // die Abschnitte im Inneren
 
         public long durMs() { return end - start; }
@@ -86,6 +90,11 @@ public class Places {
                 open.dist += s.dist;
                 open.parts.add(s);
                 open.mode = dominant(open.parts);
+                // Konfidenz des Teils, der die Art bestimmt — nicht der Durchschnitt, weil
+                // ein kurzes unsicheres Stueck eine klare Fahrt nicht herunterziehen soll.
+                Seg.S lead = leadPart(open.parts);
+                open.conf = lead == null ? 0 : lead.conf;
+                open.second = lead == null ? null : lead.second;
             }
         }
         if (open != null && open.dist >= 40) out.add(item(open));
@@ -125,6 +134,13 @@ public class Places {
     private static Item item(Leg l)  { Item i = new Item(); i.stop = false; i.leg = l; return i; }
 
     /** Die Art mit der größten Strecke im Weg. */
+    /** Der Abschnitt, der die Art bestimmt: der mit der groessten Strecke. */
+    private static Seg.S leadPart(List<Seg.S> parts) {
+        Seg.S best = null;
+        for (Seg.S p : parts) if (best == null || p.dist > best.dist) best = p;
+        return best;
+    }
+
     private static String dominant(List<Seg.S> parts) {
         String best = Seg.UNKNOWN;
         double bestDist = -1;

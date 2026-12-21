@@ -38,6 +38,10 @@ public class Seg {
         public double spd;       // Geschwindigkeit in m/s, 0 wenn unbekannt
         public int cad;          // Schritte pro Minute im letzten Fenster
         public double mot;       // Bewegungsmaß aus dem Beschleunigungssensor
+        public double gyr;       // Streuung der Drehrate in rad/s (Gyroskop)
+        public double gfr;       // dominante Drehfrequenz in Hz
+        public double gax;       // Anteil der stärksten Achse an der Drehung (0..1)
+        public double afr;       // dominante Frequenz der Beschleunigung in Hz
         public String mode;
     }
 
@@ -47,6 +51,10 @@ public class Seg {
         public String mode;
         public double dist;
         public int n;
+        /** Wie sicher die Art ist (0..1) — aus dem Abstand zum zweitbesten Profil. */
+        public double conf;
+        /** Zweitbeste Art, damit die Oberflaeche "Rad oder Fahrzeug" zeigen kann. */
+        public String second;
 
         public long durMs() { return end - start; }
     }
@@ -104,6 +112,41 @@ public class Seg {
      * Spitze 46 km/h erreicht. Ein Rad fährt im Mittel 3 bis 8 m/s und überschreitet 12 m/s
      * praktisch nie; ein Fahrzeug in der Stadt liegt im 90-Prozent-Wert über 8 m/s.</p>
      */
+
+    /**
+     * Bestimmt die Art jedes Abschnitts ueber den Profilvergleich und traegt Konfidenz und
+     * zweitbeste Art ein. Die Punkte liegen zeitlich sortiert vor, deshalb laeuft ein
+     * Zeiger einmal durch — kein Suchen je Abschnitt.
+     */
+    private static void applyProfiles(List<S> segs, List<P> pts) {
+        if (segs.isEmpty() || pts.isEmpty()) return;
+        int i = 0;
+        for (S s : segs) {
+            while (i < pts.size() && pts.get(i).ts < s.start) i++;
+            int from = i;
+            while (i < pts.size() && pts.get(i).ts <= s.end) i++;
+            List<P> slice = pts.subList(from, i);
+            if (slice.isEmpty()) {
+                s.conf = 0;
+                s.second = null;
+                continue;
+            }
+            Profiles.F f = Profiles.features(slice);
+            Profiles.R r = Profiles.rate(f);
+            // Ein Aufenthalt bleibt ein Aufenthalt: Dort gibt es keinen Weg, und die
+            // Bewegungssensoren sagen nur, dass das Geraet liegt.
+            if (STILL.equals(s.mode) && f.stillShare > 0.8 && r.conf < 0.5) {
+                s.conf = Math.max(r.conf, 0.5);
+                s.second = null;
+                continue;
+            }
+            s.mode = r.mode;
+            s.conf = r.conf;
+            s.second = r.second;
+            if (r.mode == null) s.mode = UNKNOWN;
+        }
+    }
+
     private static void refineModes(List<S> segs, List<P> pts) {
         for (S s : segs) {
             if (STILL.equals(s.mode) || WALK.equals(s.mode) || RUN.equals(s.mode)) continue;
@@ -241,7 +284,11 @@ public class Seg {
             prevAny = p;
         }
 
-        refineModes(out, pts);
+        // Die Art wird nicht mehr von einer Regelkaskade bestimmt, sondern ueber einen
+        // Profilvergleich aller Merkmale (Geschwindigkeit, Schritte, Beschleunigung,
+        // Drehrate). Die Kaskade bleibt nur fuer die Segmentierung zustaendig: Sie
+        // entscheidet, wo ein Abschnitt beginnt und endet.
+        applyProfiles(out, pts);
 
         // Kurze Abschnitte (< 90 s) gehen im vorherigen auf, sie sind meist Fehlgriffe
         List<S> merged = new ArrayList<>();
