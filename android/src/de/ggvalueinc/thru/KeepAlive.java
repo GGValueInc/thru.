@@ -9,22 +9,32 @@ import android.content.SharedPreferences;
 import android.os.Build;
 
 /**
- * Weckt die App alle zehn Minuten und startet den Aufzeichnungsdienst, wenn er fehlt.
+ * Weckt die App alle zehn Minuten und stößt eine Ortung an, wenn der Dienst zwar läuft,
+ * aber seit einer Weile nichts mehr geliefert hat.
  *
- * <p>Xiaomi beendet Vordergrunddienste trotz erteilter Berechtigungen und trotz
- * abgeschalteter Akku-Optimierung. Ohne diesen Wecker bleibt die Aufzeichnung dann bis zum
- * nächsten Öffnen der App aus — im Protokoll sichtbar als „recording was on, service missing".
- * Der Wecker ist ungenau (setInexactRepeating), kostet also keinen Strom und keine
- * Sonderberechtigung, und prüft nur den eigenen Zustand.</p>
+ * <p>Zwei Dinge waren hier falsch und erklären die langen Löcher im Protokoll: Der Wecker
+ * war ein <i>ungenauer</i> Wecker ({@code setInexactRepeating}), den Android im Stromsparmodus
+ * um Minuten bis Stunden verschiebt — und beim Aufwachen wurde nur geprüft, ob der Dienst
+ * lebt, nicht ob er noch Ortungen bekommt. Am 18.12. stand deshalb „service alive" im Log,
+ * während 103 Minuten lang keine einzige Ortung ankam.</p>
+ *
+ * <p>Jetzt: {@code setAndAllowWhileIdle} — feuert auch im Stromsparmodus, ohne die
+ * Sonderberechtigung für exakte Wecker. Und wenn der letzte Fix zu alt ist, holt
+ * {@link TrackService#poke(Context)} mit einem kurzen Wachhalten eine Ortung.</p>
  */
 public class KeepAlive extends BroadcastReceiver {
 
     private static final String ACTION = "de.ggvalueinc.thru.KEEP";
     private static final long EVERY_MS = 10 * 60 * 1000L;
+    /** Ab dieser Stille gilt die Ortung als eingeschlafen (der Dienst meldet jede Minute). */
+    private static final long STALE_FIX_S = 150;
 
     @Override
     public void onReceive(Context c, Intent intent) {
         Log.init(c);      // der Empfänger läuft in einem frisch gestarteten Prozess
+        // Der Wecker plant sich selbst neu: setAndAllowWhileIdle ist ein Einzelwecker.
+        schedule(c);
+
         SharedPreferences p = c.getSharedPreferences("timeline", Context.MODE_PRIVATE);
         boolean wanted = p.getBoolean("running", false);
         if (!wanted) {
@@ -37,16 +47,25 @@ public class KeepAlive extends BroadcastReceiver {
         // ist er weg oder eingefroren — dann erst wird gestartet.
         if (silent >= 0 && silent < 180) {
             Log.w("KEEP", "check: service alive, last beat " + silent + " s ago");
-            return;
+        } else {
+            Log.w("KEEP", "check: no beat for " + (silent < 0 ? "ever" : silent + " s") + ", starting it");
+            try {
+                Intent svc = new Intent(c, TrackService.class);
+                if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(svc);
+                else c.startService(svc);
+                Log.w("KEEP", "recording wanted, service asked to run");
+            } catch (Throwable t) {
+                Log.w("KEEP", "could not start the service: " + t);
+            }
         }
-        Log.w("KEEP", "check: no beat for " + (silent < 0 ? "ever" : silent + " s") + ", starting it");
-        try {
-            Intent svc = new Intent(c, TrackService.class);
-            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(svc);
-            else c.startService(svc);
-            Log.w("KEEP", "recording wanted, service asked to run");
-        } catch (Throwable t) {
-            Log.w("KEEP", "could not start the service: " + t);
+
+        // Der Dienst lebt, bekommt aber keine Ortung mehr: Wecken und einmal nachfragen.
+        long fixAt = TrackService.lastFixMs;
+        long fixAge = fixAt == 0 ? Long.MAX_VALUE : (System.currentTimeMillis() - fixAt) / 1000;
+        if (fixAge > STALE_FIX_S) {
+            Log.w("KEEP", "fix is " + (fixAge == Long.MAX_VALUE ? "missing" : fixAge + " s old")
+                    + ", asking for one");
+            TrackService.poke(c);
         }
     }
 
@@ -55,9 +74,15 @@ public class KeepAlive extends BroadcastReceiver {
         try {
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
-            am.setInexactRepeating(AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis() + EVERY_MS, EVERY_MS, pending(c));
-            Log.w("KEEP", "watchdog armed, every " + (EVERY_MS / 60000) + " minutes");
+            long at = System.currentTimeMillis() + EVERY_MS;
+            if (Build.VERSION.SDK_INT >= 23) {
+                // Feuert auch im Stromsparmodus (Doze). Android drosselt solche Wecker auf
+                // etwa einen alle neun Minuten — zehn Minuten Abstand passen dazu.
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(c));
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, at, pending(c));
+            }
+            Log.w("KEEP", "watchdog armed, every " + (EVERY_MS / 60000) + " minutes (idle-safe)");
         } catch (Throwable t) {
             Log.w("KEEP", "could not arm the watchdog: " + t);
         }

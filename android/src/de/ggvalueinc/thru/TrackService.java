@@ -24,6 +24,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.Process;
 
 import java.util.ArrayDeque;
@@ -93,6 +94,11 @@ public class TrackService extends Service implements LocationListener, SensorEve
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        // Ein Weckruf fragt nur nach einer Ortung und laesst den Dienst sonst in Ruhe.
+        if (intent != null && "poke".equals(intent.getAction())) {
+            Log.w("WAKE", "poke received");
+            askOnce();
+        }
         if (intent != null && "de.ggvalueinc.thru.STOP".equals(intent.getAction())) {
             Log.w("SVC", "stop requested by user");
             stopSelf();
@@ -330,6 +336,63 @@ public class TrackService extends Service implements LocationListener, SensorEve
     private void unregister() {
         try { lm.removeUpdates(this); } catch (Exception ignored) { }
         sm.unregisterListener(this);
+    }
+
+    // ---- Aufwachen aus dem Stromsparmodus -----------------------------------
+
+    /** Hält die CPU kurz wach, damit eine angeforderte Ortung auch ankommt. */
+    private static volatile PowerManager.WakeLock pokeLock;
+
+    /**
+     * Weckt die Ortung, wenn der Dienst zwar läuft, aber seit Minuten nichts geliefert hat.
+     *
+     * <p>Wird vom Wecker ({@link KeepAlive}) aufgerufen. Im Stromsparmodus schläft die CPU,
+     * und ein Ortungsauftrag liegt dann einfach da, ohne dass etwas passiert — im Protokoll
+     * vom 18.12. waren das 103 Minuten am Stück. Deshalb: CPU für 90 Sekunden wachhalten und
+     * einmal gezielt nach einer Ortung fragen. Danach wird die Sperre wieder freigegeben,
+     * damit der Akku nicht leidet.</p>
+     */
+    public static void poke(Context c) {
+        try {
+            Context app = c.getApplicationContext();
+            PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
+            if (pm != null && (pokeLock == null || !pokeLock.isHeld())) {
+                pokeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "thru:poke");
+                pokeLock.acquire(90_000L);
+                Log.w("WAKE", "cpu held for 90 s to get one fix");
+            }
+            Intent svc = new Intent(app, TrackService.class).setAction("poke");
+            if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(svc);
+            else app.startService(svc);
+        } catch (Throwable t) {
+            Log.w("WAKE", "could not poke: " + t);
+        }
+    }
+
+    /** Fragt jeden vorhandenen Anbieter einmal nach der aktuellen Position. */
+    private void askOnce() {
+        boolean asked = false;
+        try {
+            if (lm == null) return;
+            for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+                if (lm.getProvider(p) == null || !lm.isProviderEnabled(p)) continue;
+                try {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        lm.getCurrentLocation(p, null, getMainExecutor(), loc -> {
+                            if (loc != null) onLocationChanged(loc);
+                        });
+                    } else {
+                        lm.requestSingleUpdate(p, this, Looper.getMainLooper());
+                    }
+                    asked = true;
+                } catch (SecurityException se) {
+                    Log.w("WAKE", p + " refused: " + se.getMessage());
+                }
+            }
+            Log.w("WAKE", asked ? "asked for one fix" : "no provider available for a single fix");
+        } catch (Throwable t) {
+            Log.w("WAKE", "single fix failed: " + t);
+        }
     }
 
     @Override
