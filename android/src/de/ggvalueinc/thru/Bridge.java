@@ -982,9 +982,19 @@ public class Bridge {
     @JavascriptInterface
     public void delFavorite(String id) {
         try {
-            db.delFavorite(Long.parseLong(id));
+            long key = Long.parseLong(id);
+            // Der Name gehoert zum Ort: verschwindet der Eintrag aus der Liste, wird auch
+            // der Ortsname im Tag geloescht (Flo, 21.12.).
+            double[] at = db.favoriteAt(key);
+            db.delFavorite(key);
+            if (at != null) {
+                db.putPlace(at[0], at[1], "");
+                Log.w("FAV", "deleted id=" + id + ", name cleared at "
+                        + Math.round(at[0] * 100000) / 100000d + "/" + Math.round(at[1] * 100000) / 100000d);
+            } else {
+                Log.w("FAV", "deleted id=" + id + " (no coordinates found)");
+            }
             invalidateDayCache();
-            Log.w("FAV", "deleted id=" + id);
         } catch (Exception e) {
             Log.w("FAV", "delete failed: " + e);
         }
