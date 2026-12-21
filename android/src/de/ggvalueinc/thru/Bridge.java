@@ -1366,6 +1366,46 @@ public class Bridge {
         }
     }
 
+    /** Fahrten tragen keine Schritte (Flo, 21.12.). Der Zähler ihres Zeitraums
+     *  wandert in den nächsten Bewegungsabschnitt oder Aufenthaltsort; ist daneben
+     *  keiner, in den vorherigen Aufenthaltsort. Lücken und Stand bleiben unberührt. */
+    private static void moveDriveSteps(java.util.List<org.json.JSONObject> items,
+                                      java.util.List<Long> raw) {
+        for (int i = 0; i < items.size(); i++) {
+            org.json.JSONObject it = items.get(i);
+            String m = it.optString("mode", "");
+            if (!Seg.DRIVE.equals(m) && !Seg.CYCLE.equals(m)) continue;
+            long s = it.optLong("steps", 0);
+            if (s <= 0) continue;
+            int target = -1;
+            for (int j = i + 1; j < items.size(); j++) {
+                org.json.JSONObject o = items.get(j);
+                String mj = o.optString("mode", "");
+                if (Seg.WALK.equals(mj) || Seg.RUN.equals(mj) || o.optBoolean("stop", false)) {
+                    target = j;
+                    break;
+                }
+            }
+            if (target < 0) {
+                for (int j = i - 1; j >= 0; j--) {
+                    if (items.get(j).optBoolean("stop", false)) { target = j; break; }
+                }
+            }
+            if (target < 0) {
+                Log.w("DAY", "drive steps without target: " + s + " at " + it.optLong("start"));
+                continue;
+            }
+            try {
+                it.put("steps", 0);
+                raw.set(i, 0L);
+                items.get(target).put("steps", items.get(target).optLong("steps", 0) + s);
+                raw.set(target, raw.get(target) + s);
+            } catch (org.json.JSONException e) {
+                Log.w("DAY", "moveDriveSteps failed: " + e);
+            }
+        }
+    }
+
     private String dayJsonUnsafe(int year, int month, int dayOfMonth) {
         Calendar from = Calendar.getInstance();
         from.set(year, month, dayOfMonth, 0, 0, 0);
@@ -1516,6 +1556,7 @@ public class Bridge {
                 }
                 k++;
             }
+            moveDriveSteps(chainList, rawSteps);
             org.json.JSONArray chainArr = new org.json.JSONArray();
             for (org.json.JSONObject j : chainList) chainArr.put(j);
             // Skalierung: Rohdaten können Doppelzählungen enthalten, deshalb
