@@ -1029,7 +1029,14 @@
     return ICON_PIN;
   }
 
-  function modePill(mode) {
+  function modePill(mode, editable) {
+    // Eine Luecke hat kein Segment, also auch keine Art, die sich aendern liesse.
+    // Ein Auswahlfeld dort nahm die Aenderung an, speicherte sie — und nichts geschah
+    // (Flo, 21.12.: "klappt immer noch nicht"). Deshalb bei Luecken nur Text.
+    if (editable === false) {
+      const M = MODES[mode] || MODES.unknown;
+      return `<span class="txt" style="color:${M.color};font-weight:600">${M.label}</span>`;
+    }
     const opts = ['walk','run','cycle','drive','still','unknown']
       .map(m => `<option value="${m}"${m === mode ? ' selected' : ''}>${MODES[m].label}</option>`).join('');
     return `<select class="modesel">${opts}</select>`;
@@ -1081,17 +1088,18 @@
     return parts.map((p, i) => {
       const M = MODES[p.mode] || MODES.unknown;
       const edited = p.auto && p.auto !== p.mode;
-      const gap = p.gap ? '<span style="font-size:10px;color:#8A94A6">no GPS</span> ' : '';
+      const isGap = !!p.gap;
+      const gap = isGap ? '<span style="font-size:10px;color:#8A94A6">no GPS</span> ' : '';
       const linkBtn = gap ? '' : '<span class="linkBtn" role="button" tabindex="0" title="Link with another entry" onclick="event.stopPropagation(); window.__link(\'leg\', ' + it.start + ', 0, 0, \'' + M.label + '\')">' + ICON_LINK + '</span>';
       // Flo, 21.12. (F4): Fahrzeugzeilen zeigen keinen Schrittswert mehr.
       const vehicle = (p.mode === 'drive' || p.mode === 'cycle');
       const stepsOf = mixed ? it.steps : it.steps;      // Schritte haengen am Eintrag
       let tail = (stepsOf >= 0 && !vehicle) ? ' · ' + nf(stepsOf) + ' steps' : '';
       if (!mixed && pieces > 1) tail += ' · ' + pieces + ' parts';
-      return `<div class="link${i ? ' part' : ''}" data-start="${p.start}" data-end="${p.end}">
+      return `<div class="link${i ? ' part' : ''}" data-start="${p.start}" data-end="${p.end}" data-gap="${isGap ? 1 : 0}">
         <div class="rail"><i style="background:${M.color}"></i></div>
         <div class="what">
-          ${modePill(p.mode)}
+          ${modePill(p.mode, !isGap)}
           ${gap}
           <span class="txt">${p.dist ? '<b>' + km(p.dist) + ' km</b> · ' : ''}${dur(Math.round((p.end - p.start)/1000))}${tail}</span>
           ${edited ? '<button class="revert" aria-label="back to automatic">undo</button>' : ''}

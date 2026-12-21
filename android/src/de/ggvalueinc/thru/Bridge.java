@@ -290,10 +290,25 @@ public class Bridge {
         c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
         long dayStart = c.getTimeInMillis();
         List<Seg.S> segs = Seg.build(db.range(dayStart, Days.next(dayStart)));
+        // Frueher zaehlte schon ein Segment, das den Bereich nur an einer Grenze beruehrt
+        // (s.start <= end && s.end >= start). Fuer eine Luecke, die direkt hinter einem
+        // Drive-Weg liegt, kam dadurch "drive" heraus, waehrend die Anzeige "Unclear"
+        // zeigte — im Protokoll als "set to drive (automatic said drive)" sichtbar.
+        // Jetzt zaehlt nur echte Ueberdeckung, gewichtet nach Strecke wie in Places.dominant.
+        String best = Seg.UNKNOWN;
+        double bestDist = -1;
         for (Seg.S s : segs) {
-            if (s.start <= end && s.end >= start) return s.mode;
+            long lo = Math.max(start, s.start);
+            long hi = Math.min(end, s.end);
+            long overlap = hi - lo;
+            if (overlap <= 0) continue;
+            double d = s.dist * ((double) overlap / Math.max(1, s.end - s.start));
+            if (d > bestDist) {
+                bestDist = d;
+                best = s.mode == null ? Seg.UNKNOWN : s.mode;
+            }
         }
-        return Seg.UNKNOWN;
+        return best;
     }
 
     // ---- Protokoll und Diagnose --------------------------------------------
@@ -1718,10 +1733,22 @@ public class Bridge {
             for (Seg.S s : segs) {
                 if (s.end <= fs || s.start >= fe) { pieces.add(s); continue; }   // unberuehrt
                 if (s.start >= fs && s.end <= fe) { s.mode = mode; pieces.add(s); continue; } // ganz drin
-                if (s.start < fs) pieces.add(cloneSeg(s, s.start, fs, s.mode, autos.get(s)));
-                Seg.S mid = cloneSeg(s, Math.max(s.start, fs), Math.min(s.end, fe), mode, autos.get(s));
+                // Die Teilstuecke muessen ihre automatische Art behalten, sonst zeigt die
+                // Oberflaeche sie als "korrigiert" an, obwohl nur der mittlere Teil es ist.
+                String auto = autos.get(s);
+                if (s.start < fs) {
+                    Seg.S left = cloneSeg(s, s.start, fs, s.mode);
+                    autos.put(left, auto);
+                    pieces.add(left);
+                }
+                Seg.S mid = cloneSeg(s, Math.max(s.start, fs), Math.min(s.end, fe), mode);
+                autos.put(mid, auto);
                 pieces.add(mid);
-                if (s.end > fe) pieces.add(cloneSeg(s, fe, s.end, s.mode, autos.get(s)));
+                if (s.end > fe) {
+                    Seg.S right = cloneSeg(s, fe, s.end, s.mode);
+                    autos.put(right, auto);
+                    pieces.add(right);
+                }
             }
             pieces.sort((a, b) -> Long.compare(a.start, b.start));
             segs.clear();
@@ -1731,7 +1758,7 @@ public class Bridge {
     }
 
     /** Kopie eines Abschnitts mit neuen Grenzen; die automatische Art bleibt erhalten. */
-    private static Seg.S cloneSeg(Seg.S src, long start, long end, String mode, String auto) {
+    private static Seg.S cloneSeg(Seg.S src, long start, long end, String mode) {
         Seg.S s = new Seg.S();
         s.start = start;
         s.end = end;
