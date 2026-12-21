@@ -19,7 +19,14 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         Log.init(this);
         Crash.install(this);
-        Log.w("APP", "opened");
+        // Version mitschreiben: ohne sie laesst sich am Protokoll nicht ablesen, ob ein
+        // gemeldeter Fehler aus der alten oder der bereits behobenen Fassung stammt.
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            Log.w("APP", "opened · version " + pi.versionName + " (" + pi.versionCode + ")");
+        } catch (Exception e) {
+            Log.w("APP", "opened");
+        }
         db = new Db(this);
 
         web = new WebView(this);
