@@ -348,6 +348,18 @@ public class Db extends SQLiteOpenHelper {
         return out;
     }
 
+    /** Koordinaten eines Lieblingsorts, oder null wenn es ihn nicht gibt. */
+    public double[] favoriteAt(long id) {
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT lat,lon FROM favorites WHERE id=?", new String[]{String.valueOf(id)});
+        try {
+            if (!c.moveToFirst()) return null;
+            return new double[]{c.getDouble(0), c.getDouble(1)};
+        } finally {
+            c.close();
+        }
+    }
+
     public void delFavorite(long id) {
         getWritableDatabase().delete("favorites", "id=?", new String[]{String.valueOf(id)});
     }
