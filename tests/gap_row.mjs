@@ -1,6 +1,7 @@
 // Prüft, wie eine Lückenzeile (no GPS) dargestellt wird.
-// Eine Lücke hat kein Segment; ein Auswahlfeld dort nahm Änderungen an, die nirgends
-// wirken konnten. Erwartet: kein Auswahlfeld, Art als Text, Kennzeichen "no GPS".
+// Seit dem Ausbau gilt: Lücken sind bearbeitbar — der Aufbau liest einen gesetzten Fix
+// und trägt die Art ein. Erwartet: Auswahlfeld vorhanden, Kennzeichen "no GPS" bleibt,
+// und ein echter Weg behält seines.
 import { chromium } from 'playwright-core';
 import { fileURLToPath } from 'url';
 import path from 'path';
@@ -66,8 +67,7 @@ const realRow = info.find(r => r.gap === '0');
 
 check('Lückenzeile vorhanden', !!gapRow, gapRow ? 'gefunden' : 'fehlt');
 if (gapRow) {
-  check('Lücke ohne Auswahlfeld', !gapRow.auswahl, gapRow.auswahl ? 'hat eines' : 'keines');
-  check('Lücke zeigt die Art als Text', /Unclear/i.test(String(gapRow.art)), String(gapRow.art));
+  check('Lücke ist bearbeitbar', gapRow.auswahl, gapRow.auswahl ? 'Auswahlfeld da' : 'FEHLT');
   check('Lücke trägt "no GPS"', gapRow.noGps);
 }
 check('echte Fahrt behält Auswahlfeld', !!realRow && realRow.auswahl, realRow ? realRow.art : 'fehlt');
