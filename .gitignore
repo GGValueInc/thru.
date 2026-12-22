@@ -4,3 +4,5 @@ deploy/
 
 # Von Android CLI installierte Fremd-Skills (android/skills, Apache-2.0)
 skills/
+data/
+.venv-tools/
