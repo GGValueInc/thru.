@@ -71,7 +71,10 @@
      und die Karte bekommt sie nie zu sehen. */
   #map{touch-action:none; -webkit-user-select:none; user-select:none}
   .mapZoom{position:absolute; right:14px; bottom:36px; display:flex; flex-direction:column; gap:4px; z-index:5}
-  .mapZoom button{width:36px; height:36px; border-radius:10px; background:rgba(30,38,48,0.9); color:#E8EDF2; border:1px solid #3A4654; font-size:22px; line-height:1; display:flex; align-items:center; justify-content:center; padding:0; -webkit-tap-highlight-color:transparent}
+  .mapZoom button{width:44px; height:44px; min-height:0; aspect-ratio:1/1; border-radius:50%;
+                  background:rgba(30,38,48,0.9); color:#E8EDF2; border:1px solid #3A4654;
+                  font-size:22px; line-height:1; display:flex; align-items:center;
+                  justify-content:center; padding:0; -webkit-tap-highlight-color:transparent}
   .mapZoom button:active{background:rgba(46,57,70,0.95)}
   /* Trainer (nur Testphase): kleine Knoepfe je Eintrag, dezent gehalten. */
   .tr{display:none; gap:6px; margin-left:8px; align-items:center}
@@ -112,6 +115,15 @@
     transition:background var(--dur-1) var(--ease), border-radius var(--dur-2) var(--ease);
   }
   button:active{filter:brightness(.94)}
+  /* Runde Steuerelemente bleiben rund. Die globale Mindesthoehe von 48 px streckt ein
+     Element mit fester Breite sonst in die Hoehe, und aus dem Kreis wird ein Oval —
+     genau das war auf dem Startbildschirm zu sehen (Flo, 21.12.). Mit aspect-ratio
+     waechst stattdessen die Breite mit, das Touch-Ziel bleibt erhalten. */
+  .round{aspect-ratio:1/1; min-height:0; min-width:0; border-radius:50%; padding:0;
+         display:inline-flex; align-items:center; justify-content:center;
+         background:#1E2630; color:#E8EDF2; border:1px solid #3A4654;
+         -webkit-tap-highlight-color:transparent}
+  .round:active{background:#2E3946}
   button.stop{background:#F2555A; color:#2A0507}
   button.ghost{background:transparent; color:var(--sub); border:1px solid var(--line);
                font-weight:500; font-size:var(--t-body); padding:12px; min-height:48px}
@@ -131,7 +143,7 @@
   .modesel{
     flex:0 1 auto; min-width:0; max-width:100%; min-height:44px;
     appearance:none; -webkit-appearance:none;
-    background-color:#151B23; border:1px solid #2C3644; border-radius:999px;
+    background-color:#151B23; border:1px solid #2C3644; border-radius:var(--r-s);
     color:#E8EDF2; font-family:inherit; font-size:12.5px; font-weight:600;
     padding:5px 24px 5px 11px; margin:0; max-width:150px;
     background-image:linear-gradient(45deg,transparent 50%,#98A4B2 50%),
@@ -238,7 +250,7 @@
     appearance:none; -webkit-appearance:none;
     background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),
                      linear-gradient(135deg,var(--sub) 50%,transparent 50%);
-    background-position:calc(100% - 18px) 19px, calc(100% - 13px) 19px;
+    background-position:calc(100% - 18px) 50%, calc(100% - 13px) 50%;
     background-size:5px 5px, 5px 5px; background-repeat:no-repeat;
   }
   .logRangeRow select:focus{outline:2px solid var(--acc); outline-offset:2px}
@@ -294,7 +306,7 @@
   /* Optisch bleibt der Knopf klein, die Flaeche zum Treffen ist 44 px gross:
      Material verlangt mindestens 48 dp, hier ueber ein unsichtbares Polster. */
   .fDel{width:30px; height:30px; min-width:30px; padding:0; margin:0; flex:none;
-        border-radius:50%; background:#1B222B; border:1px solid #2C3644;
+        border-radius:50%; aspect-ratio:1/1; min-height:0!important; background:#1B222B; border:1px solid #2C3644;
         color:#8A97A6; font-size:12px; line-height:28px; text-align:center;
         position:relative}
   .fDel::after{content:""; position:absolute; inset:-7px; border-radius:50%}
@@ -356,15 +368,19 @@
   #onb .tiny{color:#5B6675; font-size:11.5px; text-align:center; margin:14px 0 0; line-height:1.5}
 
   .top{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; padding:2px 0}
-  #btnSettings{width:40px!important; height:40px!important; min-width:40px; padding:0!important;
-              font-size:22px; line-height:40px; border-radius:12px; background:transparent; color:#E8EDF2;
-              border:1px solid #3A4654; text-align:center; -webkit-tap-highlight-color:transparent}
+  #btnSettings{width:44px!important; height:44px!important; min-width:44px; min-height:0!important;
+              padding:0!important; font-size:20px; line-height:1; border-radius:50%;
+              aspect-ratio:1/1; background:transparent; color:#E8EDF2;
+              border:1px solid #3A4654; display:inline-flex; align-items:center;
+              justify-content:center; text-align:center; -webkit-tap-highlight-color:transparent}
   #btnSettings:active{background:#1E2630}
   #logo{font-size:22px; font-weight:700; letter-spacing:-.02em; color:var(--acc); margin:0; line-height:1.2}
   .navBar{display:flex; align-items:center; gap:6px; margin-bottom:14px}
-  .navBar .navBtn{width:36px!important; height:36px!important; min-width:36px; padding:0!important;
-                  font-size:18px; line-height:36px; border-radius:50%; text-align:center;
+  .navBar .navBtn{width:44px!important; height:44px!important; min-width:44px; min-height:0!important;
+                  padding:0!important; font-size:19px; line-height:1; border-radius:50%;
+                  aspect-ratio:1/1; text-align:center;
                   background:#1E2630; color:#E8EDF2; border:1px solid #3A4654; font-weight:500;
+                  display:inline-flex; align-items:center; justify-content:center;
                   cursor:pointer; -webkit-tap-highlight-color:transparent}
   .navBar .navBtn:active{background:#2E3946}
   .navBar #dateLabel{flex:1; min-width:0; text-align:center; font-size:15px; font-weight:600;
@@ -387,6 +403,9 @@
   /* Ein Raster fuer alle Karten im Einstellungsfenster: gleicher Abstand nach unten,
      gleiche Innenabstaende — vorher sassen die Karten unterschiedlich dicht. */
   .sheet > .card{margin-bottom:14px}
+  #btnCloseCal, #btnCloseMenu{width:44px!important; height:44px!important; min-width:44px;
+    min-height:0!important; padding:0!important; border-radius:50%!important; aspect-ratio:1/1;
+    display:inline-flex; align-items:center; justify-content:center; font-size:16px}
   .sheet > .card:last-of-type{margin-bottom:22px}
   /* Die beiden freien Knoepfe ueber den Karten brauchen denselben Takt. */
   .sheet > button.ghost{margin-bottom:8px}
@@ -422,8 +441,8 @@
 <div id="banner" class="banner" style="display:none"></div>
 
 <div class="top">
-  <button id="btnSettings" aria-label="Settings" onclick="document.getElementById('settings').hidden=false">⚙</button>
   <span id="logo">thru.</span>
+  <button id="btnSettings" aria-label="Settings" onclick="document.getElementById('settings').hidden=false">⚙</button>
 </div>
 
 <div class="navBar">
@@ -1032,13 +1051,8 @@
   }
 
   function modePill(mode, editable) {
-    // Eine Luecke hat kein Segment, also auch keine Art, die sich aendern liesse.
-    // Ein Auswahlfeld dort nahm die Aenderung an, speicherte sie — und nichts geschah
-    // (Flo, 21.12.: "klappt immer noch nicht"). Deshalb bei Luecken nur Text.
-    if (editable === false) {
-      const M = MODES[mode] || MODES.unknown;
-      return `<span class="txt" style="color:${M.color};font-weight:600">${M.label}</span>`;
-    }
+    // Luecken sind bearbeitbar: Der Aufbau liest einen gesetzten Fix und traegt die Art
+    // ein. Das Auswahlfeld ist deshalb auch dort sinnvoll (Flo, 21.12.).
     const opts = ['walk','run','cycle','drive','still','unknown']
       .map(m => `<option value="${m}"${m === mode ? ' selected' : ''}>${MODES[m].label}</option>`).join('');
     return `<select class="modesel">${opts}</select>`;
@@ -1110,7 +1124,7 @@
       return `<div class="link${i ? ' part' : ''}" data-start="${p.start}" data-end="${p.end}" data-gap="${isGap ? 1 : 0}">
         <div class="rail"><i style="background:${M.color}"></i></div>
         <div class="what">
-          ${modePill(p.mode, !isGap)}${confTag}
+          ${modePill(p.mode)}${confTag}
           ${gap}
           <span class="txt">${p.dist ? '<b>' + km(p.dist) + ' km</b> · ' : ''}${dur(Math.round((p.end - p.start)/1000))}${tail}</span>
           ${edited ? '<button class="revert" aria-label="back to automatic">undo</button>' : ''}

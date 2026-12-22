@@ -1616,8 +1616,12 @@ public class Bridge {
                         daySteps += s;
                         org.json.JSONObject g = new org.json.JSONObject();
                         g.put("stop", 0);
-                        g.put("mode", "unknown");
+                        // Ein Fix fuer genau diesen Zeitraum hat Vorrang. Ohne ihn bleibt
+                        // die Luecke "unknown" — aber sie ist jetzt bearbeitbar.
+                        String gapMode = fixedMode(gs, ge);
+                        g.put("mode", gapMode == null ? "unknown" : gapMode);
                         g.put("auto", "unknown");
+                        if (gapMode != null) g.put("fixed", 1);
                         g.put("start", gs);
                         g.put("end", ge);
                         g.put("dist", 0);
@@ -1718,6 +1722,31 @@ public class Bridge {
      * Eine Korrektur gilt immer für den Abschnitt mit der größten zeitlichen Überdeckung,
      * damit eine gesetzte Art nicht auf Nachbarabschnitte überspringt.
      */
+
+    /**
+     * Art, die der Nutzer fuer genau diesen Zeitraum gesetzt hat — oder null.
+     *
+     * <p>Gebraucht fuer Luecken: Sie entstehen ohne Segment, deshalb kann
+     * {@link #applyFixes} sie nicht erreichen. Ohne diese Abfrage nahm die Oberflaeche
+     * die Aenderung an, speicherte sie, und die Luecke blieb trotzdem "unknown"
+     * (Befund Flo, 21.12.).</p>
+     */
+    private String fixedMode(long start, long end) {
+        try {
+            List<String[]> fixes = db.fixes(start, end);
+            String best = null;
+            long bestOverlap = 0;
+            for (String[] f : fixes) {
+                long fs = Long.parseLong(f[0]), fe = Long.parseLong(f[1]);
+                long lo = Math.max(start, fs), hi = Math.min(end, fe);
+                if (hi - lo > bestOverlap) { bestOverlap = hi - lo; best = f[2]; }
+            }
+            return bestOverlap > 0 ? best : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private java.util.Map<Seg.S, String> applyFixes(List<Seg.S> segs, long from, long to) {
         java.util.Map<Seg.S, String> autos = new java.util.HashMap<>();
         for (Seg.S s : segs) autos.put(s, s.mode);
