@@ -36,6 +36,9 @@ import java.util.concurrent.Executor;
 public final class HealthDays {
 
     private static final Executor EXEC = java.util.concurrent.Executors.newSingleThreadExecutor();
+    /** Ob in diesem Lauf schon ein Aggregat-Fehler gemeldet wurde. */
+    private static final java.util.concurrent.atomic.AtomicBoolean REPORTED =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     private HealthDays() {
     }
@@ -65,6 +68,9 @@ public final class HealthDays {
                 (HealthConnectManager) ctx.getSystemService(Context.HEALTHCONNECT_SERVICE);
         if (mgr == null) { ui.post(() -> done.done(0, "unavailable")); return; }
 
+        REPORTED.set(false);
+        final boolean wantDist = Health.granted(ctx, Health.PERM_DISTANCE);
+        final boolean wantKcal = Health.granted(ctx, Health.PERM_CALORIES);
         new Thread(() -> {
             final Db db = new Db(ctx.getApplicationContext());
             int written = 0;
@@ -79,8 +85,8 @@ public final class HealthDays {
                 long next = Days.next(day);
                 try {
                     long steps = stepsOf(mgr, day, next);
-                    double dist = distanceOf(mgr, day, next);
-                    double kcal = caloriesOf(mgr, day, next);
+                    double dist = wantDist ? distanceOf(mgr, day, next) : -1;
+                    double kcal = wantKcal ? caloriesOf(mgr, day, next) : -1;
                     if (steps >= 0 || dist >= 0 || kcal >= 0) {
                         db.putHealthDay(day, steps, dist, kcal, -1, -1, -1, -1, "health-connect");
                         written++;
@@ -95,8 +101,10 @@ public final class HealthDays {
                         ui.post(() -> progress.progress(h, t));
                     }
                 } catch (Throwable t) {
-                    error = "error " + t.getClass().getSimpleName();
-                    Log.w("HC", "day " + day + ": " + t);
+                    if (error == null) {
+                        error = "error " + t.getClass().getSimpleName();
+                        Log.w("HC", "day " + day + " failed: " + t);
+                    }
                 }
                 day = next;
             }
@@ -140,6 +148,7 @@ public final class HealthDays {
     private static <T> AggregateRecordsResponse<T> await(
             HealthConnectManager mgr, AggregateRecordsRequest<T> req) throws Exception {
         final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicBoolean reported = REPORTED;
         final java.util.concurrent.atomic.AtomicReference<AggregateRecordsResponse<T>> out =
                 new java.util.concurrent.atomic.AtomicReference<>();
         mgr.aggregate(req, EXEC, new android.os.OutcomeReceiver<AggregateRecordsResponse<T>,
@@ -152,7 +161,11 @@ public final class HealthDays {
 
             @Override
             public void onError(android.health.connect.HealthConnectException e) {
-                Log.w("HC", "aggregate failed: " + e.getErrorCode());
+                // Einmal reicht: fehlt ein Recht, wiederholt sich das fuer jeden Tag.
+                if (reported.compareAndSet(false, true)) {
+                    Log.w("HC", "aggregate failed: " + e.getErrorCode()
+                            + " (missing permission? " + e.getMessage() + ")");
+                }
                 latch.countDown();
             }
         });
