@@ -1529,6 +1529,15 @@ public class Bridge {
         }
 
         ensureSteps(start, end);
+        // Fehlt der Tag in der eigenen Tabelle, wird er im Hintergrund nachgezogen.
+        if (db.healthDay(start) == null) {
+            HealthDays.sync(ctx, start, Days.next(start), (n, err) -> {
+                if (n > 0) {
+                    Log.w("HC", "day filled: " + n);
+                    dayCacheKey = null; // naechster Aufbau liest den neuen Wert
+                }
+            });
+        }
         List<Places.Item> chain = Places.build(segs, pts);
         nameStops(chain);
         Places.mergeSamePlace(chain);
@@ -1684,7 +1693,10 @@ public class Bridge {
             // Die aggregierte Tagessumme von Health Connect gilt immer für HEUTE.
             // Für einen vergangenen Tag wäre sie falsch (Log 17.12. 15:52: ein alter Tag
             // zeigte 2.816 unzugeordnete Schritte, die zu heute gehörten).
-            long agg = isToday(start) ? aggFor(start) : -1;
+            // Tagessumme aus der eigenen Tabelle: fest je Tag, nachtraeglich nachziehbar.
+            double[] hd = db.healthDay(start);
+            long agg = hd != null && hd[0] >= 0 ? Math.round(hd[0]) : -1;
+            if (isToday(start) && agg < 0) agg = aggFor(start); // solange der erste Abgleich laeuft
             long unassigned = 0;
             if (agg > 0 && daySteps > 0) {
                 double scale = (double) agg / (double) daySteps;

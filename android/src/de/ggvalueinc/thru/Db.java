@@ -18,7 +18,7 @@ public class Db extends SQLiteOpenHelper {
      * bestehenden Geraet nie — dann fehlt die Tabelle und der Tagesaufbau scheitert mit
      * "no such table: stoplinks", also bleibt die Tagesliste leer.
      */
-    private static final int VERSION = 8;
+    private static final int VERSION = 9;
 
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
@@ -37,6 +37,7 @@ public class Db extends SQLiteOpenHelper {
         createLegLinks(db);
         createLinkTables(db);
         createLabels(db);
+        createHealthDays(db);
     }
 
     /** Handkorrekturen: Zeitraum, gewünschte Art und die automatisch erkannte Art. */
@@ -75,11 +76,110 @@ public class Db extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE points ADD COLUMN gax REAL");
             db.execSQL("ALTER TABLE points ADD COLUMN afr REAL");
         }
+        if (oldV < 9) createHealthDays(db);
     }
 
     /** Von Hand verknüpfte Wege: je Paar die Startzeiten der beiden Stücke. */
     private static void createLegLinks(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS leglinks (a INTEGER, b INTEGER, PRIMARY KEY(a,b))");
+    }
+
+    /**
+     * Tageswerte aus Health Connect, eine Zeile je Tag.
+     *
+     * <p>Warum eine eigene Tabelle: Die Werte wurden bisher bei jedem Aufbau live abgefragt,
+     * und weil das asynchron passierte, zeigte ein Tag gelegentlich die Schritte eines
+     * anderen (Log 22.12.: 8230, 8975, 6015 innerhalb von 32 Sekunden, danach 16460 fuer
+     * einen Tag mit 7288). Hier liegen sie fest, ein Wert je Tag, nachtraeglich
+     * nachziehbar und ohne Wettlauf.</p>
+     *
+     * <p>{@code day} ist die lokale Mitternacht in Millisekunden, damit der Tag auch an
+     * der Zeitumstellung 23 oder 25 Stunden haben darf.</p>
+     */
+    private static void createHealthDays(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS health_days (" +
+                "day INTEGER PRIMARY KEY," +
+                " steps INTEGER," +
+                " dist_m REAL," +
+                " kcal REAL," +
+                " hr_avg REAL," +
+                " hr_min REAL," +
+                " hr_max REAL," +
+                " sleep_min INTEGER," +
+                " synced_at INTEGER," +
+                " source TEXT)");
+    }
+
+    /** Einen Tageswert schreiben oder ersetzen. */
+    public void putHealthDay(long day, long steps, double distM, double kcal,
+                             double hrAvg, double hrMin, double hrMax, int sleepMin, String source) {
+        ContentValues v = new ContentValues();
+        v.put("day", day);
+        if (steps >= 0) v.put("steps", steps);
+        if (distM >= 0) v.put("dist_m", distM);
+        if (kcal >= 0) v.put("kcal", kcal);
+        if (hrAvg >= 0) v.put("hr_avg", hrAvg);
+        if (hrMin >= 0) v.put("hr_min", hrMin);
+        if (hrMax >= 0) v.put("hr_max", hrMax);
+        if (sleepMin >= 0) v.put("sleep_min", sleepMin);
+        v.put("synced_at", System.currentTimeMillis());
+        if (source != null) v.put("source", source);
+        getWritableDatabase().insertWithOnConflict("health_days", null, v,
+                SQLiteDatabase.CONFLICT_IGNORE);
+        // Vorhandene Zeile nur ergaenzen, nicht ueberschreiben: Ein zweiter Lauf mit
+        // unvollstaendiger Antwort darf einen guten Wert nicht loeschen.
+        StringBuilder set = new StringBuilder();
+        java.util.List<String> args = new java.util.ArrayList<>();
+        for (String k : new String[]{"steps", "dist_m", "kcal", "hr_avg", "hr_min", "hr_max", "sleep_min"}) {
+            if (v.containsKey(k)) {
+                if (set.length() > 0) set.append(',');
+                set.append(k).append("=?");
+                args.add(String.valueOf(v.get(k)));
+            }
+        }
+        set.append(",synced_at=?,source=?");
+        args.add(String.valueOf(System.currentTimeMillis()));
+        args.add(source == null ? "" : source);
+        args.add(String.valueOf(day));
+        getWritableDatabase().execSQL("UPDATE health_days SET " + set + " WHERE day=?", args.toArray());
+    }
+
+    /** Tageswert als Feld: {steps, dist_m, kcal, hr_avg, hr_min, hr_max, sleep_min}, sonst null. */
+    public double[] healthDay(long day) {
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT steps,dist_m,kcal,hr_avg,hr_min,hr_max,sleep_min FROM health_days WHERE day=?",
+                new String[]{String.valueOf(day)});
+        double[] out = null;
+        if (c.moveToNext()) {
+            out = new double[7];
+            for (int i = 0; i < 7; i++) out[i] = c.isNull(i) ? -1 : c.getDouble(i);
+        }
+        c.close();
+        return out;
+    }
+
+    /** Alle Tage, fuer die es Messpunkte gibt — Grundlage fuer den nachtraeglichen Abgleich. */
+    public java.util.List<Long> daysWithPoints() {
+        java.util.List<Long> out = new java.util.ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT DISTINCT ts FROM points ORDER BY ts", null);
+        Long lastDay = null;
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        while (c.moveToNext()) {
+            long ts = c.getLong(0);
+            cal.setTimeInMillis(ts);
+            cal.set(java.util.Calendar.HOUR_OF_DAY, 0);
+            cal.set(java.util.Calendar.MINUTE, 0);
+            cal.set(java.util.Calendar.SECOND, 0);
+            cal.set(java.util.Calendar.MILLISECOND, 0);
+            long d = cal.getTimeInMillis();
+            if (lastDay == null || d != lastDay) {
+                out.add(d);
+                lastDay = d;
+            }
+        }
+        c.close();
+        return out;
     }
 
     /**
