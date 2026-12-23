@@ -500,6 +500,36 @@ public class Bridge {
         return s;
     }
 
+
+    /**
+     * Zieht die Tageswerte aus Health Connect nach — fuer alle Tage, an denen die App
+     * Messpunkte hat. Wird vom Knopf in den Einstellungen gerufen (Flo, 23.12.: "Daten
+     * nachgezogen hast du jetzt aber nicht" — der Abgleich lief nur beim Start und ohne
+     * jede Rueckmeldung).
+     */
+    @android.webkit.JavascriptInterface
+    public String syncHealthDays() {
+        if (!Health.granted(ctx)) {
+            Health.request((Activity) ctx);
+            return "Health Connect access is missing — allow it first.";
+        }
+        Db d = new Db(ctx.getApplicationContext());
+        java.util.List<Long> days = d.daysWithPoints();
+        d.close();
+        if (days.isEmpty()) return "No days with data yet.";
+        final long first = days.get(0);
+        final long last = days.get(days.size() - 1);
+        new Thread(() -> {
+            HealthDays.sync(ctx, first, Days.next(Days.next(last)), (n, err) -> {
+                dayCacheKey = null;
+                Log.w("HC", "manual sync: " + n + " day(s)"
+                        + (err == null ? "" : " (" + err + ")"));
+            });
+        }, "health-manual-sync").start();
+        int count = days.size();
+        return "Pulling " + count + " day(s) from Health Connect — this takes a moment.";
+    }
+
     /** Öffnet die Freigabeseite von Health Connect. */
     @JavascriptInterface
     public String requestSteps() {

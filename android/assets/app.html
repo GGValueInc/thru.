@@ -610,6 +610,13 @@
      <b>all&nbsp;the&nbsp;time</b> and it picks up again by itself.</p>
   <button class="ghost" id="btnBg">Allow all the time</button>
 </div>
+<div class="card" id="syncCard">
+  <h3 class="secH">Steps and days</h3>
+  <p id="syncText">Every day keeps its own numbers, fetched once from Health Connect and
+     stored here. If a day looks off, pull the values again — nothing is overwritten with
+     an incomplete answer.</p>
+  <button class="ghost" id="btnSync">Pull days again</button>
+</div>
 <div class="card warn" id="hcCard" style="display:none">
   <h3 class="secH warnH">Steps come from Health Connect</h3>
   <p id="hcText">Health Connect is where Android keeps the steps the phone counted.
@@ -2009,6 +2016,14 @@
   window.addEventListener('resize', refresh);
   window.__refresh = () => refresh(true);
   window.__onResume = () => refresh(true);
+
+  if ($('btnSync')) $('btnSync').onclick = () => {
+    const t = $('syncText');
+    if (!A || !A.syncHealthDays) { if (t) t.textContent = 'Not available in this build.'; return; }
+    if (t) t.textContent = 'Pulling days from Health Connect…';
+    const r = A.syncHealthDays();
+    if (t) t.textContent = r || 'Started — watch the log below.';
+  };
 
   $('btnSetup').onclick = () => {
     if (A && A.setupReset) A.setupReset();
