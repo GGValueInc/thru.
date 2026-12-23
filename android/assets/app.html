@@ -736,6 +736,14 @@
 
   // ---- Karte: Straßennetz aus dem Asset, ohne Netz und ohne Kartenbibliothek ----
   let MAP = window.MAPDATA || null;
+  /**
+   * Zoomgrenzen an einer Stelle. Vorher hatte jede Geste ihre eigene: die Tasten gingen
+   * bis 0.5, Finger und Mausrad nur bis 0.8 — deshalb kam man mit zwei Fingern nicht so
+   * weit raus wie mit dem Minus-Knopf (Flo, 23.12.).
+   */
+  const MIN_K = 0.06;   // rund 16x weiter raus als die Ausgangsansicht eines Tages
+  const MAX_K = 8;
+  const clampK = k => Math.max(MIN_K, Math.min(MAX_K, k));
   const view = { k: 1, ox: 0, oy: 0, base: 1, w: 0, h: 0 };
   let proj = [];
 
@@ -849,13 +857,14 @@
     const x = (lon - lo1) * kx, y = (la2 - lat);
     // base so waehlen, dass ein Ausschnitt von rund 0,02 Grad in die Karte passt
     view.base = Math.min(view.w / 0.03, view.h / 0.03);
-    view.k = Math.max(0.5, Math.min(8, k || 3));
+    view.k = clampK(k || 3);
     const kk = view.base * view.k;
     view.ox = view.w / 2 - x * kk;
     view.oy = view.h / 2 - y * kk;
     drawMap(lastPath);
   }
   window.centerOn = centerOn;
+  window.mapView = view;   // fuer Messungen und zur Fehlersuche
   /**
    * Holt die Straßen für den gerade sichtbaren Ausschnitt. Beim Hineinzoomen liegt der
    * Bildausschnitt viel kleiner als der geladene Bereich — ohne Nachladen bleibt die
@@ -936,11 +945,18 @@
       // auf #11161D — kaum ein Unterschied, die Karte wirkte leer, obwohl tausende
       // Straßen geliefert wurden. Nebenstraßen jetzt deutlich heller, Mindestbreite
       // so, dass eine Linie auf dem Telefon auch bei weitem Zoom steht.
+      // Weit draussen zaehlt die Form des Landes, nicht jede Nebenstrasse. Ohne diese
+      // Ausduennung lief jede Stufe in ihr eigenes 2000-Limit, und man sah ein
+      // willkuerliches Durcheinander statt Autobahn und Bundesstrasse.
       const style = [
         [0, '#CBD7E3', 2.6],
         [1, '#9DAFC2', 1.8],
         [2, '#6E8095', 1.1]
-      ];
+      ].filter(([tier]) => {
+        if (view.k >= 0.35) return true;          // normal: alles
+        if (view.k >= 0.15) return tier <= 1;     // mittel: Autobahn und Bundesstrasse
+        return tier === 0;                        // weit: nur Autobahn
+      });
       for (const [tier, color, width] of style) {
         g.strokeStyle = color;
         g.lineWidth = Math.max(0.9, width * Math.min(1.6, view.k));
@@ -964,7 +980,9 @@
             g.lineTo(X((pts[i][1] - lo1) * kx), Y(la2 - pts[i][0]));
           }
           drawn++;
-          if (drawn > 2000) break;   // Hard-Limit: nie mehr als 2000 Straßen pro Tier
+          // Autobahn und Bundesstrasse fast unbegrenzt, Nebenstrassen begrenzt —
+          // sonst fuellen Ortstrassen den Puffer, bevor die Fernstrassen dran sind.
+          if (drawn > (tier === 2 ? 1400 : 4000)) break;
         }
         g.stroke();
       }
@@ -1026,7 +1044,7 @@
     const move = e => {
       if (pinch && e.touches && e.touches.length === 2) {
         const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
-        const nk = Math.max(0.8, Math.min(8, pinch.k * d / pinch.d));
+        const nk = clampK(pinch.k * d / pinch.d);
         // Um den Punkt zwischen den Fingern zoomen: der Punkt unter den Fingern bleibt
         // stehen. Vorher zoomte die Karte um ihre Mitte und wanderte unter der Hand weg.
         const f = nk / pinch.k;
@@ -1055,7 +1073,7 @@
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', end);
     cv.addEventListener('wheel', e => {
-      view.k = Math.max(0.8, Math.min(8, view.k * (e.deltaY < 0 ? 1.15 : 0.87)));
+      view.k = clampK(view.k * (e.deltaY < 0 ? 1.15 : 0.87));
       drawMap(lastPath); e.preventDefault();
     }, {passive: false});
     cv.addEventListener('dblclick', () => { focusOn(lastPath); drawMap(lastPath); });
@@ -2212,8 +2230,8 @@
   wire('btnPrev', prevDay);
   wire('btnNext', nextDay);
   wire('btnCalNav', calOpen);
-  wire('btnZoomIn', () => { view.k = Math.min(8, view.k * 1.4); drawMap(lastPath); refineView(); });
-  wire('btnZoomOut', () => { view.k = Math.max(0.5, view.k / 1.4); drawMap(lastPath); refineView(); });
+  wire('btnZoomIn', () => { view.k = clampK(view.k * 1.4); drawMap(lastPath); refineView(); });
+  wire('btnZoomOut', () => { view.k = clampK(view.k / 1.4); drawMap(lastPath); refineView(); });
   // Auf die eigene Position zoomen: letzter Punkt des Tages, sonst die letzte Ortung
   // des Geraets. Ohne beides bleibt die Karte, wie sie ist.
   wire('btnLocate', () => {
