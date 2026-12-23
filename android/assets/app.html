@@ -956,6 +956,10 @@
     const k = view.base * view.k;
     const X = x => x * k + view.ox, Y = y => y * k + view.oy;
 
+    // Meter je Bildpunkt: k ist Pixel je Breitengrad, ein Grad sind rund 111,32 km.
+    // Damit entscheidet die tatsächliche Fläche über die Detailstufe, nicht der Faktor.
+    const mpp = k > 0 ? 111320 / k : 1e9;
+
     // Straßen: nur sichtbare zeichnen, ohne vorab alles zu projizieren
     if (MAP && MAP.roads && MAP.roads.length) {
       const bbox = MAP.bbox;
@@ -981,8 +985,14 @@
         [1, '#9DAFC2', 1.8],
         [2, '#6E8095', 1.1]
       ].filter(([tier]) => {
-        if (view.k >= 0.35) return true;          // normal: alles
-        if (view.k >= 0.15) return tier <= 1;     // mittel: Autobahn und Bundesstrasse
+        // Schwellen in Metern je Bildpunkt, nicht im Zoomfaktor. Ein Ortstraßennetz
+        // wird unlesbar, sobald ein Pixel mehr als etwa 150 m abdeckt; ab rund 500 m
+        // je Pixel tragen nur noch die Fernstraßen die Form der Karte.
+        // Gemessen am Franken-Paket: bei 30 m/px liegen in Nuernberg 5647 Strassen im
+        // Bild — knapp unter der Obergrenze der Abfrage (6000). Darueber wird die Liste
+        // willkuerlich abgeschnitten, deshalb ab dort ausduennen.
+        if (mpp <= 30) return true;               // nah: alle drei Stufen
+        if (mpp <= 120) return tier <= 1;         // mittel: Autobahn und Bundesstrasse
         return tier === 0;                        // weit: nur Autobahn
       });
       for (const [tier, color, width] of style) {
