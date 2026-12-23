@@ -34,6 +34,11 @@ public class Health {
 
     /** Berechtigung, die der Nutzer einmalig erteilen muss. */
     public static final String PERM = "android.permission.health.READ_STEPS";
+    /** Weitere Rechte. Fehlen sie, fragen wir den Typ gar nicht erst ab — Health Connect
+     *  antwortet sonst je Tag mit ERROR_SECURITY (Code 5) und flutet das Protokoll
+     *  (Flos Log 23.12.: 18 Zeilen "aggregate failed: 5" pro Import). */
+    public static final String PERM_DISTANCE = "android.permission.health.READ_DISTANCE";
+    public static final String PERM_CALORIES = "android.permission.health.READ_TOTAL_CALORIES_BURNED";
 
     /** Paketname der Health-Connect-App; ohne sie gibt es keine Freigabeseite. */
     static final String HC_PACKAGE = "com.google.android.apps.healthdata";
@@ -72,6 +77,16 @@ public class Health {
         }
     }
 
+    /** Ist ein einzelnes Health-Recht erteilt? */
+    public static boolean granted(Context ctx, String permission) {
+        if (Build.VERSION.SDK_INT < 34) return false;
+        try {
+            return ctx.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** "ok", "denied", "missing" oder "unavailable" — für die Anzeige. */
     public static String state(Context ctx) {
         if (!available(ctx)) return "unavailable";
@@ -97,7 +112,11 @@ public class Health {
                 // Die Intent-Wege unten gelten nur für ältere Geräte mit Health-Connect-App.
                 if (Build.VERSION.SDK_INT >= 34) {
                     try {
-                        act.requestPermissions(new String[]{PERM}, 7);
+                        java.util.List<String> want = new java.util.ArrayList<>();
+                        want.add(PERM);
+                        if (!granted(act, PERM_DISTANCE)) want.add(PERM_DISTANCE);
+                        if (!granted(act, PERM_CALORIES)) want.add(PERM_CALORIES);
+                        act.requestPermissions(want.toArray(new String[0]), 7);
                         Log.w("HC", "system permission dialog requested");
                         return;
                     } catch (Throwable t) {

@@ -414,7 +414,8 @@
   /* Ein Raster fuer alle Flaechen im Einstellungsfenster: der Abstand kommt vom
      Container, nicht von jeder Karte selbst. Vorher hatte der Logger (kein .card)
      gar keinen Abstand, und die naechste Karte klebte daran (Flo, 23.12.). */
-  #settings{display:flex; flex-direction:column; gap:14px}
+  #settings{display:none; flex-direction:column; gap:14px}
+  #settings:not([hidden]){display:flex}
   #settings > *{margin-bottom:0!important}
   #settings > [hidden], #settings > .card[style*="display:none"],
   #settings > .diag[style*="display:none"]{display:none}
