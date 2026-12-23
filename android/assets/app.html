@@ -501,8 +501,6 @@
   <div id="chain"></div>
 </div>
 
-<p class="tiny" style="text-align:right; padding:6px 4px 0">
-  <a href="#" onclick="window.ThruLog && window.ThruLog(); return false;">Send log</a></p>
 
 
 <div id="cal" class="sheet" hidden>
@@ -1780,7 +1778,7 @@
     if (d.error) {
       bn.className = 'banner';
       bn.innerHTML = '<b>Could not read this day.</b> ' + esc(d.error) +
-        '<br>Scroll down and tap “Send log”; the reason is written in it.';
+        '<br>Open the settings (gear) and tap “Send log” there; the reason is written in it.';
       bn.style.display = 'block';
     } else if (!A) {
       bn.className = 'banner warn';
@@ -2197,7 +2195,6 @@
   // ---- Kalender und Menue (14.12., innerhalb der Kapsel: nur hier sind $, A,
   // currentDate, render und read sichtbar) ----
   // Notfall-Link unter der Liste: schickt immer alles, unabhaengig von der Auswahl.
-  window.ThruLog = () => { try { if (A && A.shareLog) A.shareLog('all'); } catch (e) { } };
   window.ThruImport = () => { try { if (A && A.importFiles) A.importFiles(); } catch (e) { } };
 
   function groupChain(chain) {
