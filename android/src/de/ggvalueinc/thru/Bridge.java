@@ -33,8 +33,16 @@ public class Bridge {
     private static boolean stepsLoading = false;
     private static String stepsError = null;
     /** Aggregierte (deduplizierte) Gesamtschritte des Tages, korrekt laut Health Connect. */
+    /**
+     * Tagessummen je Tagesbeginn. Frueher lag die Summe in einer einzigen Variablen —
+     * beim Blaettern durch die Tage ueberschrieben sich die Antworten, und ein Tag zeigte
+     * die Schritte eines anderen (Log 22.12. 00:51: 8230, 8975, 6015 innerhalb von 32
+     * Sekunden, danach "steps 16460" fuer den 19.12.).
+     */
+    private static final java.util.Map<Long, Long> AGG_BY_DAY = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Long, Long> AGG_SEEN_AT = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<Long> AGG_LOADING = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static long stepsAgg = -1;
-    private static long stepsAggFrom = 0, stepsAggAt = 0;
     /** Zeitpunkt des zuletzt übernommenen Aggregatswerts (Ausreißer-Schutz). */
     private static long stepsAggSeenAt = 0;
     private static boolean stepsAggLoading = false;
@@ -514,10 +522,9 @@ public class Bridge {
         if (!Health.granted(ctx)) { stepsError = "denied"; stepsAggError = "denied"; return; }
         long now = System.currentTimeMillis();
         boolean sameDay = steps != null && stepsFrom == from;
-        boolean sameAgg = stepsAgg >= 0 && stepsAggFrom == from;
-
-        // Rohdaten für Verteilung
-        if (!stepsLoading && !(sameDay && now - stepsAt < 60000)) {
+        // Rohdaten fuer die Verteilung: nur verwenden, wenn sie zu DIESEM Tag gehoeren.
+        boolean sameDayRead = steps != null && stepsFrom == from;
+        if (!stepsLoading && !(sameDayRead && now - stepsAt < 60000)) {
             stepsLoading = true;
             Health.read(ctx, from, to, new Health.Callback() {
                 public void done(List<Health.Chunk> chunks, String error) {
@@ -531,42 +538,66 @@ public class Bridge {
             });
         }
 
-        // Aggregierte Gesamtzahl (dedupliziert, korrekt)
-        if (!stepsAggLoading && !(sameAgg && now - stepsAggAt < 60000)) {
-            stepsAggLoading = true;
+        // Tagessumme: je Tag getrennt ablegen, damit ein Wechsel des angezeigten Tages
+        // die Antwort nicht mehr ueberschreibt.
+        Long cached = AGG_BY_DAY.get(from);
+        Long seen = AGG_SEEN_AT.get(from);
+        boolean fresh = cached != null && seen != null && now - seen < 60000;
+        if (!fresh && AGG_LOADING.add(from)) {
             Health.readTotal(ctx, from, to, new Health.Callback() {
                 public void done(List<Health.Chunk> chunks, String error) {
-                    stepsAggLoading = false;
-                    stepsAggAt = System.currentTimeMillis();
-                    stepsAggFrom = from;
+                    AGG_LOADING.remove(from);
                     if (error != null || chunks == null || chunks.isEmpty()) {
                         stepsAggError = error;
-                        stepsAgg = -1;
                         return;
                     }
                     stepsAggError = null;
                     long next = chunks.get(0).count;
-                    // Ausreißer nach oben verwerfen: Health Connect liefert beim Schreiben
-                    // gelegentlich die doppelte Summe (Log 17.12.: 2.816 → 5.752 → 2.816
-                    // innerhalb von Sekunden). Ein Sprung über 50 Prozent in zwei Minuten
-                    // ist kein echter Schrittmacher, sondern eine Doppelzählung.
+                    Long prev = AGG_BY_DAY.get(from);
+                    Long prevAt = AGG_SEEN_AT.get(from);
                     long mine = System.currentTimeMillis();
-                    if (stepsAgg >= 0 && next > stepsAgg + Math.max(500, stepsAgg / 2)
-                            && mine - stepsAggSeenAt < 120000) {
-                        Log.w("HC", "spike ignored: " + next + " after " + stepsAgg);
+                    // Ausreisser nach oben verwerfen — jetzt aber je Tag, nicht global.
+                    if (prev != null && prevAt != null && next > prev + Math.max(500, prev / 2)
+                            && mine - prevAt < 120000) {
+                        Log.w("HC", "spike ignored for " + from + ": " + next + " after " + prev);
                         return;
                     }
-                    stepsAggSeenAt = mine;
-                    stepsAgg = next;
+                    AGG_BY_DAY.put(from, next);
+                    AGG_SEEN_AT.put(from, mine);
                 }
             });
         }
     }
 
+    /** Tagessumme fuer den Tag, der bei {@code dayStart} beginnt; -1 wenn unbekannt. */
+    private long aggFor(long dayStart) {
+        Long v = AGG_BY_DAY.get(dayStart);
+        if (v == null) return -1;
+        stepsAgg = v;
+        return v;
+    }
+
+
     /** Schritte in einem Zeitfenster, -1 wenn unbekannt. */
     private long stepsBetween(long from, long to) {
         if (steps == null) return -1;
+        // Der Chunk-Cache kann noch von einem anderen Tag stammen, wenn die Oberflaeche
+        // schnell blaettert. Dann lieber nichts sagen als eine fremde Zahl (Log 22.12.:
+        // "steps 16460" fuer den 19.12., dessen eigener Tag 7288 hatte).
+        long dayStart = dayStartOf(from);
+        if (stepsFrom != dayStart && stepsFrom != from) return -1;
         return Health.share(steps, from, to);
+    }
+
+    /** Lokale Mitternacht des Tages, in dem {@code ts} liegt. */
+    private static long dayStartOf(long ts) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(ts);
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
     }
 
     /** Das Ortsverzeichnis aus dem Paket, einmal je Lauf. */
@@ -1379,7 +1410,7 @@ public class Bridge {
             long lastTs = last == null ? 0 : last.ts;
             // Der Aufnahmezustand gehoert in den Schluessel: sonst liefert der Cache nach
             // dem Druck auf Start weiter "off", obwohl der Dienst laeuft.
-            String key = from + "|" + db.count() + "|" + lastTs + "|" + stepsAgg
+            String key = from + "|" + db.count() + "|" + lastTs + "|" + AGG_BY_DAY.get(from)
                     + "|" + db.fixCount() + "|" + (TrackService.isRunning() ? "1" : "0");
             if (key.equals(dayCacheKey) && dayCacheJson != null) return dayCacheJson;
             String json = dayJsonUnsafe(year, month, dayOfMonth);
@@ -1653,7 +1684,7 @@ public class Bridge {
             // Die aggregierte Tagessumme von Health Connect gilt immer für HEUTE.
             // Für einen vergangenen Tag wäre sie falsch (Log 17.12. 15:52: ein alter Tag
             // zeigte 2.816 unzugeordnete Schritte, die zu heute gehörten).
-            long agg = isToday(start) ? stepsAgg : -1;
+            long agg = isToday(start) ? aggFor(start) : -1;
             long unassigned = 0;
             if (agg > 0 && daySteps > 0) {
                 double scale = (double) agg / (double) daySteps;
