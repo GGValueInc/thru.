@@ -255,9 +255,14 @@ public final class Tiles {
             int perTile = Math.max(1, (cap + tileCount - 1) / tileCount);
             java.util.LinkedHashMap<String, java.util.List<String[]>> byTile =
                     new java.util.LinkedHashMap<>();
+            // Bei grossem Ausschnitt nur die Fernstrassen abfragen. Vorher wurde `coarse`
+            // berechnet, aber nie verwendet: Der Index lieferte alle Klassen, und die
+            // Obergrenze war mit Ortstrassen gefuellt, die beim weiten Zoom gar nicht
+            // gezeichnet werden.
             Cursor cur = db.rawQuery(
                     "SELECT tile,cls,pts FROM roads WHERE pack=? AND tx BETWEEN ? AND ?"
-                            + " AND ty BETWEEN ? AND ?",
+                            + " AND ty BETWEEN ? AND ?"
+                            + (coarse ? " AND cls IN (0,1)" : ""),
                     args);
             while (cur.moveToNext()) {
                 String tile = cur.getString(0);
