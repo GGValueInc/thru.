@@ -70,6 +70,10 @@ public final class HealthDays {
                         db.putHealthDay(day, steps, dist, kcal, -1, -1, -1, -1, "health-connect");
                         written++;
                     }
+                    // Einzelrecords mitnehmen: damit lassen sich die Schritte spaeter auf
+                    // Wege und Aufenthalte verteilen, ohne erneut zu fragen.
+                    java.util.List<long[]> chunks = chunksOf(mgr, day, next);
+                    if (!chunks.isEmpty()) db.putHealthChunks(day, chunks);
                 } catch (Throwable t) {
                     error = "error " + t.getClass().getSimpleName();
                     Log.w("HC", "day " + day + ": " + t);
@@ -136,6 +140,64 @@ public final class HealthDays {
             throw new IllegalStateException("timeout");
         }
         return out.get();
+    }
+
+    /**
+     * Die einzelnen Schritt-Records eines Tages, ueber alle Seiten.
+     *
+     * <p>Health Connect liefert hoechstens 5000 Datensaetze je Seite; ein Tag mit vielen
+     * kurzen Messfenstern kann mehr haben. Deshalb wird geblaettert, bis kein Token mehr
+     * kommt — hoechstens 20 Seiten, damit ein Fehler in der API nicht endlos laeuft.</p>
+     */
+    private static java.util.List<long[]> chunksOf(HealthConnectManager mgr, long from, long to) {
+        java.util.List<long[]> out = new java.util.ArrayList<>();
+        long token = 0;
+        for (int page = 0; page < 20; page++) {
+            final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.atomic.AtomicReference<android.health.connect.ReadRecordsResponse<
+                    android.health.connect.datatypes.StepsRecord>> res = new java.util.concurrent.atomic.AtomicReference<>();
+            android.health.connect.ReadRecordsRequestUsingFilters.Builder<
+                    android.health.connect.datatypes.StepsRecord> b =
+                    new android.health.connect.ReadRecordsRequestUsingFilters.Builder<>(
+                            android.health.connect.datatypes.StepsRecord.class)
+                            .setTimeRangeFilter(range(from, to))
+                            .setAscending(true)
+                            .setPageSize(5000);
+            if (token != 0) b.setPageToken(token);
+            mgr.readRecords(b.build(), EXEC,
+                    new android.os.OutcomeReceiver<android.health.connect.ReadRecordsResponse<
+                            android.health.connect.datatypes.StepsRecord>,
+                            android.health.connect.HealthConnectException>() {
+                        @Override
+                        public void onResult(android.health.connect.ReadRecordsResponse<
+                                android.health.connect.datatypes.StepsRecord> r) {
+                            res.set(r);
+                            latch.countDown();
+                        }
+
+                        @Override
+                        public void onError(android.health.connect.HealthConnectException e) {
+                            latch.countDown();
+                        }
+                    });
+            try {
+                if (!latch.await(20, java.util.concurrent.TimeUnit.SECONDS)) break;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            android.health.connect.ReadRecordsResponse<android.health.connect.datatypes.StepsRecord> r = res.get();
+            if (r == null) break;
+            for (android.health.connect.datatypes.StepsRecord rec : r.getRecords()) {
+                long s = rec.getStartTime().toEpochMilli();
+                long e = rec.getEndTime().toEpochMilli();
+                if (e > s && rec.getCount() > 0) out.add(new long[]{s, e, rec.getCount()});
+            }
+            long nextToken = r.getNextPageToken();
+            if (nextToken == 0 || nextToken == token) break;
+            token = nextToken;
+        }
+        return out;
     }
 
     private static long stepsOf(HealthConnectManager mgr, long from, long to) throws Exception {

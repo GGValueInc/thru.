@@ -18,7 +18,7 @@ public class Db extends SQLiteOpenHelper {
      * bestehenden Geraet nie — dann fehlt die Tabelle und der Tagesaufbau scheitert mit
      * "no such table: stoplinks", also bleibt die Tagesliste leer.
      */
-    private static final int VERSION = 9;
+    private static final int VERSION = 10;
 
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
@@ -38,6 +38,7 @@ public class Db extends SQLiteOpenHelper {
         createLinkTables(db);
         createLabels(db);
         createHealthDays(db);
+        createHealthChunks(db);
     }
 
     /** Handkorrekturen: Zeitraum, gewünschte Art und die automatisch erkannte Art. */
@@ -77,6 +78,7 @@ public class Db extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE points ADD COLUMN afr REAL");
         }
         if (oldV < 9) createHealthDays(db);
+        if (oldV < 10) createHealthChunks(db);
     }
 
     /** Von Hand verknüpfte Wege: je Paar die Startzeiten der beiden Stücke. */
@@ -108,6 +110,52 @@ public class Db extends SQLiteOpenHelper {
                 " sleep_min INTEGER," +
                 " synced_at INTEGER," +
                 " source TEXT)");
+    }
+
+    /**
+     * Die einzelnen Schritt-Records eines Tages (Start, Ende, Anzahl).
+     *
+     * <p>Ohne sie lässt sich nur die Tagessumme anzeigen; die Verteilung auf die Wege und
+     * Aufenthalte braucht die Stücke selbst. Sie werden deshalb beim Abgleich mitgespeichert
+     * — dann ist die Zuordnung zu den Movements auch nachträglich möglich, ohne erneut bei
+     * Health Connect zu fragen (Flo, 23.12.).</p>
+     */
+    private static void createHealthChunks(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS health_chunks (" +
+                "day INTEGER, start INTEGER, end INTEGER, count INTEGER, " +
+                "PRIMARY KEY(day, start, end))");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_chunks_day ON health_chunks(day)");
+    }
+
+    /** Records eines Tages ersetzen (der Tag wird komplett neu geschrieben). */
+    public void putHealthChunks(long day, java.util.List<long[]> chunks) {
+        SQLiteDatabase w = getWritableDatabase();
+        w.beginTransaction();
+        try {
+            w.delete("health_chunks", "day=?", new String[]{String.valueOf(day)});
+            for (long[] c : chunks) {
+                ContentValues v = new ContentValues();
+                v.put("day", day);
+                v.put("start", c[0]);
+                v.put("end", c[1]);
+                v.put("count", c[2]);
+                w.insertWithOnConflict("health_chunks", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+            }
+            w.setTransactionSuccessful();
+        } finally {
+            w.endTransaction();
+        }
+    }
+
+    /** Records eines Tages als {start, end, count}. */
+    public java.util.List<long[]> healthChunks(long day) {
+        java.util.List<long[]> out = new java.util.ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT start,end,count FROM health_chunks WHERE day=? ORDER BY start",
+                new String[]{String.valueOf(day)});
+        while (c.moveToNext()) out.add(new long[]{c.getLong(0), c.getLong(1), c.getLong(2)});
+        c.close();
+        return out;
     }
 
     /** Einen Tageswert schreiben oder ersetzen. */

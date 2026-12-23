@@ -610,13 +610,27 @@ public class Bridge {
 
     /** Schritte in einem Zeitfenster, -1 wenn unbekannt. */
     private long stepsBetween(long from, long to) {
-        if (steps == null) return -1;
-        // Der Chunk-Cache kann noch von einem anderen Tag stammen, wenn die Oberflaeche
-        // schnell blaettert. Dann lieber nichts sagen als eine fremde Zahl (Log 22.12.:
-        // "steps 16460" fuer den 19.12., dessen eigener Tag 7288 hatte).
-        long dayStart = dayStartOf(from);
-        if (stepsFrom != dayStart && stepsFrom != from) return -1;
-        return Health.share(steps, from, to);
+        long day = dayStartOf(from);
+        Db d = new Db(ctx.getApplicationContext());
+        java.util.List<long[]> rows = d.healthChunks(day);
+        long sum = 0;
+        if (!rows.isEmpty()) {
+            // Anteilig: Ein Record, der nur zur Haelfte in den Abschnitt faellt, zaehlt
+            // zur Haelfte — sonst bekaeme ein kurzer Halt die Schritte einer Stunde.
+            for (long[] r : rows) {
+                long a = Math.max(from, r[0]);
+                long b = Math.min(to, r[1]);
+                if (b <= a) continue;
+                sum += Math.round((double) r[2] * (b - a) / (double) (r[1] - r[0]));
+            }
+            return sum;
+        }
+        // Noch keine Records gespeichert: auf den alten Weg zurueckfallen, aber nur,
+        // wenn der Cache zu diesem Tag gehoert.
+        if (steps != null && (stepsFrom == day || stepsFrom == from)) {
+            return Health.share(steps, from, to);
+        }
+        return -1;
     }
 
     /** Lokale Mitternacht des Tages, in dem {@code ts} liegt. */
