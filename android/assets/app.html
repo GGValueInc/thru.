@@ -911,6 +911,22 @@
   window.__view = view;   // nur zur Prüfung von Zoom und Ausschnitt
   window.getMAP = () => MAP;
 
+  /** Passt die Basis (view.base) an eine neue Kartengroesse an, ohne den Zoom zu aendern. */
+  function fitView(w, h) {
+    if (!MAP || !MAP.bbox) return;
+    const [la1, lo1, la2, lo2] = MAP.bbox;
+    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
+    const sx = (lo2 - lo1) * kx, sy = (la2 - la1);
+    if (!(sx > 0) || !(sy > 0)) return;
+    const wasBase = view.base;
+    view.base = Math.min(w / sx, h / sy);
+    if (wasBase > 0 && view.base !== wasBase) {
+      // Ausschnitt mitrechnen, damit die Karte nicht springt.
+      const f = view.base / wasBase;
+      view.ox *= f; view.oy *= f;
+    }
+  }
+
   function drawMap(path) {
     const cv = $('map'), dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = cv.clientWidth, h = cv.clientHeight;
@@ -921,7 +937,19 @@
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
     g.fillStyle = '#11161D'; g.fillRect(0, 0, w, h);
-    if (view.w !== w || view.h !== h) { view.w = w; view.h = h; fitted = false; }
+    if (view.w !== w || view.h !== h) {
+      // Groesse aendert sich (Drehen, Tastatur, geteilte Ansicht): alte Basis merken und
+      // den Zoom des Nutzers behalten. Vorher wurde k auf 1 zurueckgesetzt.
+      const keepK = view.k, wasFitted = fitted;
+      view.w = w; view.h = h;
+      if (wasFitted) {
+        fitView(w, h);
+        view.k = keepK;
+        fitted = true;
+      } else {
+        fitted = false;
+      }
+    }
     // Auch ohne Straßen muss der Ausschnitt auf den Weg passen, sonst landet er außerhalb.
     if (!fitted && MAP && (MAP.roads && MAP.roads.length || (path && path.length))) { fitted = true; focusOn(path); }
 
@@ -1027,30 +1055,55 @@
     let drag = null, pinch = null;
     const pos = e => e.touches ? [e.touches[0].clientX, e.touches[0].clientY] : [e.clientX, e.clientY];
     const rectOf = () => cv.getBoundingClientRect();
+    /**
+     * Zoomt so, dass der Bildschirmpunkt (px,py) stehen bleibt.
+     * Tasten und Mausrad zoomten bisher nur view.k und liessen den Offset stehen — dadurch
+     * wanderte der Mittelpunkt beim Zoomen, waehrend die Finger ihn festhielten (Neo,
+     * 23.12.). Jetzt rechnen beide Wege gleich.
+     */
+    const zoomAt = (px, py, factor) => {
+      const nk = clampK(view.k * factor);
+      const f = nk / view.k;
+      view.k = nk;
+      view.ox = px - (px - view.ox) * f;
+      view.oy = py - (py - view.oy) * f;
+    };
+    const mitte = () => { const r = rectOf(); return [r.width / 2, r.height / 2]; };
+
     const start = e => {
       if (e.touches && e.touches.length === 2) {
         const r = rectOf();
-        const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
-        const my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
         pinch = {
-          d: Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY),
-          k: view.k, mx, my, ox: view.ox, oy: view.oy
+          d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY),
+          mx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left,
+          my: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top
         };
-      } else {
+        drag = null;   // ein zweiter Finger beendet das Ziehen, sonst laufen beide Zustände
+      } else if (!pinch) {
         const [x, y] = pos(e);
         drag = { x, y, ox: view.ox, oy: view.oy };
       }
     };
     const move = e => {
-      if (pinch && e.touches && e.touches.length === 2) {
-        const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
-        const nk = clampK(pinch.k * d / pinch.d);
-        // Um den Punkt zwischen den Fingern zoomen: der Punkt unter den Fingern bleibt
-        // stehen. Vorher zoomte die Karte um ihre Mitte und wanderte unter der Hand weg.
-        const f = nk / pinch.k;
-        view.k = nk;
-        view.ox = pinch.mx - (pinch.mx - pinch.ox) * f;
-        view.oy = pinch.my - (pinch.my - pinch.oy) * f;
+      if (e.touches && e.touches.length === 2) {
+        if (!pinch) return;
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+                             e.touches[0].clientY - e.touches[1].clientY);
+        if (pinch.d > 0) {
+          // Schrittweise statt absolut: Der Abstand wird nach jedem Move nachgezogen.
+          // Vorher galt immer der Abstand vom Aufsetzen — um von k=1 auf 0.06 zu kommen,
+          // haette man die Finger in EINER Geste auf 6 % zusammenziehen muessen.
+          zoomAt(pinch.mx, pinch.my, d / pinch.d);
+          pinch.d = d;
+        }
+        // Gemeinsam verschobene Finger nehmen die Karte mit.
+        const r = rectOf();
+        const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
+        const my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
+        view.ox += mx - pinch.mx;
+        view.oy += my - pinch.my;
+        pinch.mx = mx; pinch.my = my;
         drawMap(lastPath);
         e.preventDefault(); return;
       }
@@ -1061,20 +1114,35 @@
       drawMap(lastPath);
       e.preventDefault();
     };
-    const end = () => {
-      const wasPinch = !!pinch;
-      drag = null; pinch = null;
-      if (wasPinch) refineView();
+    const end = e => {
+      const rest = e && e.touches ? e.touches.length : 0;
+      if (rest >= 2) return;                    // Geste laeuft weiter
+      const wasPinch = !!pinch, wasDrag = !!drag;
+      pinch = null;
+      if (rest === 1 && e.touches.length === 1) {
+        // Ein Finger bleibt liegen: weiterziehen, statt die Karte stehen zu lassen.
+        drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, ox: view.ox, oy: view.oy };
+        return;
+      }
+      drag = null;
+      // Nach jeder Bewegung nachladen — vorher fehlten beim Verschieben die Strassen,
+      // weil nur das Pinch-Ende refineView() rief.
+      if (wasPinch || wasDrag) refineView();
     };
     cv.addEventListener('touchstart', start, {passive: true});
     cv.addEventListener('touchmove', move, {passive: false});
     cv.addEventListener('touchend', end);
+    cv.addEventListener('touchcancel', () => { drag = null; pinch = null; });
     cv.addEventListener('mousedown', start);
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', end);
     cv.addEventListener('wheel', e => {
-      view.k = clampK(view.k * (e.deltaY < 0 ? 1.15 : 0.87));
-      drawMap(lastPath); e.preventDefault();
+      const r = rectOf();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.15 : 0.87);
+      drawMap(lastPath);
+      clearTimeout(cv.__refineT);
+      cv.__refineT = setTimeout(refineView, 180);   // nicht bei jedem Rasterschritt laden
+      e.preventDefault();
     }, {passive: false});
     cv.addEventListener('dblclick', () => { focusOn(lastPath); drawMap(lastPath); });
   })();
@@ -2230,8 +2298,20 @@
   wire('btnPrev', prevDay);
   wire('btnNext', nextDay);
   wire('btnCalNav', calOpen);
-  wire('btnZoomIn', () => { view.k = clampK(view.k * 1.4); drawMap(lastPath); refineView(); });
-  wire('btnZoomOut', () => { view.k = clampK(view.k / 1.4); drawMap(lastPath); refineView(); });
+  wire('btnZoomIn', () => {
+    const cv = $('map'), r = cv.getBoundingClientRect();
+    const nk = clampK(view.k * 1.4), f = nk / view.k;
+    view.ox = r.width / 2 - (r.width / 2 - view.ox) * f;
+    view.oy = r.height / 2 - (r.height / 2 - view.oy) * f;
+    view.k = nk; drawMap(lastPath); refineView();
+  });
+  wire('btnZoomOut', () => {
+    const cv = $('map'), r = cv.getBoundingClientRect();
+    const nk = clampK(view.k / 1.4), f = nk / view.k;
+    view.ox = r.width / 2 - (r.width / 2 - view.ox) * f;
+    view.oy = r.height / 2 - (r.height / 2 - view.oy) * f;
+    view.k = nk; drawMap(lastPath); refineView();
+  });
   // Auf die eigene Position zoomen: letzter Punkt des Tages, sonst die letzte Ortung
   // des Geraets. Ohne beides bleibt die Karte, wie sie ist.
   wire('btnLocate', () => {
