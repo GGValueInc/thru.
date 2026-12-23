@@ -47,17 +47,23 @@
           background:#3A1D1D; color:#FFC9C9; border:1px solid #6B2E2E}
   .banner.warn{background:#33280E; color:#F2C14E; border-color:#5A4718}
   .banner b{font-weight:700}
-  .pill{
-    border:1px solid var(--line); border-radius:999px; padding:6px 11px;
-    font-size:12px; color:var(--sub); white-space:nowrap
+  /* Aufnahmezustand als Punkt statt als Wort: grau = aus, rot = laeuft. Das Wort stand
+     doppelt auf der Seite (einmal als Pille, einmal im Knopf daneben) und brach auf
+     schmalen Geraeten in eine zweite Zeile um (Flo, 23.12.). */
+  .recDot{
+    width:12px; height:12px; border-radius:50%; flex:none;
+    background:#4A5462; box-shadow:0 0 0 2px rgba(74,84,98,.18);
+    transition:background var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease)
   }
-  .pill.on{color:#08210F; background:var(--acc); border-color:var(--acc); font-weight:650}
+  .recDot.on{background:#F2555A; box-shadow:0 0 0 3px rgba(242,85,90,.22)}
   .card{background:var(--card); border:1px solid var(--line); border-radius:var(--r-m);
         padding:var(--s-4); margin-bottom:var(--s-3)}
   .sumRow{display:flex; align-items:center; justify-content:space-between; gap:12px;
           flex-wrap:wrap; min-width:0}
   .sumRow .big{min-width:0}
-  .sumRight{display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  /* Punkt und Knopf in einer Zeile, ohne Umbruch: vorher brach "Stop recording"
+     auf schmalen Geraeten in eine zweite Zeile um (Flo, 23.12.). */
+  .sumRight{display:flex; align-items:center; gap:10px; flex-wrap:nowrap;
             justify-content:flex-end; min-width:0}
   .sumRight #btnToggle{width:auto; flex:0 1 auto; max-width:100%}
   .big{font-size:40px; font-weight:680; letter-spacing:-1px; line-height:1.05}
@@ -219,7 +225,9 @@
              font-size:11.5px; font-weight:600; padding:5px 10px; border-radius:8px; margin:0}
   .grp{font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:#5B6675;
        margin:14px 0 2px}
-  .bar{height:4px; border-radius:4px; background:#232B36; overflow:hidden; margin-top:8px}
+  .bar{height:6px; border-radius:6px; background:#232B36; overflow:hidden; margin-top:8px}
+  .bar i{display:block; height:100%; width:0; background:var(--acc); border-radius:6px;
+         transition:width .3s var(--ease)}
   .bar i{display:block; height:100%; background:var(--acc); width:0%; transition:width .2s}
   .empty{color:var(--sub); font-size:13px; text-align:center; padding:18px 0}
   .warn{border-color:#4A3B12; background:#1C1710}
@@ -387,7 +395,7 @@
                      color:#E8EDF2; padding:0 6px; white-space:nowrap; overflow:hidden;
                      text-overflow:ellipsis}
   .topRight{display:flex; align-items:center; gap:8px; min-width:0; flex-wrap:wrap}
-  .topRight #btnToggle{margin:0; padding:8px 14px; font-size:14px; width:auto;
+  .topRight #btnToggle{margin:0; padding:7px 12px; font-size:14px; width:auto;
                        max-width:100%; white-space:nowrap}
   .dateHead{display:flex; flex-direction:column; gap:1px}
   #dateTitle{font-size:24px; font-weight:700; letter-spacing:-.02em; margin:0; line-height:1.2}
@@ -459,8 +467,8 @@
   <div class="sumRow">
     <div class="big"><span id="distBig">0.0</span> <small id="distLbl">km today</small></div>
     <div class="sumRight">
-      <div class="pill" id="statePill">off</div>
-      <button id="btnToggle" style="padding:8px 16px; font-size:13px; margin:0">Start</button>
+      <span class="recDot" id="recDot" aria-label="Not recording" role="img"></span>
+      <button id="btnToggle" style="padding:7px 12px; font-size:13px; margin:0">Start</button>
     </div>
   </div>
   <div class="meta" id="summaryMeta">
@@ -616,6 +624,10 @@
      stored here. If a day looks off, pull the values again — nothing is overwritten with
      an incomplete answer.</p>
   <button class="ghost" id="btnSync">Pull days again</button>
+  <div id="syncBarWrap" style="display:none; margin-top:10px">
+    <div class="bar"><i id="syncBarFill" style="width:0%"></i></div>
+    <div class="note" id="syncBarText" style="margin:6px 0 0">0 of 0 days</div>
+  </div>
 </div>
 <div class="card warn" id="hcCard" style="display:none">
   <h3 class="secH warnH">Steps come from Health Connect</h3>
@@ -1675,9 +1687,11 @@
     }
     const lbl = fmtDateLabel(d.date);
     $('dateLabel').textContent = lbl.title + (lbl.sub ? ' · ' + lbl.sub : '');
-    const pill = $('statePill');
-    pill.textContent = running ? 'recording' : 'off';
-    pill.className = 'pill' + (running ? ' on' : '');
+    const dot = $('recDot');
+    if (dot) {
+      dot.className = 'recDot' + (running ? ' on' : '');
+      dot.setAttribute('aria-label', running ? 'Recording' : 'Not recording');
+    }
     $('btnToggle').textContent = running ? 'Stop recording' : 'Start recording';
     $('btnToggle').className = running ? 'stop' : '';
 
@@ -2017,12 +2031,33 @@
   window.__refresh = () => refresh(true);
   window.__onResume = () => refresh(true);
 
+  // Fortschritt des Health-Abgleichs abfragen und den Balken fortschreiben.
+  let syncTimer = null;
+  function watchSync() {
+    if (!A || !A.syncProgress) return;
+    if (syncTimer) clearInterval(syncTimer);
+    const wrap = $('syncBarWrap'), fill = $('syncBarFill'), text = $('syncBarText');
+    syncTimer = setInterval(() => {
+      let st = null;
+      try { st = JSON.parse(A.syncProgress()); } catch (e) { }
+      if (!st || st.done < 0) {
+        if (wrap) wrap.style.display = 'none';
+        clearInterval(syncTimer); syncTimer = null;
+        return;
+      }
+      if (wrap) wrap.style.display = 'block';
+      const pct = st.total > 0 ? Math.min(100, Math.round(100 * st.done / st.total)) : 0;
+      if (fill) fill.style.width = pct + '%';
+      if (text) text.textContent = st.done + ' of ' + st.total + ' days';
+    }, 700);
+  }
+
   if ($('btnSync')) $('btnSync').onclick = () => {
     const t = $('syncText');
     if (!A || !A.syncHealthDays) { if (t) t.textContent = 'Not available in this build.'; return; }
-    if (t) t.textContent = 'Pulling days from Health Connect…';
     const r = A.syncHealthDays();
-    if (t) t.textContent = r || 'Started — watch the log below.';
+    if (t) t.textContent = r || 'Started.';
+    watchSync();
   };
 
   $('btnSetup').onclick = () => {

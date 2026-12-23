@@ -43,6 +43,8 @@ public class Bridge {
     private static final java.util.Map<Long, Long> AGG_SEEN_AT = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<Long> AGG_LOADING = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static long stepsAgg = -1;
+    /** Fortschritt des Health-Abgleichs: geschrieben / gesamt, -1 wenn keiner laeuft. */
+    private static volatile int syncDone = -1, syncTotal = 0;
     /** Zeitpunkt des zuletzt übernommenen Aggregatswerts (Ausreißer-Schutz). */
     private static long stepsAggSeenAt = 0;
     private static boolean stepsAggLoading = false;
@@ -520,14 +522,24 @@ public class Bridge {
         final long first = days.get(0);
         final long last = days.get(days.size() - 1);
         new Thread(() -> {
-            HealthDays.sync(ctx, first, Days.next(Days.next(last)), (n, err) -> {
-                dayCacheKey = null;
-                Log.w("HC", "manual sync: " + n + " day(s)"
-                        + (err == null ? "" : " (" + err + ")"));
-            });
+            HealthDays.sync(ctx, first, Days.next(Days.next(last)),
+                    (doneSoFar, totalDays) -> { syncDone = doneSoFar; syncTotal = totalDays; },
+                    (n, err) -> {
+                        dayCacheKey = null;
+                        syncDone = -1;
+                        Log.w("HC", "manual sync: " + n + " day(s)"
+                                + (err == null ? "" : " (" + err + ")"));
+                    });
         }, "health-manual-sync").start();
         int count = days.size();
         return "Pulling " + count + " day(s) from Health Connect — this takes a moment.";
+    }
+
+    /** Stand des Abgleichs als JSON: {"done":n,"total":m} oder {"done":-1}. */
+    @android.webkit.JavascriptInterface
+    public String syncProgress() {
+        if (syncDone < 0) return "{\"done\":-1}";
+        return "{\"done\":" + syncDone + ",\"total\":" + syncTotal + "}";
     }
 
     /** Öffnet die Freigabeseite von Health Connect. */
