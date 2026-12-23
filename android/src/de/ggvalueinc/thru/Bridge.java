@@ -45,6 +45,8 @@ public class Bridge {
     private static long stepsAgg = -1;
     /** Fortschritt des Health-Abgleichs: geschrieben / gesamt, -1 wenn keiner laeuft. */
     private static volatile int syncDone = -1, syncTotal = 0;
+    /** Ergebnis des letzten Abgleichs; null solange keines vorliegt. */
+    private static volatile String syncMessage = null;
     /** Zeitpunkt des zuletzt übernommenen Aggregatswerts (Ausreißer-Schutz). */
     private static long stepsAggSeenAt = 0;
     private static boolean stepsAggLoading = false;
@@ -511,9 +513,11 @@ public class Bridge {
      */
     @android.webkit.JavascriptInterface
     public String syncHealthDays() {
+        syncMessage = null;
         if (!Health.granted(ctx)) {
             Health.request((Activity) ctx);
-            return "Health Connect access is missing — allow it first.";
+            syncMessage = "Health Connect access is missing — allow it, then pull again.";
+            return syncMessage;
         }
         Db d = new Db(ctx.getApplicationContext());
         java.util.List<Long> days = d.daysWithPoints();
@@ -527,6 +531,9 @@ public class Bridge {
                     (n, err) -> {
                         dayCacheKey = null;
                         syncDone = -1;
+                        syncMessage = err == null
+                                ? "Import finished — " + n + " day(s) updated."
+                                : "Import stopped: " + err;
                         Log.w("HC", "manual sync: " + n + " day(s)"
                                 + (err == null ? "" : " (" + err + ")"));
                     });
@@ -538,8 +545,18 @@ public class Bridge {
     /** Stand des Abgleichs als JSON: {"done":n,"total":m} oder {"done":-1}. */
     @android.webkit.JavascriptInterface
     public String syncProgress() {
-        if (syncDone < 0) return "{\"done\":-1}";
-        return "{\"done\":" + syncDone + ",\"total\":" + syncTotal + "}";
+        String msg = syncMessage == null ? "" : syncMessage.replace("\"", "'");
+        if (syncDone < 0) {
+            return "{\"done\":-1,\"message\":\"" + msg + "\"}";
+        }
+        return "{\"done\":" + syncDone + ",\"total\":" + syncTotal
+                + ",\"message\":\"" + msg + "\"}";
+    }
+
+    /** Meldung des letzten Abgleichs loeschen (nachdem die Oberflaeche sie gezeigt hat). */
+    @android.webkit.JavascriptInterface
+    public void clearSyncMessage() {
+        syncMessage = null;
     }
 
     /** Öffnet die Freigabeseite von Health Connect. */

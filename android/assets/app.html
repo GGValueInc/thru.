@@ -233,7 +233,10 @@
   .warn{border-color:#4A3B12; background:#1C1710}
   .warn b{color:#F2C14E; font-size:14px}
   .warn p{color:var(--sub); font-size:13px; margin:6px 0 12px}
-  .diag{border:1px solid var(--line); border-radius:14px; padding:14px 16px; background:var(--card)}
+  /* Der Logger ist die einzige Flaeche, die nicht .card ist — deshalb fehlte ihm der
+     Abstand nach unten, und die naechste Karte klebte daran (Flo, 23.12.). */
+  .diag{border:1px solid var(--line); border-radius:14px; padding:14px 16px;
+        background:var(--card); margin-bottom:14px}
   .diag h3{font-size:13px; font-weight:600; color:var(--sub); text-transform:uppercase;
            letter-spacing:.06em; margin:0 0 10px}
   .diag .l{display:flex; justify-content:space-between; gap:12px; font-size:13px;
@@ -408,9 +411,13 @@
   .navBtn:active{background:#f0f0f0}
   .sheet{position:fixed; inset:0; z-index:70; background:var(--bg,#F7F7F5);
          overflow-y:auto; padding:18px 16px 40px}
-  /* Ein Raster fuer alle Karten im Einstellungsfenster: gleicher Abstand nach unten,
-     gleiche Innenabstaende — vorher sassen die Karten unterschiedlich dicht. */
-  .sheet > .card{margin-bottom:14px}
+  /* Ein Raster fuer alle Flaechen im Einstellungsfenster: der Abstand kommt vom
+     Container, nicht von jeder Karte selbst. Vorher hatte der Logger (kein .card)
+     gar keinen Abstand, und die naechste Karte klebte daran (Flo, 23.12.). */
+  #settings{display:flex; flex-direction:column; gap:14px}
+  #settings > *{margin-bottom:0!important}
+  #settings > [hidden], #settings > .card[style*="display:none"],
+  #settings > .diag[style*="display:none"]{display:none}
   #btnCloseCal, #btnCloseMenu{width:44px!important; height:44px!important; min-width:44px;
     min-height:0!important; padding:0!important; border-radius:50%!important; aspect-ratio:1/1;
     display:inline-flex; align-items:center; justify-content:center; font-size:16px}
@@ -2037,19 +2044,36 @@
     if (!A || !A.syncProgress) return;
     if (syncTimer) clearInterval(syncTimer);
     const wrap = $('syncBarWrap'), fill = $('syncBarFill'), text = $('syncBarText');
+    const t2 = $('syncText');
+    // Sofort einmal fragen und den Balken einblenden — sonst verpasst man einen kurzen
+    // Lauf komplett (Flo, 23.12.: "sehe weder Fortschritt noch Import beendet").
+    if (wrap) wrap.style.display = 'block';
+    if (fill) fill.style.width = '0%';
+    if (text) text.textContent = 'Starting…';
+
+    if ($('btnSync')) $('btnSync').disabled = true;
     syncTimer = setInterval(() => {
       let st = null;
       try { st = JSON.parse(A.syncProgress()); } catch (e) { }
-      if (!st || st.done < 0) {
-        if (wrap) wrap.style.display = 'none';
-        clearInterval(syncTimer); syncTimer = null;
+      if (!st) { return; }
+
+      if (st.done >= 0) {
+        if (wrap) wrap.style.display = 'block';
+        const pct = st.total > 0 ? Math.min(100, Math.round(100 * st.done / st.total)) : 0;
+        if (fill) fill.style.width = pct + '%';
+        if (text) text.textContent = st.done + ' of ' + st.total + ' days';
         return;
       }
+
+      // Lauf vorbei: Balken voll stehen lassen, Meldung anzeigen.
+      clearInterval(syncTimer); syncTimer = null;
+      if ($('btnSync')) $('btnSync').disabled = false;
+      if (fill) fill.style.width = '100%';
+      if (text) text.textContent = st.message || 'Import finished.';
       if (wrap) wrap.style.display = 'block';
-      const pct = st.total > 0 ? Math.min(100, Math.round(100 * st.done / st.total)) : 0;
-      if (fill) fill.style.width = pct + '%';
-      if (text) text.textContent = st.done + ' of ' + st.total + ' days';
-    }, 700);
+      if (t2) t2.textContent = st.message || 'Import finished.';
+      try { if (A.clearSyncMessage) A.clearSyncMessage(); } catch (e) { }
+    }, 600);
   }
 
   if ($('btnSync')) $('btnSync').onclick = () => {
