@@ -93,7 +93,8 @@ class Builder(osmium.SimpleHandler):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pbf", required=True)
+    ap.add_argument("--pbf", required=True,
+                    help="eine oder mehrere Dateien, mit Komma getrennt")
     ap.add_argument("--id", required=True)
     ap.add_argument("--name", required=True)
     ap.add_argument("--level", default="state", choices=["city", "state", "country"])
@@ -103,7 +104,10 @@ def main():
     args = ap.parse_args()
 
     b = Builder()
-    b.apply_file(args.pbf, locations=True)
+    for one in [x.strip() for x in args.pbf.split(",") if x.strip()]:
+        before = (b.ways, b.nodes)
+        b.apply_file(one, locations=True)
+        print(f"  {one}: +{b.ways - before[0]} Strassen, +{b.nodes - before[1]} Orte")
     roads = []
     for lvl in (0, 1, 2):
         for line in b.roads[lvl]:
