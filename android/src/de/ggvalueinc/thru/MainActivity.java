@@ -26,6 +26,13 @@ public class MainActivity extends Activity {
             Log.w("APP", "opened · version " + pi.versionName + " (" + pi.versionCode + ")");
         } catch (Exception e) {
             Log.w("APP", "opened");
+        // Nachtrag: Tage, an denen die App Messpunkte hat, aber noch keine Zeile in
+        // health_days, werden einmal nachgezogen (Flo, 23.12.).
+        try {
+            new Thread(() -> HealthDays.backfill(getApplicationContext(), (n, err) ->
+                    Log.w("APP", "health backfill: " + n + " day(s)" + (err == null ? "" : " (" + err + ")"))
+            ), "health-backfill").start();
+        } catch (Exception ignored) { }
         }
         db = new Db(this);
 

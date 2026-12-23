@@ -1,0 +1,170 @@
+package de.ggvalueinc.thru;
+
+import android.content.Context;
+import android.health.connect.AggregateRecordsRequest;
+import android.health.connect.AggregateRecordsResponse;
+import android.health.connect.HealthConnectManager;
+import android.health.connect.TimeInstantRangeFilter;
+import android.health.connect.datatypes.DistanceRecord;
+import android.health.connect.datatypes.StepsRecord;
+import android.health.connect.datatypes.TotalCaloriesBurnedRecord;
+import android.health.connect.datatypes.units.Energy;
+import android.health.connect.datatypes.units.Length;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.time.Instant;
+import java.util.concurrent.Executor;
+
+/**
+ * Holt die Tageswerte aus Health Connect und legt sie in der Tabelle {@code health_days} ab.
+ *
+ * <p>Der Unterschied zur bisherigen Abfrage: Sie läuft <b>einmal je Tag</b> und schreibt das
+ * Ergebnis fest. Vorher wurde bei jedem Aufbau live gefragt, und weil das asynchron war,
+ * überschrieben sich die Antworten beim Blättern — ein Tag zeigte die Schritte eines
+ * anderen (Log 22.12.: 8230, 8975, 6015 innerhalb von 32 Sekunden, danach 16460 für einen
+ * Tag mit 7288).</p>
+ *
+ * <p>Der Abgleich ist wiederholbar: Ein zweiter Lauf ergänzt nur, was fehlt, und
+ * überschreibt einen vorhandenen Wert nicht mit einer unvollständigen Antwort. Deshalb
+ * lässt sich damit auch nachträglich aufräumen, was in der Vergangenheit falsch war.</p>
+ *
+ * <p>Health Connect ist bei den Aggregattypen streng typisiert: Schritte und Puls liefern
+ * {@code Long}, Distanz eine {@code Length}, Energie eine {@code Energy}. Deshalb je
+ * Datentyp eine eigene Abfrage statt einer gemeinsamen.</p>
+ */
+public final class HealthDays {
+
+    private static final Executor EXEC = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    private HealthDays() {
+    }
+
+    /** Ergebnis eines Abgleichs. */
+    public interface Done {
+        void done(int daysWritten, String error);
+    }
+
+    /** Gleicht die Tage von {@code fromDay} bis {@code toDay} ab (jeweils lokale Mitternacht). */
+    public static void sync(final Context ctx, final long fromDay, final long toDay, final Done done) {
+        final Handler ui = new Handler(Looper.getMainLooper());
+        if (!Health.available(ctx)) { ui.post(() -> done.done(0, "unavailable")); return; }
+        if (!Health.granted(ctx)) { ui.post(() -> done.done(0, "denied")); return; }
+        final HealthConnectManager mgr =
+                (HealthConnectManager) ctx.getSystemService(Context.HEALTHCONNECT_SERVICE);
+        if (mgr == null) { ui.post(() -> done.done(0, "unavailable")); return; }
+
+        new Thread(() -> {
+            final Db db = new Db(ctx.getApplicationContext());
+            int written = 0;
+            String error = null;
+            long day = fromDay;
+            int guard = 0;
+            while (day < toDay && guard++ < 400) {
+                long next = Days.next(day);
+                try {
+                    long steps = stepsOf(mgr, day, next);
+                    double dist = distanceOf(mgr, day, next);
+                    double kcal = caloriesOf(mgr, day, next);
+                    if (steps >= 0 || dist >= 0 || kcal >= 0) {
+                        db.putHealthDay(day, steps, dist, kcal, -1, -1, -1, -1, "health-connect");
+                        written++;
+                    }
+                } catch (Throwable t) {
+                    error = "error " + t.getClass().getSimpleName();
+                    Log.w("HC", "day " + day + ": " + t);
+                }
+                day = next;
+            }
+            db.close();
+            final int w = written;
+            final String e = error;
+            Log.w("HC", "days synced: " + w + (e == null ? "" : " (" + e + ")"));
+            ui.post(() -> done.done(w, e));
+        }, "health-days-sync").start();
+    }
+
+    /** Einmaliger Nachlauf für alle Tage, an denen die App Messpunkte hat. */
+    public static void backfill(final Context ctx, final Done done) {
+        final Handler ui = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            Db db = new Db(ctx.getApplicationContext());
+            java.util.List<Long> days = db.daysWithPoints();
+            db.close();
+            if (days.isEmpty()) { ui.post(() -> done.done(0, null)); return; }
+            long first = days.get(0);
+            long last = days.get(days.size() - 1);
+            // Zwei Tage Vorlauf, damit ein Tag, der um Mitternacht beginnt, mitkommt.
+            sync(ctx, first, Days.next(Days.next(last)), done);
+        }, "health-days-backfill").start();
+    }
+
+    // ---- einzelne Abfragen --------------------------------------------------
+
+    private static TimeInstantRangeFilter range(long from, long to) {
+        return new TimeInstantRangeFilter.Builder()
+                .setStartTime(Instant.ofEpochMilli(from))
+                .setEndTime(Instant.ofEpochMilli(to))
+                .build();
+    }
+
+    /**
+     * Wartet auf eine Aggregat-Antwort. Health Connect liefert die Antwort nur über einen
+     * Rückruf; da der Abgleich auf einem eigenen Thread läuft, ist Warten hier zulässig
+     * und hält die Reihenfolge einfach.
+     */
+    private static <T> AggregateRecordsResponse<T> await(
+            HealthConnectManager mgr, AggregateRecordsRequest<T> req) throws Exception {
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicReference<AggregateRecordsResponse<T>> out =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        mgr.aggregate(req, EXEC, new android.os.OutcomeReceiver<AggregateRecordsResponse<T>,
+                android.health.connect.HealthConnectException>() {
+            @Override
+            public void onResult(AggregateRecordsResponse<T> result) {
+                out.set(result);
+                latch.countDown();
+            }
+
+            @Override
+            public void onError(android.health.connect.HealthConnectException e) {
+                Log.w("HC", "aggregate failed: " + e.getErrorCode());
+                latch.countDown();
+            }
+        });
+        if (!latch.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
+            throw new IllegalStateException("timeout");
+        }
+        return out.get();
+    }
+
+    private static long stepsOf(HealthConnectManager mgr, long from, long to) throws Exception {
+        AggregateRecordsRequest<Long> req = new AggregateRecordsRequest.Builder<Long>(range(from, to))
+                .addAggregationType(StepsRecord.STEPS_COUNT_TOTAL)
+                .build();
+        AggregateRecordsResponse<Long> res = await(mgr, req);
+        if (res == null) return -1;
+        Long v = res.get(StepsRecord.STEPS_COUNT_TOTAL);
+        return v == null ? -1 : v;
+    }
+
+    private static double distanceOf(HealthConnectManager mgr, long from, long to) throws Exception {
+        AggregateRecordsRequest<Length> req = new AggregateRecordsRequest.Builder<Length>(range(from, to))
+                .addAggregationType(DistanceRecord.DISTANCE_TOTAL)
+                .build();
+        AggregateRecordsResponse<Length> res = await(mgr, req);
+        if (res == null) return -1;
+        Length v = res.get(DistanceRecord.DISTANCE_TOTAL);
+        return v == null ? -1 : v.getInMeters();
+    }
+
+    private static double caloriesOf(HealthConnectManager mgr, long from, long to) throws Exception {
+        AggregateRecordsRequest<Energy> req = new AggregateRecordsRequest.Builder<Energy>(range(from, to))
+                .addAggregationType(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
+                .build();
+        AggregateRecordsResponse<Energy> res = await(mgr, req);
+        if (res == null) return -1;
+        Energy v = res.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL);
+        return v == null ? -1 : v.getInCalories();
+    }
+}
