@@ -45,8 +45,19 @@ public final class HealthDays {
         void done(int daysWritten, String error);
     }
 
+    /** Zwischenstand: wie viele Tage von wie vielen schon geschrieben sind. */
+    public interface Progress {
+        void progress(int done, int total);
+    }
+
     /** Gleicht die Tage von {@code fromDay} bis {@code toDay} ab (jeweils lokale Mitternacht). */
     public static void sync(final Context ctx, final long fromDay, final long toDay, final Done done) {
+        sync(ctx, fromDay, toDay, null, done);
+    }
+
+    /** Wie oben, meldet zusaetzlich den Fortschritt je Tag. */
+    public static void sync(final Context ctx, final long fromDay, final long toDay,
+                            final Progress progress, final Done done) {
         final Handler ui = new Handler(Looper.getMainLooper());
         if (!Health.available(ctx)) { ui.post(() -> done.done(0, "unavailable")); return; }
         if (!Health.granted(ctx)) { ui.post(() -> done.done(0, "denied")); return; }
@@ -58,8 +69,12 @@ public final class HealthDays {
             final Db db = new Db(ctx.getApplicationContext());
             int written = 0;
             String error = null;
+            // Gesamtzahl der Tage fuer den Fortschritt (Kalender, nicht 24-Stunden-Schritte).
+            int total = 0;
+            for (long d = fromDay; d < toDay && total < 2000; d = Days.next(d)) total++;
             long day = fromDay;
             int guard = 0;
+            int handled = 0;
             while (day < toDay && guard++ < 400) {
                 long next = Days.next(day);
                 try {
@@ -74,6 +89,11 @@ public final class HealthDays {
                     // Wege und Aufenthalte verteilen, ohne erneut zu fragen.
                     java.util.List<long[]> chunks = chunksOf(mgr, day, next);
                     if (!chunks.isEmpty()) db.putHealthChunks(day, chunks);
+                    handled++;
+                    if (progress != null) {
+                        final int h = handled, t = total;
+                        ui.post(() -> progress.progress(h, t));
+                    }
                 } catch (Throwable t) {
                     error = "error " + t.getClass().getSimpleName();
                     Log.w("HC", "day " + day + ": " + t);
