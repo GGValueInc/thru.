@@ -23,6 +23,9 @@ Status: **0.28.0** (December 2026), private testing on a Xiaomi device with Andr
 
 ## What it does not do
 
+- No user account and no backend for the timeline: recorded data never leaves the
+  phone. A connection is opened only for optional map package downloads (see
+  "Map data" below) — it fetches that file and sends nothing about you.
 - No cloud, no telemetry, no analytics, no crash reporting.
 - No Google Play Services and no Google Maps; the map is drawn from the package's own
   street data.
