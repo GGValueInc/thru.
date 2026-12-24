@@ -3,8 +3,8 @@
 # -> zipalign -> apksigner. Gradle-frei, keine Ressourcen ausser assets.
 set -euo pipefail
 
-VERSION_CODE=106
-VERSION_NAME="0.27.1"
+VERSION_CODE=107
+VERSION_NAME="0.28.0"
 
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE_DIR"
@@ -21,6 +21,12 @@ OUT="deploy/thru-v${VERSION_NAME}.apk"
 
 rm -rf build
 mkdir -p build/classes build/dex deploy
+
+# Paketserver-Adresse: die echte Adresse liegt in packs_server.local (privat, nie
+# im Repository) und kommt nur als Build-Asset ins Paket (Flo, 24.12.).
+if [ -f packs_server.local ]; then
+    cp packs_server.local assets/packs_server.txt
+fi
 
 find src -name '*.java' > build/sources.txt
 "$JDK/bin/javac" --release 8 -cp "$ANDROID_JAR" -d build/classes @build/sources.txt
@@ -66,4 +72,5 @@ fi
 # targetSdk 30+ ein v2-Schema. v3-only endet dort als „Paket ungültig".
 "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT"
 "$BUILD_TOOLS/aapt2" dump badging "$OUT" | head -5
+rm -f assets/packs_server.txt
 ls -lh "$OUT"
