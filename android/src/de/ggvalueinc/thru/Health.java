@@ -249,6 +249,17 @@ public class Health {
                     Long total = res.get(StepsRecord.STEPS_COUNT_TOTAL);
                     long count = total != null ? total.longValue() : 0L;
                     Log.w("HC", "aggregate steps: " + count);
+                    // Wer hatte beigetragen — die Frage hinter der Uhr-Verzoegerung.
+                    StringBuilder srcs = new StringBuilder();
+                    try {
+                        for (android.health.connect.datatypes.DataOrigin o
+                                : res.getDataOrigins(StepsRecord.STEPS_COUNT_TOTAL)) {
+                            if (srcs.length() > 0) srcs.append(", ");
+                            String p = o.getPackageName();
+                            srcs.append(p.substring(Math.max(0, p.lastIndexOf('.') + 1)));
+                        }
+                    } catch (Throwable t2) { }
+                    if (srcs.length() > 0) Log.w("HC", "aggregate sources: " + srcs);
                     ui.post(new Runnable() { public void run() {
                         cb.done(java.util.Collections.singletonList(new Chunk(from, to, count)), null);
                     }});
