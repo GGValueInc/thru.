@@ -7,23 +7,23 @@ Die App gibt ihren Tagesverlauf schreibgeschützt an andere Apps auf demselben T
 In ihrem `AndroidManifest.xml`:
 
 ```xml
-<uses-permission android:name="de.flo.timeline.permission.READ" />
-<uses-permission android:name="de.flo.timeline.permission.READ_VISITS" />
-<uses-permission android:name="de.flo.timeline.permission.READ_TRIPS" />
+<uses-permission android:name="de.ggvalueinc.thru.permission.READ" />
+<uses-permission android:name="de.ggvalueinc.thru.permission.READ_VISITS" />
+<uses-permission android:name="de.ggvalueinc.thru.permission.READ_TRIPS" />
 ```
 
 `READ` vergibt Android beim Installieren ohne Dialog; ohne sie ist der Provider für die App nicht erreichbar. `READ_VISITS` und `READ_TRIPS` sind Laufzeit-Berechtigungen: Die App fragt sie beim Start mit `requestPermissions` ab, der Nutzer bestätigt im Systemdialog, und er kann sie jederzeit in den Einstellungen entziehen.
 
-Für rohe Punkte zusätzlich `de.flo.timeline.permission.READ_SAMPLES`.
+Für rohe Punkte zusätzlich `de.ggvalueinc.thru.permission.READ_SAMPLES`.
 
 ## Abfragen
 
 | Adresse | Inhalt | Nötige Rechte |
 |---|---|---|
-| `content://de.flo.timeline.provider/visits` | Aufenthalte | `READ_VISITS` |
-| `content://de.flo.timeline.provider/trips` | Wege | `READ_TRIPS` |
-| `content://de.flo.timeline.provider/samples` | Rohpunkte | `READ_SAMPLES` |
-| `content://de.flo.timeline.provider/days` | Tagesübersicht | `READ_VISITS` und `READ_TRIPS` |
+| `content://de.ggvalueinc.thru.provider/visits` | Aufenthalte | `READ_VISITS` |
+| `content://de.ggvalueinc.thru.provider/trips` | Wege | `READ_TRIPS` |
+| `content://de.ggvalueinc.thru.provider/samples` | Rohpunkte | `READ_SAMPLES` |
+| `content://de.ggvalueinc.thru.provider/days` | Tagesübersicht | `READ_VISITS` und `READ_TRIPS` |
 
 Zeitraum über zwei Abfrageparameter, beide als Millisekunden seit 1970: `?from=…&to=…`. Ohne Angabe gelten die letzten 24 Stunden. Der Zeitraum darf höchstens 62 Tage umfassen; größere Abfragen werden abgelehnt, damit der Speicher nicht überläuft.
 
@@ -42,7 +42,7 @@ Zeitraum über zwei Abfrageparameter, beide als Millisekunden seit 1970: `?from=
 ## Beispiel
 
 ```kotlin
-val uri = Uri.parse("content://de.flo.timeline.provider/visits")
+val uri = Uri.parse("content://de.ggvalueinc.thru.provider/visits")
     .buildUpon()
     .appendQueryParameter("from", (System.currentTimeMillis() - 86_400_000).toString())
     .appendQueryParameter("to", System.currentTimeMillis().toString())

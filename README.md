@@ -4,7 +4,7 @@ An offline-first location timeline for Android. The app records where you are, g
 day into stays and trips, names the places, and keeps everything in a local database. There
 is no account, no server, and no upload.
 
-Status: **0.12.3** (December 2026), private testing on a Xiaomi device with Android 15.
+Status: **0.28.0** (December 2026), private testing on a Xiaomi device with Android 15.
 
 ## What it does
 
@@ -17,7 +17,7 @@ Status: **0.12.3** (December 2026), private testing on a Xiaomi device with Andr
   the distance to the first position the app ever recorded, so the nearest package is on
   top. Downloading a package is the only moment the app opens a connection.
 - **Export.** The day as JSON or GPX through the Android share sheet.
-- **Local API.** A read-only `ContentProvider` (`de.flo.timeline.provider`) with the paths
+- **Local API.** A read-only `ContentProvider` (`de.ggvalueinc.thru.provider`) with the paths
   `visits`, `trips`, `samples` and `days`, protected by one install-time and three runtime
   permissions. No writes, no network, every query is logged. See `docs/Timeline_API.md`.
 
@@ -28,6 +28,13 @@ Status: **0.12.3** (December 2026), private testing on a Xiaomi device with Andr
   street data.
 - Health Connect is Google code, but it is a local aggregator on the device: the user
   decides, and the data stays in the app's own database.
+
+## Map data
+
+The map packages are derived from OpenStreetMap data (© OpenStreetMap contributors),
+region extracts by Geofabrik. They carry the Open Database Licence (ODbL 1.0): the source
+files in `packs/` keep that licence, any published work built on them must name the
+source, and the app shows "© OpenStreetMap" on the map.
 
 ## Build
 
@@ -44,10 +51,11 @@ Requirements:
 - JDK 17
 - Android SDK platform 34 (`android.jar`) and build-tools with `aapt2`, `d8`, `zipalign`,
   `apksigner`
-- A signing keystore; `build.sh` expects `build/debug.keystore`
+- A signing keystore; `build.sh` expects `android/debug.keystore` (a debug-only key sits in
+  this private repository for sideload builds — replace it with a private one before
+  anything public)
 
 Paths at the top of `build.sh` are absolute and need to be adjusted for another machine.
-The keystore is deliberately **not** part of this repository.
 
 ## Versioning
 
@@ -57,20 +65,22 @@ The keystore is deliberately **not** part of this repository.
 - `0.X.0` — a new feature
 - `0.0.X` — a bug fix
 
-## Test pages
+## Tests
 
-`test/` contains the WebView markup with stubbed Android bindings, so the user interface can
-be opened in a desktop browser without a phone:
+`tests/` runs the real `android/assets/app.html` in Chromium against a stubbed Android
+bridge (`playwright-core`); `tests/java/` holds JVM probes that reuse the production
+classes, `tests/maestro/` the device flows.
 
-- `app_packs.html` — map package list and its distance sorting
-- `app_places.html` — renaming a place
-- `app_setup.html` — the four onboarding pages
-- `app_health.html` — the Health Connect card
+```bash
+node tests/layout_sizes.mjs      # overflow scan over five screen sizes
+node tests/calendar_probe.mjs    # calendar sheet: state checks over three sizes
+node tests/shapes_audit.mjs      # round-control radius audit
+```
 
 ## Layout
 
 ```
-android/src/de/flo/timeline/   Java sources (service, database, bridge, provider, setup)
+android/src/de/ggvalueinc/thru/   Java sources (service, database, bridge, provider, setup)
 android/assets/app.html        the whole user interface, one file
 android/assets/pack_vilsbiburg.json   built-in map package
 packs/                         package sources and the catalog
