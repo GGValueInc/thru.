@@ -96,6 +96,6 @@ scripts/                       CDP driver for the WebView under test
 
 ## License
 
-The source is kept under private rights (© GGValueInc); no open-source license is
-granted at this point. Map packages are OpenStreetMap derivatives and stay under the
-ODbL — see "Map data" above. Third-party notes: `docs/AUTH.md` covers access setup.
+The code is released under the MIT license (see [LICENSE](LICENSE)). Map packages are
+OpenStreetMap derivatives and stay under the ODbL — see "Map data" above. Third-party
+notes: `docs/AUTH.md` covers access setup.
