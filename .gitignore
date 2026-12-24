@@ -1,5 +1,4 @@
 node_modules/
-package-lock.json
 deploy/
 
 # Von Android CLI installierte Fremd-Skills (android/skills, Apache-2.0)
