@@ -432,7 +432,7 @@
            font-size:20px; line-height:44px; border-radius:12px; position:relative; z-index:60;
            background:#fff; color:#1E2A4B; border:1px solid rgba(30,42,75,.18); font-weight:500}
   .calRow{display:flex; justify-content:space-between; padding:12px 2px;
-          border-bottom:1px solid rgba(30,42,75,.12); font-size:14px}
+          border-bottom:1px solid rgba(232,237,242,.14); font-size:14px}
   .calRow b{font-weight:640}
   .calDayHead{margin:18px 0 8px; font-size:16px; font-weight:640}
 </style>
@@ -509,18 +509,38 @@
     <button id="btnCloseCal" class="ghost" onclick="document.getElementById('cal').hidden=true">✕</button>
   </div>
   <style>
+    /* Kalender in der CI der App (Flo 24.12.): dunkle Flaeche, Gruen als Akzent,
+       Steuerelemente im Look der Home-Screen-Navigation (dunkle runde Tasten). */
     .mgrid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
     .mcell { border-radius:8px; min-height:44px; display:flex; flex-direction:column;
              align-items:center; justify-content:center; font-size:12px; line-height:1.15;
-             border:1px solid #eef1f6; }
+             border:1px solid #2A3440; background:transparent; color:#E8EDF2; }
     .mcell.empty { border:0; background:transparent; }
+    .mcell.dim { color:#8A96A6; }
     .mcell b { font-size:13px; }
     .mcell span { font-size:10px; opacity:.85; }
+    /* Heute: gruener Ring. Ausgewaehlt: gruene Flaeche, dunkle Schrift. */
+    .mtoday { box-shadow:0 0 0 2px var(--acc) inset; }
+    .msel { background:var(--acc) !important; border-color:var(--acc);
+            color:#0F2A1B !important; }
+    .msel b, .msel span { color:#0F2A1B !important; opacity:1; }
     .mwd { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin:8px 0 4px; }
-    .mwd span { text-align:center; font-size:11px; color:#7b88a1; }
+    .mwd span { text-align:center; font-size:11px; color:#8A96A6; }
+    /* Monatsleiste wie die Tagleiste auf dem Home-Screen */
+    .calNav { display:flex; align-items:center; gap:6px; margin:2px 0 8px; }
+    .calNav .calBtn { width:44px!important; height:44px!important; min-width:44px; min-height:0!important;
+             padding:0!important; font-size:19px; line-height:1; border-radius:50%;
+             aspect-ratio:1/1; text-align:center; background:#1E2630; color:#E8EDF2;
+             border:1px solid #3A4654; font-weight:500; display:inline-flex; align-items:center;
+             justify-content:center; cursor:pointer; -webkit-tap-highlight-color:transparent }
+    .calNav .calBtn:active { background:#2E3946 }
+    .calNav .calBtn svg { width:20px; height:20px; stroke:currentColor }
+    #calMonthLabel { flex:1; min-width:0; text-align:center; font-size:15px; font-weight:600;
+             color:#E8EDF2; padding:0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+    #cal #btnCloseCal { background:#1E2630; color:#E8EDF2; border:1px solid #3A4654; border-radius:50% }
+    #calDay { margin-top:8px }
   </style>
   <div id="calMonth"></div>
-  <div id="calList"></div>
   <div id="calDay"></div>
 </div>
 
@@ -2217,41 +2237,47 @@
     return out;
   }
 
+  // Nur noch das Monatsraster als Auswahl: die Tagesliste unter dem Kalender ist
+  // entfallen (Flo 24.12.). Eine vorhandene Auswahl bleibt beim Oeffnen erhalten.
   function calOpen() {
     const cal = $('cal');
     if (!cal) return;
     cal.hidden = false;
     const st = $('settings');
     if (st) st.hidden = true;
-    const list = $('calList');
-    const detail = $('calDay');
-    if (list) list.innerHTML = '';
-    if (detail) detail.innerHTML = '';
     calMonth();
-    let days = [];
-    try { days = JSON.parse(A.days() || '[]'); } catch (e) { days = []; }
-    if (!list) return;
-    if (!days.length) { list.innerHTML = '<p class="hint2">No days recorded yet.</p>'; return; }
-    days.sort().reverse();
-    for (const date of days) {
-      const row = document.createElement('div');
-      row.className = 'calRow';
-      row.innerHTML = '<span>' + date + '</span><span>show</span>';
-      row.onclick = () => calDay(date);
-      list.appendChild(row);
-    }
+    if (calSel) calDay(calSel);
   }
 
-  // Monatsansicht mit Heatmap: Farbe nach gefahrener Strecke, Summenzeile darunter.
+  // Monatsansicht mit Heatmap: Farbe nach gefahrener Strecke (Gruen der App),
+  // Auswahl im Raster genuegt, die Tagesuebersicht erscheint darunter (Flo 24.12.).
   let calYm = new Date().toISOString().slice(0, 7);
+  let calSel = null;                     // gewaehlter Tag (yyyy-mm-dd) im Raster
+  // Lokales HEUTE: UTC-iso waere ab 00:00 MEZ einen Tag hinterher (Bruecke rechnet lokal).
+  const todayIsoLocal = () => {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+         + '-' + String(d.getDate()).padStart(2, '0');
+  };
   function calMonthShift(delta) {
     const [y, m] = calYm.split('-').map(Number);
     const d = new Date(y, m - 1 + delta, 1);
     calYm = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    calSel = null;                       // Monatswechsel rueckt die Auswahl zurueck
+    const detail = $('calDay');
+    if (detail) detail.innerHTML = '';
     calMonth();
   }
-  window.__calPick = (iso) => { calDay(iso); };
+  window.__calPick = (iso) => { calSel = iso; calDay(iso); calMonth(); };
   window.__calMonthShift = (d) => calMonthShift(d);
+  // Sprung auf heute: aktueller Monat, HEUTE gewaehlt, Uebersicht darunter.
+  window.__calToday = () => {
+    const t = todayIsoLocal();
+    calYm = t.slice(0, 7);
+    calSel = t;
+    calDay(t);
+    calMonth();
+  };
 
   function calMonth() {
     const box = $('calMonth');
@@ -2263,31 +2289,45 @@
     const first = new Date(yy, mm - 1, 1);
     const firstWd = (first.getDay() + 6) % 7;               // Montag = 0
     const maxKm = days.reduce((a, x) => Math.max(a, x.km || 0), 0);
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = todayIsoLocal();
     let cells = '';
     for (let i = 0; i < firstWd; i++) cells += '<div class="mcell empty"></div>';
     for (const x of days) {
       const t = maxKm > 0 ? Math.min(1, (x.km || 0) / maxKm) : 0;
       const has = (x.n || 0) > 0;
-      const bg = has ? 'rgba(2,110,255,' + (0.10 + t * 0.80).toFixed(2) + ')' : '#f7f9fc';
-      const tc = t > 0.55 ? '#ffffff' : '#1E2A4B';
       const iso = calYm + '-' + String(x.d).padStart(2, '0');
-      const ring = iso === todayIso ? ' box-shadow:0 0 0 2px #B914FF inset;' : '';
-      cells += '<div class="mcell" style="background:' + bg + '; color:' + tc + ';' + ring + '"'
+      const sel = iso === calSel ? ' msel' : '';
+      const tod = iso === todayIso ? ' mtoday' : '';
+      const dim = has ? '' : ' dim';
+      // Hitze nur als Grundflaeche (Gruen, nicht Blau); die ausgewaehlte Zelle
+      // bekommt keine Inline-Farbe, damit .msel die Flaeche uebernimmt.
+      const style = (has && iso !== calSel)
+        ? ' style="background:rgba(91,228,155,' + (0.10 + t * 0.80).toFixed(2)
+          + '); color:' + (t > 0.55 ? '#0F2A1B' : '#E8EDF2') + '"'
+        : '';
+      cells += '<div class="mcell' + sel + tod + dim + '"' + style
         + ' onclick="window.__calPick(\'' + iso + '\')">'
         + '<b>' + x.d + '</b><span>' + (x.km > 0 ? x.km.toFixed(1) : '') + '</span></div>';
     }
     const kmSum = (m.km || 0).toFixed(1);
+    const label = new Date(yy, mm - 1, 1)
+      .toLocaleString('en-GB', { month: 'long', year: 'numeric' });
     box.innerHTML =
-      '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0 2px">'
-      + '<button class="navBtn" onclick="window.__calMonthShift(-1)">&#8249;</button>'
-      + '<b>' + calYm + '</b>'
-      + '<button class="navBtn" onclick="window.__calMonthShift(1)">&#8250;</button>'
+      '<div class="calNav">'
+      + '<button class="calBtn" onclick="window.__calMonthShift(-1)" aria-label="Previous month">&#8249;</button>'
+      + '<span id="calMonthLabel">' + label + '</span>'
+      + '<button class="calBtn" onclick="window.__calMonthShift(1)" aria-label="Next month">&#8250;</button>'
+      + '<button class="calBtn" onclick="window.__calToday()" aria-label="Today" title="Today">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'
+      + '<circle cx="12" cy="12" r="6.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>'
+      + '</svg></button>'
       + '</div>'
-      + '<div class="mwd"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>'
+      + '<div class="mwd"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>'
       + '<div class="mgrid">' + cells + '</div>'
-      + '<p class="hint2" style="margin:8px 0 2px">' + kmSum + ' km in ' + (m.active || 0)
-      + ' active day(s). Colour scales with the distance of the day.</p>';
+      + (days.length
+        ? '<p class="hint2" style="margin:8px 0 2px">' + kmSum + ' km in ' + (m.active || 0)
+          + ' active day(s). Colour scales with the distance of the day.</p>'
+        : '<p class="hint2" style="margin:8px 0 2px">No days recorded yet.</p>');
   }
 
 
@@ -2359,6 +2399,8 @@
       html += '<div class="calRow"><b>' + label + '</b><span>' + info + steps + '</span></div>';
     }
     detail.innerHTML = html;
+    // Das Detail sitzt unter dem Kalender; auf kleinen Displays einen Tick scrollen.
+    try { detail.scrollIntoView({ block: 'nearest' }); } catch (e) { }
   }
 })();
 </script>
