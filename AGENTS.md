@@ -1,16 +1,12 @@
 # Repository standards
 
-These standards apply to every contributor and every agent working in this
-repository. This file, the README, the source, tests, and build scripts are the
-entry points; the agent-level rulebooks stay outside the repository.
-
 ## Scope of the repository
 
 - The repository is not a personal workspace. It contains only content directly
   relevant to the app: source code, build files, resources, tests, and
   project/user documentation.
-- Session notes, agent instructions in the process sense, research logs, dated
-  findings documents, and personal working files stay outside the repository.
+- Session notes, research logs, dated findings documents, and personal working
+  files stay outside the repository.
 - New files and sections are written in English. User-facing app strings keep
   the product's chosen language; existing documentation is translated when it
   is touched, not rewritten wholesale without need.
