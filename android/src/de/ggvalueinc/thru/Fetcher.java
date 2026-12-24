@@ -25,8 +25,25 @@ import java.net.URL;
  */
 public class Fetcher {
 
-    /** Wo die Pakete liegen. Leer = noch kein Server eingerichtet. */
-    public static final String BASE = "http://http://localhost:8099/ (server configured outside the repository)/";
+    /**
+     * Wo die Pakete liegen. Im Quellstand steht nur der Platzhalter; die echte
+     * Adresse setzt der Build ein, aus einer Datei AUSSERHALB des Repositorys
+     * (packs_server.local -> assets/packs_server.txt). Ohne dieses Asset bleibt
+     * der Platzhalter und die Paketliste meldet "nicht erreichbar" — so steht die
+     * Heimnetzadresse in keinem veröffentlichten Stand (Flo, 24.12.).
+     */
+    public static final String DEFAULT_BASE = "http://localhost:8099/";
+    /** Aktive Adresse; App.onCreate lädt das Build-Asset einmalig über. */
+    public static String BASE = DEFAULT_BASE;
+
+    /** Einmal beim Prozessstart: Asset mit der echten Paketserver-Adresse lesen. */
+    public static void loadServerFile(Context ctx) {
+        try (InputStream in = ctx.getAssets().open("packs_server.txt")) {
+            java.util.Scanner s = new java.util.Scanner(in, "UTF-8").useDelimiter("\\A");
+            String v = s.hasNext() ? s.next().trim() : "";
+            if (v.startsWith("http://") || v.startsWith("https://")) BASE = v;
+        } catch (Exception ignored) { }
+    }
 
     public interface Callback {
         void done(String result, String error);
