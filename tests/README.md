@@ -39,9 +39,24 @@ device can appear to do nothing.
 
 ## Java core (JVM)
 
-`Seg`, `Stays`, and `RoadParser` are free of Android dependencies and can be
-checked with javac: a stop with coarse location (15 minutes at 120 m accuracy
-produce a stay), a drive with six radio gaps (producing one row), and the real
-package file (1460 of 1460 roads from `pack_vilsbiburg.json`).
+| Probe | Covers |
+|---|---|
+| `tests/java/LinkTest.java` | `StopLinks.apply` and `LegLinks.apply` merging at the computer (packaged: run as `de.ggvalueinc.thru.LinkTest`) |
+| `tests/java/SegGapTest.java` | the day distance stays correct across bridged radio gaps (1998 m bridged, nothing discarded) |
+| `tests/java/PlacesTest.java` | place matching from the package catalog (stay duration, points per place) |
+| `tests/java/ProfilesTest.java` | movement-mode classification with tuned expectations (drive/cycle/unclear, confidences) |
+| `tests/java/LogInitTest.java` | `Log.init` writes into the app files dir (packaged; uses the android stubs) |
+
+Compile and run pattern (all of them):
+
+```
+javac --release 8 -sourcepath android/src:tests/java/jvm-stubs -d /tmp/tt tests/java/<Test>.java
+java -cp /tmp/tt <Test>       # packaged probes: java -cp /tmp/tt de.ggvalueinc.thru.<Test>
+```
+
 Prerequisite: JDK 17 on the `PATH` (or set `JAVA_HOME`); the tests call
-`javac` directly from that toolchain.
+`javac` directly from that toolchain. The small android
+stubs under `tests/java/jvm-stubs/` stand in for the framework so the pure
+classes compile on any checkout. Legacy expectations that have drifted were
+retired with the old `test/` directory; `LinkTest` also verifies the real
+package file (1460 roads from `pack_vilsbiburg.json`).
