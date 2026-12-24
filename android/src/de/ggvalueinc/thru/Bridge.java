@@ -47,6 +47,10 @@ public class Bridge {
     private static volatile int syncDone = -1, syncTotal = 0;
     /** Ergebnis des letzten Abgleichs; null solange keines vorliegt. */
     private static volatile String syncMessage = null;
+    /** Schaltet die Zug-Aktualisierung frei: Meldet die Oberfläche, ob alle inneren
+     *  Blätter (Einstellungen, Einrichtung) am oberen Rand stehen. Nur dann darf
+     *  Java den Zug von oben für sich entwenden (Pull-Aktualisierung, Flo 24.12.). */
+    public volatile boolean listTop = true;
     /** Zeitpunkt des zuletzt übernommenen Aggregatswerts (Ausreißer-Schutz). */
     private static long stepsAggSeenAt = 0;
     private static boolean stepsAggLoading = false;
@@ -663,6 +667,13 @@ public class Bridge {
     @android.webkit.JavascriptInterface
     public void clearSyncMessage() {
         syncMessage = null;
+    }
+
+    /** Oberfläche meldet den Zustand der inneren Blätter: true heißt, keines ist
+     *  weiter unten gescrollt, und der Zug von oben darf eine Aktualisierung starten. */
+    @android.webkit.JavascriptInterface
+    public void setListTop(boolean top) {
+        listTop = top;
     }
 
     /** Öffnet die Freigabeseite von Health Connect. */

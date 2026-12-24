@@ -29,6 +29,7 @@ The groups are the intended target responsibilities (direction of 24 Dec). "Call
 | direct | `openSettings()` | `"ok"` or `"noactivity"` |
 | direct | `openUrl(url)` | void (opens the system browser; Support/Ko-Fi, Flo 24.12.) |
 | direct | `sendFeedback(text)` | `"sent"`, `"queued"` (local queue, retry on next start/send) or `"too-long"`; note travels to `https://valueinc.de/feedback` with only version and time, no identity |
+| direct | `setListTop(top)` | `void`; the layer reports whether every inner sheet sits at its top edge — Java lets the pull-to-sync gesture through only while `true` (pull refresh, 0.28.4). |
 | direct | `home()` | `{lat, lon}` rounded to 5 places, or `{}` without an anchor point |
 | direct | `note(msg)` | void (log line from the UI) |
 | direct | `diag()` | diagnostics text, one line each |

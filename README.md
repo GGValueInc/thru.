@@ -4,9 +4,10 @@ An offline-first location timeline for Android. The app records where you are, g
 day into stays and trips, names the places, and keeps everything in a local database. There
 is no account, no backend, and no upload.
 
-Status: **0.28.3** (December 2026). Early build-and-test phase; APK snapshots ship with
+Status: **0.28.4** (December 2026). Early build-and-test phase; APK snapshots ship with
 each tagged [release](https://github.com/GGValueInc/thru./releases), and the repository
-tracks the current app.
+tracks the current app. Pull the home screen down to re-sync from Health Connect;
+the spinner runs until the import answers.
 
 ## What it does
 
@@ -67,6 +68,12 @@ Requirements:
   keystore on demand; any real signing key stays outside the repository.
 - Node.js with an npm install for the UI tests: run `npm ci` once to get the
   pinned toolchain (`playwright-core` sits in devDependencies).
+
+Third-party build inputs: the pull-to-sync container uses `SwipeRefreshLayout`
+plus its core dependencies from AndroidX (`android.libs/` — small prebuilt jars and
+one AAR from the Google Maven repository, all under the Apache License 2.0).
+The build script links their resources and writes their `R` class, so no
+resource conflicts stay hidden behind a toolchain.
 
 ## Versioning
 

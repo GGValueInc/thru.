@@ -2267,6 +2267,30 @@
   // Notfall-Link unter der Liste: schickt immer alles, unabhaengig von der Auswahl.
   window.ThruImport = () => { try { if (A && A.importFiles) A.importFiles(); } catch (e) { } };
 
+  // Zug von oben (24.12.): Android entwendet die Bewegung nur, wenn keine innere
+  // Schicht (Einstellungen, Einrichtung) vom oberen Rand weg ist. Die Hauptseite
+  // scrollt nativ, Android sieht ihre Position ohne eigene Meldung.
+  (() => {
+    const inner = new Set();
+    const report = () => {
+      let away = false;
+      inner.forEach(el => { if (el.getClientRects().length && el.scrollTop > 0) away = true; });
+      try { if (A && A.setListTop) A.setListTop(!away); } catch (e) { }
+    };
+    document.addEventListener('scroll', (ev) => {
+      const t = ev.target;
+      if (!t || t === document || t === document.documentElement || t.nodeType !== 1) return;
+      const oy = (window.getComputedStyle(t).overflowY || '');
+      if (oy !== 'auto' && oy !== 'scroll') return;
+      if (t.scrollTop > 0) inner.add(t); else inner.delete(t);
+      report();
+    }, true);
+    report();
+    // Auch ohne Scrollereignis nachschreiben: Schliessen einer Schicht oder das
+    // Verstecken laeuft ohne eigenes Scroll-Event, sonst bleibe die Sperre haengen.
+    setInterval(report, 1500);
+  })();
+
   function groupChain(chain) {
     // Wege sind {stop:0, mode, start, end, dist, steps}; gleiche Status hintereinander
     // werden zu einem Block zusammengefasst, Zahlen addiert.

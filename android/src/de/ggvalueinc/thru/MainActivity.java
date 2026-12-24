@@ -8,11 +8,14 @@ import android.os.Bundle;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 public class MainActivity extends Activity {
 
     private WebView web;
     private Db db;
+    private Bridge bridge;
+    private SwipeRefreshLayout pullWrap;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -44,12 +47,44 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient());
         web.setBackgroundColor(0xFF0E1116);
-        web.addJavascriptInterface(new Bridge(this, db), "Android");
-        setContentView(web);
+        web.addJavascriptInterface(bridge = new Bridge(this, db), "Android");
+        // Zug von oben (Flo 24.12.): Das WebView liegt im nativen SwipeRefreshLayout.
+        // Ein abwärts gerichteter Zug am oberen Rand startet denselben Health-Abgleich
+        // wie der Einstellungs-Knopf; der Spinner läuft, bis der Abgleich fertig ist.
+        pullWrap = new SwipeRefreshLayout(this);
+        pullWrap.setColorSchemeColors(0xFF026EFF);
+        pullWrap.addView(web);
+        pullWrap.setOnChildScrollUpCallback((parent, child) -> !bridge.listTop);
+        pullWrap.setOnRefreshListener(this::startPullSync);
+        setContentView(pullWrap);
         web.loadUrl("file:///android_asset/app.html");
 
         // Beim ersten Start führt die Oberfläche selbst durch die Berechtigungen.
         if (Setup.isDone(this)) requestNeededPermissions();
+    }
+
+    /** Der Zug von oben: derselbe Abgleich wie der Einstellungs-Knopf, nur durch die
+     *  Geste ausgelöst. Der Spinner stoppt erst, wenn Health den Abgleich beendet hat. */
+    private void startPullSync() {
+        final String r = bridge.syncHealthDays();
+        if (r == null || !r.startsWith("Pulling")) {
+            // Kein Lauf gestartet (Freigabe fehlt, keine Tage): Spinner sofort zurück.
+            pullWrap.setRefreshing(false);
+            return;
+        }
+        new Thread(() -> {
+            final long end = System.currentTimeMillis() + 120000;
+            try {
+                while (System.currentTimeMillis() < end) {
+                    if (pullWrap == null || !pullWrap.isRefreshing()) return;
+                    final String p = bridge.syncProgress();
+                    if (p != null && (p.contains("\"message\":\"Import finished")
+                            || p.contains("\"message\":\"Import stopped"))) break;
+                    Thread.sleep(500);
+                }
+            } catch (Throwable t) { }
+            pullWrap.post(() -> { if (pullWrap != null) pullWrap.setRefreshing(false); });
+        }, "pull-sync-poll").start();
     }
 
     private void requestNeededPermissions() {
