@@ -213,7 +213,8 @@ public class Health {
                     (HealthConnectManager) ctx.getSystemService(Context.HEALTHCONNECT_SERVICE);
             if (mgr == null) { cb.done(null, "unavailable"); return; }
 
-            readPage(mgr, from, to, 0, new ArrayList<Chunk>(), new long[]{0}, ui, cb, 1, new java.util.HashSet<Long>());
+            readPage(mgr, from, to, 0, new ArrayList<Chunk>(), new long[]{0}, ui, cb, 1,
+                    new java.util.HashSet<Long>(), new java.util.LinkedHashMap<String, long[]>());
         } catch (Throwable t) {
             Log.w("HC", "read threw: " + t);
             cb.done(null, "error " + t.getClass().getSimpleName());
@@ -273,7 +274,8 @@ public class Health {
     private static void readPage(final HealthConnectManager mgr, final long from, final long to,
                                  final long token, final List<Chunk> all, final long[] total,
                                  final Handler ui, final Callback cb, final int page,
-                                 final java.util.Set<Long> seen) {
+                                 final java.util.Set<Long> seen,
+                                 final java.util.LinkedHashMap<String, long[]> origins) {
         if (!seen.add(token)) {
             // Derselbe Token noch einmal: die API macht keinen Fortschritt. Abbrechen,
             // sonst haengen dieselben Datensaetze doppelt in der Summe.
@@ -295,15 +297,35 @@ public class Health {
                         if (e <= s || c <= 0) continue;
                         all.add(new Chunk(s, e, c));
                         total[0] += c;
+                        // Welche App hat geliefert und wann zuletzt? Nur fuer das Protokoll.
+                        try {
+                            String origin = r.getMetadata().getDataOrigin().getPackageName();
+                            long[] o = origins.get(origin);
+                            if (o == null) { o = new long[]{0, 0, 0}; origins.put(origin, o); }
+                            o[0]++; o[1] += c; if (e > o[2]) o[2] = e;
+                        } catch (Throwable t2) { }
                     }
                     long next = res.getNextPageToken();
                     if (next != 0 && page < MAX_PAGES) {
-                        readPage(mgr, from, to, next, all, total, ui, cb, page + 1, seen);
+                        readPage(mgr, from, to, next, all, total, ui, cb, page + 1, seen, origins);
                         return;
                     }
                     if (next != 0) Log.w("HC", "Seitengrenze " + MAX_PAGES + " erreicht, Rest fehlt");
                     Log.w("HC", "steps read: " + all.size() + " records, " + total[0] + " steps, "
                             + page + " page(s)");
+                    StringBuilder srcs = new StringBuilder();
+                    int shown = 0;
+                    for (java.util.Map.Entry<String, long[]> en : origins.entrySet()) {
+                        if (shown++ >= 5) { srcs.append(", …"); break; }
+                        if (srcs.length() > 0) srcs.append(", ");
+                        long[] o = en.getValue();
+                        String pkg = en.getKey();
+                        srcs.append(pkg.substring(Math.max(0, pkg.lastIndexOf('.') + 1)))
+                            .append("#rec").append(o[0]).append(" steps").append(o[1])
+                            .append(" write-").append(new java.text.SimpleDateFormat(
+                                    "HH:mm", java.util.Locale.US).format(new java.util.Date(o[2])));
+                    }
+                    if (srcs.length() > 0) Log.w("HC", "steps sources: " + srcs);
                     ui.post(new Runnable() { public void run() { cb.done(all, null); } });
                 }
 

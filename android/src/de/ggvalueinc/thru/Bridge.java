@@ -87,6 +87,112 @@ public class Bridge {
         return Setup.state(ctx);
     }
 
+    // ---- Feedback & Web (Flo 24.12.: feedback to the crew, support via Ko-fi) --
+
+    /** Opens a web link in the system browser (support page, Ko-fi). */
+    @JavascriptInterface
+    public void openUrl(String url) {
+        ui(() -> {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse(String.valueOf(url)));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+            } catch (Exception e) {
+                Log.w("BRIDGE", "openUrl failed: " + e);
+            }
+        });
+    }
+
+    /**
+     * Sends one feedback note to the team through valueinc.de over HTTPS.
+     * Returns "sent", "queued" (stored locally, retried on the next send or app
+     * start) or "too-long". No identity travels with the note — only version
+     * and time; the note itself is all the user wrote.
+     */
+    @JavascriptInterface
+    public String sendFeedback(String text) {
+        String t = String.valueOf(text == null ? "" : text).trim();
+        if (t.isEmpty()) return "";
+        if (t.length() > 2000) return "too-long";
+        java.util.List<String> items = drainQueue();
+        items.add(payload(t));
+        java.util.List<String> back = new java.util.ArrayList<>();
+        int sent = 0;
+        for (String body : items) {
+            if (postFeedback(body)) sent++;
+            else back.add(body);
+        }
+        saveQueue(back);
+        Log.w("BRIDGE", "feedback: " + sent + " sent, " + back.size() + " queued");
+        return back.isEmpty() ? "sent" : "queued";
+    }
+
+    /** One JSON line per note: {"t": text, "v": versionName, "ts": ms epoch} */
+    private String payload(String text) {
+        String esc = text.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\r", "").replace("\n", "\\n").replace("\t", "\\t");
+        String ver = "?";
+        try {
+            ver = ctx.getPackageManager()
+                    .getPackageInfo(ctx.getPackageName(), 0).versionName;
+        } catch (Exception e) {
+        }
+        return "{\"t\":\"" + esc + "\",\"v\":\"" + ver + "\",\"ts\":"
+                + System.currentTimeMillis() + "}";
+    }
+
+    /** POST to https://valueinc.de/feedback; 204 counts as delivered. */
+    private static boolean postFeedback(String body) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                    new java.net.URL("https://valueinc.de/feedback").openConnection();
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setDoOutput(true);
+            java.io.OutputStream os = c.getOutputStream();
+            os.write(body.getBytes("UTF-8"));
+            os.flush();
+            os.close();
+            int code = c.getResponseCode();
+            try { c.getInputStream().close(); } catch (Exception e) { }
+            return code >= 200 && code < 300;
+        } catch (Throwable t) {
+            Log.w("BRIDGE", "feedback post failed: " + t);
+            return false;
+        }
+    }
+
+    /** Unsent notes from the app files dir; the queue is deleted while reading. */
+    private java.util.List<String> drainQueue() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        java.io.File f = new java.io.File(ctx.getFilesDir(), "feedback_queue.txt");
+        try {
+            if (f.exists()) {
+                java.util.List<String> lines =
+                        java.nio.file.Files.readAllLines(f.toPath());
+                for (String l : lines) if (!l.trim().isEmpty()) out.add(l.trim());
+                f.delete();
+            }
+        } catch (Exception e) {
+            Log.w("BRIDGE", "feedback queue read failed: " + e);
+        }
+        return out;
+    }
+
+    /** Back to disk: every note that could not be delivered just now. */
+    private void saveQueue(java.util.List<String> lines) {
+        java.io.File f = new java.io.File(ctx.getFilesDir(), "feedback_queue.txt");
+        try {
+            if (lines.isEmpty()) return;
+            java.nio.file.Files.write(f.toPath(), lines);
+        } catch (Exception e) {
+            Log.w("BRIDGE", "feedback queue write failed: " + e);
+        }
+    }
+
     /** Fragt Meldungen, Standort und Bewegungsmelder ab. */
     @JavascriptInterface
     public void askCore() {

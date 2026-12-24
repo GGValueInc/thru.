@@ -4,7 +4,7 @@ This document records which bridge calls the web UI uses, what they return, and 
 
 ## Ground rules for moving code
 
-The UI reaches Android exclusively through the object `window.Android`, which `app.html` pulls from a static constant `A`. The bridge is `Bridge.java` with 63 annotated methods; the annotation appears in two spellings (`@JavascriptInterface` and `@android.webkit.JavascriptInterface`) — both work, but a move must not lose a single annotation, otherwise the method becomes invisible to JavaScript. The UI queries results synchronously and polls afterwards; the only genuine push from Java toward the UI covers the resume case (`window.__onResume`, called from `MainActivity` when the activity resumes). Existing names and JSON responses stay unchanged (standing direction, 24 Dec); input is validated at the bridge boundary, and errors must not come back silently disguised as success.
+The UI reaches Android exclusively through the object `window.Android`, which `app.html` pulls from a static constant `A`. The bridge is `Bridge.java` with 65 annotated methods; the annotation appears in two spellings (`@JavascriptInterface` and `@android.webkit.JavascriptInterface`) — both work, but a move must not lose a single annotation, otherwise the method becomes invisible to JavaScript. The UI queries results synchronously and polls afterwards; the only genuine push from Java toward the UI covers the resume case (`window.__onResume`, called from `MainActivity` when the activity resumes). Existing names and JSON responses stay unchanged (standing direction, 24 Dec); input is validated at the bridge boundary, and errors must not come back silently disguised as success.
 
 The UI's central access loader is the helper `read(fn, arg)` in `app.html`: it calls `A[fn]()`, parses the answer as JSON, and replaces a failure with the fixed error object carrying `date: "—"`, the method name in the `error` field, and empty lists — sample data is deliberately no longer substituted; the message appears on screen. Direct calls without the parser (such as `A.note`, `A.setPlaceName`, `A.prepareTiles`) expect plain text states (`"ok"`, `"bad"`, `"noserver"`).
 
@@ -27,6 +27,8 @@ The groups are the intended target responsibilities (direction of 24 Dec). "Call
 | direct | `askCore()` | void (asks for notifications, location, motion) |
 | direct | `openBackground()`, `openAutostart()` | void (opens system pages) |
 | direct | `openSettings()` | `"ok"` or `"noactivity"` |
+| direct | `openUrl(url)` | void (opens the system browser; Support/Ko-Fi, Flo 24.12.) |
+| direct | `sendFeedback(text)` | `"sent"`, `"queued"` (local queue, retry on next start/send) or `"too-long"`; note travels to `https://valueinc.de/feedback` with only version and time, no identity |
 | direct | `home()` | `{lat, lon}` rounded to 5 places, or `{}` without an anchor point |
 | direct | `note(msg)` | void (log line from the UI) |
 | direct | `diag()` | diagnostics text, one line each |

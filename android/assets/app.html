@@ -544,6 +544,20 @@
   <div id="calDay"></div>
 </div>
 
+<div id="fbSheet" class="sheet" hidden>
+  <div class="sheetHead">
+    <h2>Feedback</h2>
+    <button id="btnCloseFb" class="ghost" onclick="document.getElementById('fbSheet').hidden=true">✕</button>
+  </div>
+  <p class="hint2">What should change? No personal data leaves with the message — only the app version and the time.</p>
+  <textarea id="fbText" maxlength="2000" rows="6" placeholder="Your feedback"
+    style="width:100%;min-height:110px;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;margin-top:6px"></textarea>
+  <div class="btns2" style="margin-top:8px">
+    <button class="ghost" id="btnFbSend">Send</button>
+  </div>
+  <p class="hint2" id="fbState"></p>
+</div>
+
 <div id="settings" class="sheet" hidden>
   <div class="sheetHead">
     <h2>Settings</h2>
@@ -551,6 +565,15 @@
   </div>
   <button class="ghost" id="btnCalendar" onclick="calOpen()">Calendar</button>
   <button class="ghost" id="btnImport" onclick="window.ThruImport && window.ThruImport()">Import from Timeline</button>
+<div class="card" id="fbCard">
+  <h3 class="secH">Feedback &amp; Support</h3>
+  <p class="hint2">Tell the team what to improve — bugs, ideas, anything about the app. Feedback is collected first and triaged together. "Support" opens the project's Ko-fi page.</p>
+  <div class="btns2">
+    <button class="ghost" id="btnFeedback">Feedback</button>
+    <button class="ghost" id="btnKofi">Support</button>
+  </div>
+</div>
+
 <div class="card" id="packsCard">
   <h3 class="secH">Maps &amp; Places</h3>
   <div id="packList"></div>
@@ -1622,6 +1645,33 @@
 
   const bB = $('btnBackup');
   if (bB) bB.onclick = () => { if (A && A.backup) A.backup(); };
+
+  // Feedback & Support: form sheet plus Ko-fi in the system browser (Flo 24.12.).
+  const bOp = $('btnFeedback');
+  if (bOp) bOp.onclick = () => { const s = $('fbSheet'), t = $('fbText'); if (s) { s.hidden = false; if (t) t.focus(); } };
+  const bKo = $('btnKofi');
+  if (bKo) bKo.onclick = () => { try { if (A && A.openUrl) A.openUrl('https://ko-fi.com/M6V626AC0T'); } catch (e) { } };
+  const bFs = $('btnFbSend');
+  if (bFs) bFs.onclick = () => {
+    const t = $('fbText'), s = $('fbState');
+    if (!t || !s) return;
+    const v = (t.value || '').trim();
+    if (!v) { s.textContent = 'Write a line first.'; return; }
+    let r = 'error';
+    try { if (A && A.sendFeedback) r = String(A.sendFeedback(v)); } catch (e) { r = 'error'; }
+    if (r === 'sent') {
+      s.textContent = 'Sent to the team. Thank you!';
+      t.value = '';
+      setTimeout(() => { const sh = $('fbSheet'); if (sh) sh.hidden = true; s.textContent = ''; }, 1500);
+    } else if (r === 'queued') {
+      s.textContent = 'Not reachable right now — saved locally, it goes out with the next start.';
+      t.value = '';
+    } else if (r === 'too-long') {
+      s.textContent = 'Too long for one note — please split it.';
+    } else {
+      s.textContent = 'Sending failed. Saved locally, it goes out later.';
+    }
+  };
 
   // Aufnahmeprofil: Knopf setzt das Profil, der aktive Knopf ist markiert.
   function paintProfile() {
