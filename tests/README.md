@@ -30,8 +30,8 @@ gaps; `node tests/material_standards.mjs`, `design_settings.mjs`, and
 The `probe_*.mjs` scripts (linkbtn, node, parents) are node- and
 parent-element helper probes for the linking surface.
 
-Prerequisites for all of these: `npm install playwright-core` and a Chromium
-(set `CHROME_PATH`; the default is the host's Playwright cache).
+Prerequisites for all of these: `npm ci` (or `npm install`) from the repository root,
+and a Chromium (set `CHROME_PATH`; the default is the host's Playwright cache).
 
 Important: `ui_test.mjs` pauses the tick timers and closes the first-start map.
 Both would otherwise swallow every click — and that is exactly why a tap on the

@@ -2,7 +2,7 @@
 
 An offline-first location timeline for Android. The app records where you are, groups the
 day into stays and trips, names the places, and keeps everything in a local database. There
-is no account, no server, and no upload.
+is no account, no backend, and no upload.
 
 Status: **0.28.0** (December 2026), private testing on a Xiaomi device with Android 15.
 
@@ -25,7 +25,9 @@ Status: **0.28.0** (December 2026), private testing on a Xiaomi device with Andr
 
 - No user account and no backend for the timeline: recorded data never leaves the
   phone. A connection is opened only for optional map package downloads (see
-  "Map data" below) — it fetches that file and sends nothing about you.
+  "Map data" below) — the request carries just the asked-for package and ordinary
+  network metadata such as your IP address; no timeline data, location, or
+  account ever leaves the phone.
 - No cloud, no telemetry, no analytics, no crash reporting.
 - No Google Play Services and no Google Maps; the map is drawn from the package's own
   street data.
@@ -54,11 +56,13 @@ Requirements:
 - JDK 17
 - Android SDK platform 34 (`android.jar`) and build-tools with `aapt2`, `d8`, `zipalign`,
   `apksigner`
-- A signing keystore; `build.sh` expects `android/debug.keystore` (a debug-only key sits in
-  this private repository for sideload builds — replace it with a private one before
-  anything public)
-
-Paths at the top of `build.sh` are absolute and need to be adjusted for another machine.
+- The toolchain paths resolve from the environment: set `ANDROID_SDK` and `JDK`,
+  or keep the defaults under `$HOME/opt`. Nothing in `build.sh` points at someone
+  else's machine.
+- A signing key: for local sideload builds `build.sh` creates a throwaway debug
+  keystore on demand; any real signing key stays outside the repository.
+- Node.js with an npm install for the UI tests: run `npm ci` once to get the
+  pinned toolchain (`playwright-core` sits in devDependencies).
 
 ## Versioning
 
