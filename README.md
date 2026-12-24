@@ -4,7 +4,8 @@ An offline-first location timeline for Android. The app records where you are, g
 day into stays and trips, names the places, and keeps everything in a local database. There
 is no account, no backend, and no upload.
 
-Status: **0.28.0** (December 2026), private testing on a Xiaomi device with Android 15.
+Status: **0.28.1** (December 2026). Early build-and-test phase; APK snapshots ship
+per release, and the repository tracks the current app.
 
 ## What it does
 
@@ -27,7 +28,9 @@ Status: **0.28.0** (December 2026), private testing on a Xiaomi device with Andr
   phone. A connection is opened only for optional map package downloads (see
   "Map data" below) — the request carries just the asked-for package and ordinary
   network metadata such as your IP address; no timeline data, location, or
-  account ever leaves the phone.
+  account ever leaves the phone. Cleartext HTTP is restricted by a network
+  security policy to the configured map package server only; every other
+  connection must use TLS.
 - No cloud, no telemetry, no analytics, no crash reporting.
 - No Google Play Services and no Google Maps; the map is drawn from the package's own
   street data.
@@ -101,5 +104,5 @@ scripts/                       CDP driver for the WebView under test
 ## License
 
 The code is released under the MIT license (see [LICENSE](LICENSE)). Map packages are
-OpenStreetMap derivatives and stay under the ODbL — see "Map data" above. Third-party
-notes: `docs/AUTH.md` covers access setup.
+OpenStreetMap derivatives and stay under the ODbL — see "Map data" above. GitHub access
+setup for collaborators is described in `docs/AUTH.md`.
