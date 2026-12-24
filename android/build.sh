@@ -3,8 +3,8 @@
 # -> zipalign -> apksigner. Gradle-frei, keine Ressourcen ausser assets.
 set -euo pipefail
 
-VERSION_CODE=107
-VERSION_NAME="0.28.0"
+VERSION_CODE=108
+VERSION_NAME="0.28.1"
 
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE_DIR"
@@ -27,6 +27,17 @@ mkdir -p build/classes build/dex deploy
 # im Repository) und kommt nur als Build-Asset ins Paket (Flo, 24.12.).
 if [ -f packs_server.local ]; then
     cp packs_server.local assets/packs_server.txt
+fi
+
+# Netzwerk-Richtlinie: Cleartext nur für den konfigurierten Paketserver-Host.
+# Der Host kommt aus packs_server.local, wird in die Ressource injiziert und
+# der eingecheckte Platzhalterstand danach wiederhergestellt (kein Repo-Abdruck).
+CONFIG_BACKUP=""
+if [ -f packs_server.local ] && [ -f res/xml/pack_server_config.xml ]; then
+    PACK_HOST=$(sed -E 's#https?://([^/:]+).*#\1#' packs_server.local)
+    cp res/xml/pack_server_config.xml build/pack_server_config.orig.xml
+    sed -i "s#<domain includeSubdomains=\"false\">localhost</domain>#<domain includeSubdomains=\"false\">${PACK_HOST}</domain>#" res/xml/pack_server_config.xml
+    CONFIG_BACKUP="build/pack_server_config.orig.xml"
 fi
 
 find src -name '*.java' > build/sources.txt
@@ -74,4 +85,7 @@ fi
 "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT"
 $BUILD_TOOLS/aapt2 dump badging "$OUT"
 rm -f assets/packs_server.txt
+if [ -n "$CONFIG_BACKUP" ]; then
+    mv "$CONFIG_BACKUP" res/xml/pack_server_config.xml
+fi
 ls -lh "$OUT"
