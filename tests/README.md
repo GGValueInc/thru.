@@ -43,4 +43,5 @@ device can appear to do nothing.
 checked with javac: a stop with coarse location (15 minutes at 120 m accuracy
 produce a stay), a drive with six radio gaps (producing one row), and the real
 package file (1460 of 1460 roads from `pack_vilsbiburg.json`).
-Prerequisite: JDK 17 on the path (on the build host: `/home/hermes/opt/jdk17/bin`).
+Prerequisite: JDK 17 on the `PATH` (or set `JAVA_HOME`); the tests call
+`javac` directly from that toolchain.

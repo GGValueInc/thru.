@@ -1,9 +1,9 @@
-// Untersucht einen Ortseintrag: welche Breiten und Flex-Werte hat jedes Element?
+// Inspects a place entry: which widths and flex values does each element have?
 import { chromium } from 'playwright-core';
 
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 const p = await b.newPage({ viewport: { width: 360, height: 640 } });
-await p.goto('file:///home/hermes/apps/timeline/android/assets/app.html');
+await p.goto(new URL('../android/assets/app.html', import.meta.url).href);
 await p.waitForTimeout(300);
 await p.evaluate(() => {
   for (let i = 1; i < 10000; i++) clearInterval(i);

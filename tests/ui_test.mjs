@@ -1,6 +1,6 @@
-// Oberflächen-Smoke-Test für thru. — läuft in Chromium gegen die echte app.html
-// mit einer nachgebauten Android-Brücke. Genau das ist in der WebView aktiv, nur ohne
-// Gerät: derselbe HTML-Stand, dieselbe Bridge, echte Klicks.
+// UI smoke test for thru. — runs in Chromium against the real app.html
+// with a rebuilt Android bridge. That is exactly what is active in the WebView,
+// only without a device: the same HTML state, the same bridge, real clicks.
 //
 //   node tests/ui_test.mjs
 //
@@ -70,11 +70,11 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`);
 };
 
-// Chromium aus dem Playwright-Vorrat des Hosts, ohne zweiten Download.
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH ||
-    '/home/hermes/.cache/ms-playwright/chromium-1248/chrome-linux/chrome',
-});
+// Chromium: CHROME_PATH wins; otherwise ask playwright-core for its own browser.
+const exe = process.env.CHROME_PATH
+  || (() => { try { return chromium.executablePath(); } catch { return undefined; } })();
+if (!exe) throw new Error('Set CHROME_PATH to a Chromium binary (see tests/README.md).');
+const browser = await chromium.launch({ executablePath: exe });
 const page = await browser.newPage({ viewport: { width: 420, height: 900 } });
 page.on('pageerror', e => check('kein JS-Fehler', false, e.message));
 await page.addInitScript(`window.__day = ${JSON.stringify(day)};${bridgeMock}`);

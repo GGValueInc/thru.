@@ -1,9 +1,9 @@
-// Zeigt die Elternkette eines Wegeintrags mit Breiten.
+// Shows the parent chain of a leg entry with widths.
 import { chromium } from 'playwright-core';
 
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 const p = await b.newPage({ viewport: { width: 600, height: 960 } });
-await p.goto('file:///home/hermes/apps/timeline/android/assets/app.html');
+await p.goto(new URL('../android/assets/app.html', import.meta.url).href);
 await p.waitForTimeout(300);
 await p.evaluate(() => {
   for (let i = 1; i < 10000; i++) clearInterval(i);
