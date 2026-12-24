@@ -9,6 +9,7 @@ Sie liegt als Asset im Paket und wird beim Start gelesen. Kein Netz, keine
 Kacheln, kein Google — nur eine Liste von Namen mit Koordinaten.
 """
 import json
+import os
 import sys
 import urllib.parse
 import urllib.request
