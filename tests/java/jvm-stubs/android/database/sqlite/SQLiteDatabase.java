@@ -197,4 +197,5 @@ public class SQLiteDatabase {
         public String getString(int column) { return (String) rows.get(pos)[column]; }
         public void close() { }
     }
+    public void enableWriteAheadLogging() { }
 }
