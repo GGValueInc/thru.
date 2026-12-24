@@ -1,44 +1,46 @@
 # Tests
 
-## Übersicht
+## Overview
 
-Alle Proben laufen ohne Gerät in Chromium oder auf der JVM; das APK-Tor vor jeder
-Auslieferung ist der gesonderte Emulator-Durchlauf auf dem Prüfstand (Skill
-`android-apk-build`). Verträge der Brücke zwischen Oberfläche und Android stehen in
+All probes run without a device in Chromium or on the JVM; the APK gate before
+every delivery is the separate emulator walkthrough on the test rig
+(working emulator, installation, and a manual pass through the screens).
+The bridge contracts between the UI layer and Android live in
 `docs/Bridge_Vertraege.md`.
 
-## Oberfläche (Chromium, ohne Gerät)
+## UI surface (Chromium, no device)
 
-`node tests/ui_test.mjs` lädt die echte `android/assets/app.html` in Chromium und spielt
-mit einer nachgebauten Android-Brücke (`window.Android`) die Tageskette vom 17.12. durch:
-Kette zeichnen, gelbe Sterne, Profilmarkierung, Profilwechsel, Export mit Format und
-Spanne, Verknüpfen zweier Fahrten, Ortsverknüpfung, Favorit anlegen.
+`node tests/ui_test.mjs` loads the real `android/assets/app.html` in Chromium and
+replays the 17 Dec day chain against a rebuilt Android bridge (`window.Android`):
+chain drawing, yellow stars, profile marker, profile switching, export with
+format and range, linking two legs, place linking, adding a favorite.
 
-`node tests/calendar_probe.mjs` prüft das Kalender-Sheet (Stand 24.12.): 14 Zustands-
-prüfungen je Viewport in drei Größen — Monatsraster statt Tagesliste, Auswahl,
-HEUTE-Sprung (lokales Datum), Hitze in App-Grün, keine Inline-Farben auf der Auswahl.
+`node tests/calendar_probe.mjs` checks the calendar sheet (state of 24 Dec):
+14 state assertions per viewport in three sizes — month grid instead of a day
+list, selection, the TODAY jump (local date), heat in app green, and no inline
+colors on the selected cell.
 
-`node tests/layout_sizes.mjs` läuft in fünf Viewportgrößen durch und fordert, dass der
-Inhalt nie über das Dokument hinausläuft (360/393/412/480/600 px).
+`node tests/layout_sizes.mjs` walks five viewport sizes and requires that the
+content never overflows the document (360/393/412/480/600 px).
 
-`node tests/shapes_audit.mjs` gegenprüft Zustandsfarben und Formen gegen die
-Designstandards; `node tests/gap_row.mjs` prüft Tageszeilen mit Funklöchern;
-`node tests/material_standards.mjs`, `design_settings.mjs` und `design_shots.mjs`
-sind Design-Prüfungen beziehungsweise Aufnahmen der Einstellungsflächen. Die
-`probe_*.mjs`-Skripte (linkbtn, node, parents) sind Knoten- und Elternelement-Hilfsproben
-für die Verknüpfungsfläche.
+`node tests/shapes_audit.mjs` compares state colors and shapes against the
+design standards; `node tests/gap_row.mjs` checks day rows that contain radio
+gaps; `node tests/material_standards.mjs`, `design_settings.mjs`, and
+`design_shots.mjs` are design checks and captures of the settings surfaces.
+The `probe_*.mjs` scripts (linkbtn, node, parents) are node- and
+parent-element helper probes for the linking surface.
 
-Voraussetzung für alle: `npm install playwright-core` und ein Chromium (`CHROME_PATH`
-setzen, Standard ist der Playwright-Vorrat des Hosts).
+Prerequisites for all of these: `npm install playwright-core` and a Chromium
+(set `CHROME_PATH`; the default is the host's Playwright cache).
 
-Wichtig: `ui_test.mjs` hält die Taktgeber an und schließt die Erststart-Karte. Beides fängt
-sonst jeden Klick ab — und genau das ist der Grund, aus dem ein Tippen auf dem Gerät ins
-Leere gehen kann.
+Important: `ui_test.mjs` pauses the tick timers and closes the first-start map.
+Both would otherwise swallow every click — and that is exactly why a tap on the
+device can appear to do nothing.
 
-## Java-Kern (JVM)
+## Java core (JVM)
 
-`Seg`, `Stays` und `RoadParser` sind frei von Android-Abhängigkeiten und lassen sich mit
-javac prüfen: Stillstand mit grober Ortung (15 Minuten, 120 m Genauigkeit ergeben einen
-Aufenthalt), Fahrt mit sechs Funklöchern (ergibt eine Zeile), echte Paketdatei
-(1460 von 1460 Straßen aus `pack_vilsbiburg.json`). Voraussetzung: JDK 17 im Pfad bzw.
-`/home/hermes/opt/jdk17/bin`.
+`Seg`, `Stays`, and `RoadParser` are free of Android dependencies and can be
+checked with javac: a stop with coarse location (15 minutes at 120 m accuracy
+produce a stay), a drive with six radio gaps (producing one row), and the real
+package file (1460 of 1460 roads from `pack_vilsbiburg.json`).
+Prerequisite: JDK 17 on the path (on the build host: `/home/hermes/opt/jdk17/bin`).

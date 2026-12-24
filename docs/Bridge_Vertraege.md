@@ -1,139 +1,139 @@
-# Bridge-Verträge: Oberfläche ↔ Android (Stand 24.12.2026, vor dem ersten Verschiebeschritt)
+# Bridge contracts: UI layer ↔ Android (state of 24 Dec 2026, before the first move step)
 
-Dieses Dokument hält fest, welche Brückenaufrufe die Weboberfläche benutzt, was sie zurückgeben und was sie bei Fehlern tun. Es ist die Grundlage für die schrittweise Entflechtung (B4 in `Befunde_20261224.md`): Jede Verschiebung von Java-Code muss diese Namen und Rückgabeformen unverändert lassen; geprüft wird dagegen nicht der Text, sondern die JSON-Form und die Fehlerzustände.
+This document records which bridge calls the web UI uses, what they return, and what they do on errors. It is the foundation for the step-by-step decomposition (recorded in the agent session on 24 December): every move of Java code must keep these names and return shapes unchanged; what gets verified is not the text but the JSON shape and the error states.
 
-## Grundsätze, die beim Verschieben gelten
+## Ground rules for moving code
 
-Die Oberfläche erreicht Android ausschließlich über das Objekt `window.Android`, das aus einer statischen Konstante `A` in `app.html` geholt wird. Die Brücke ist `Bridge.java` mit 63 annotierten Methoden; die Annotation steht in zwei Schreibweisen (`@JavascriptInterface` und `@android.webkit.JavascriptInterface`) — beide wirken, aber eine Verschiebung darf keine Annotation verlieren, sonst wird die Methode aus JavaScript unsichtbar. Die Oberfläche fragt Ergebnisse synchron ab und pollt nachfolgend; ein echtes Nachschieben aus Java Richtung Oberfläche gibt es nur für den Fortsetzungsfall (`window.__onResume`, gerufen aus `MainActivity` beim Wiederaufnehmen). Bestehende Namen und JSON-Antworten bleiben unverändert (Flos Vorgabe 24.12.); Eingaben werden an der Brückengrenze geprüft, und Fehler dürfen nicht still als scheinbarer Erfolg zurückkommen.
+The UI reaches Android exclusively through the object `window.Android`, which `app.html` pulls from a static constant `A`. The bridge is `Bridge.java` with 63 annotated methods; the annotation appears in two spellings (`@JavascriptInterface` and `@android.webkit.JavascriptInterface`) — both work, but a move must not lose a single annotation, otherwise the method becomes invisible to JavaScript. The UI queries results synchronously and polls afterwards; the only genuine push from Java toward the UI covers the resume case (`window.__onResume`, called from `MainActivity` when the activity resumes). Existing names and JSON responses stay unchanged (standing direction, 24 Dec); input is validated at the bridge boundary, and errors must not come back silently disguised as success.
 
-Der zentrale Zugriffslader der Oberfläche ist der Helfer `read(fn, arg)` in `app.html`: er ruft `A[fn]()`, parst die Antwort als JSON und ersetzt einen Fehlschlag durch das feste Fehlerobjekt mit `date: "—"`, dem Methodennamen im `error`-Feld und leeren Listen — Beispieldaten werden bewusst nicht mehr untergeschoben, stattdessen erscheint die Meldung auf dem Bildschirm. Direkte Aufrufe ohne Parser (z. B. `A.note`, `A.setPlaceName`, `A.prepareTiles`) erwarten reine Textzustände (`"ok"`, `"bad"`, `"noserver"`).
+The UI's central access loader is the helper `read(fn, arg)` in `app.html`: it calls `A[fn]()`, parses the answer as JSON, and replaces a failure with the fixed error object carrying `date: "—"`, the method name in the `error` field, and empty lists — sample data is deliberately no longer substituted; the message appears on screen. Direct calls without the parser (such as `A.note`, `A.setPlaceName`, `A.prepareTiles`) expect plain text states (`"ok"`, `"bad"`, `"noserver"`).
 
-## Rückkanal und Taktgeber
+## Push channel and tickers
 
-Aus Java wird nur eines nachgeschoben: `window.__onResume&&window.__onResume()` in `MainActivity` (Zwei Aufrufstellen beim Fortsetzen). Alles andere ist Abfrage im Takt von der Oberfläche: Katalog- und Downloadzustand (`refreshCatalog` stößt an, `downloadState` wird nachgefragt), Abgleich-Fortschritt (`syncHealthDays` startet asynchron, `syncProgress` liefert `{done, total, message}` mit `done:-1` als Abschluss-Signal), Kachelindex-Bau (`prepareTiles` stößt an, `tilesState` meldet `building:<id>` oder `idle`). Wer Bereiche verschiebt, muss diese Statusfelder mitnehmen, weil eine neue Klasse sonst in den alten Feldern schreibt und die Abfrage ins Leere läuft.
+Exactly one thing is pushed from Java: `window.__onResume&&window.__onResume()` in `MainActivity` (two call sites, on resume). Everything else is polling from the UI: catalog and download state (`refreshCatalog` kicks off, `downloadState` is polled), sync progress (`syncHealthDays` starts asynchronously, `syncProgress` returns `{done, total, message}` with `done:-1` as the completion signal), tile index building (`prepareTiles` kicks off, `tilesState` reports `building:<id>` or `idle`). Whoever moves a domain must carry these status fields along — a new class writing into the old fields would leave the polling looking at nothing.
 
-## Die Brücke nach Fachbereichen
+## The bridge by domain
 
-Die Gruppen sind die vorgesehenen Zielzuständigkeiten (Flos Liste 24.12.). „Aufrufer" nennt, wie die Oberfläche die Methode heute benutzt; „—" heißt: keine aktuelle Aufrufstelle in `app.html` (Kandidaten zum späteren Aufräumen, im Verschiebeschritt trotzdem unverändert mitnehmen).
+The groups are the intended target responsibilities (direction of 24 Dec). "Caller" describes how the UI uses the method today; "—" means: no current call site in `app.html` (cleanup candidates later; still carried through a move unchanged).
 
-### Aufzeichnung und Berechtigungen (13)
+### Recording and permissions (13)
 
-| Aufrufer | Methode | Rückgabe |
+| Caller | Method | Return |
 |---|---|---|
-| direkt | `start()`, `stop()` | `"ok"` oder `"failed: <ExceptionTyp>"` / `"failed"` |
-| direkt | `running()` | `boolean` |
-| direkt | `setupState()` | Zustands-JSON vom `Setup` (Erlaubnisse, Einrichtung fertig) |
-| direkt | `setupDone()`, `setupReset()` | void |
-| direkt | `askCore()` | void (Fragt Meldungen, Standort, Bewegungsmelder ab) |
-| direkt | `openBackground()`, `openAutostart()` | void (öffnet Systemseiten) |
-| direkt | `openSettings()` | `"ok"` oder `"noactivity"` |
-| direkt | `home()` | `{lat, lon}` gerundet auf 5 Stellen oder `{}` ohne Ankerpunkt |
-| direkt | `note(msg)` | void (Protokollzeile aus der Oberfläche) |
-| direkt | `diag()` | Diagnosetext je Zeile |
+| direct | `start()`, `stop()` | `"ok"` or `"failed: <ExceptionType>"` / `"failed"` |
+| direct | `running()` | `boolean` |
+| direct | `setupState()` | state JSON from `Setup` (permissions, setup finished) |
+| direct | `setupDone()`, `setupReset()` | void |
+| direct | `askCore()` | void (asks for notifications, location, motion) |
+| direct | `openBackground()`, `openAutostart()` | void (opens system pages) |
+| direct | `openSettings()` | `"ok"` or `"noactivity"` |
+| direct | `home()` | `{lat, lon}` rounded to 5 places, or `{}` without an anchor point |
+| direct | `note(msg)` | void (log line from the UI) |
+| direct | `diag()` | diagnostics text, one line each |
 
-### Tagesansicht und Zeitachse (10)
+### Day view and timeline (10)
 
-| Aufrufer | Methode | Rückgabe |
+| Caller | Method | Return |
 |---|---|---|
-| `read('day')` | `day(date)` | Tageskette-JSON (Kette mit Stops/Wege/Teilstrecken, Totals, `stepsState`, `path`); unparsebares Datum fällt auf `today()`, parsebare aber phantasierte Daten ROLLEN (lenienter Kalender: `2001-02-31` ergibt `2001-03-03`, kein Fehlerobjekt — Emulator-Nachweis 24.12.); Parse-Fehler zeigen das Fehlerobjekt |
-| `read('monthSummary')` | `monthSummary(ym)` | `{ym, days:[{d, km, n}], km, active}`; ohne Daten `{}` — Grundlage der Kalender-Heatmap |
-| direkt | `today()` | wie `day` für heute |
-| — | `days()` | Array historischer Tagesdaten (Aufrufer entfiel mit dem Kalender-Umbau 24.12.) |
+| `read('day')` | `day(date)` | day chain JSON (chain with stops/legs/segments, totals, `stepsState`, `path`); an unparseable date falls back to `today()`, parseable but fabricated dates ROLL (lenient calendar: `2001-02-31` yields `2001-03-03`, no error object — emulator proof 24 Dec); parse errors show the error object |
+| `read('monthSummary')` | `monthSummary(ym)` | `{ym, days:[{d, km, n}], km, active}`; `{}` without data — basis of the calendar heat map |
+| direct | `today()` | like `day` for today |
+| — | `days()` | array of historical day dates (caller went away with the 24 Dec calendar rework) |
 | — | `pointCount()` | `int` |
-| direkt | `lastPoint()` | `{lat, lon, ts}` oder `{}` (Anker für „Add here“) |
-| direkt | `setMode(start, end, mode)` | `"ok"` oder `"badrange"` („auto“ nimmt die Korrektur zurück) |
-| — | `autoMode(start, end)` | erkannte Art als Text; `"error: <text>"` |
+| direct | `lastPoint()` | `{lat, lon, ts}` or `{}` (anchor for "Add here") |
+| direct | `setMode(start, end, mode)` | `"ok"` or `"badrange"` (`"auto"` reverts the correction) |
+| — | `autoMode(start, end)` | detected mode as text; `"error: <text>"` |
 | — | `clear()` | void |
-| — | `dayLabels(year, month, day)` | `{start: Beschluss}` oder `{}` (Marken des Tages) |
+| — | `dayLabels(year, month, day)` | `{start: verdict}` or `{}` (day markers) |
 
 ### Health Connect (5)
 
-| Aufrufer | Methode | Rückgabe |
+| Caller | Method | Return |
 |---|---|---|
-| direkt im Abgleichstakt | `stepsState()` | `"ok"`, `"denied"`, `"unavailable"` oder `"error"` |
-| direkt | `syncHealthDays()` | Hinweistext (`"Pulling N day(s)…"`, `"No days with data yet."`, Freigabehinweis); startet die Nachzügler-Schleife asynchron |
-| gepolllt | `syncProgress()` | `{done, total, message}`; `done:-1` = abgeschlossen |
-| direkt | `clearSyncMessage()` | void |
-| direkt | `requestSteps()` | `"ok"`, `"noactivity"`, `"unavailable"` oder `"missing"` (Freigabefläche fehlt) |
+| direct in the sync tick | `stepsState()` | `"ok"`, `"denied"`, `"unavailable"` or `"error"` |
+| direct | `syncHealthDays()` | notice text (`"Pulling N day(s)…"`, `"No days with data yet."`, grant notice); starts the catch-up loop asynchronously |
+| polled | `syncProgress()` | `{done, total, message}`; `done:-1` = finished |
+| direct | `clearSyncMessage()` | void |
+| direct | `requestSteps()` | `"ok"`, `"noactivity"`, `"unavailable"` or `"missing"` (grant surface absent) |
 
-### Orte und Verknüpfungen (11)
+### Places and links (11)
 
-| Aufrufer | Methode | Rückgabe |
+| Caller | Method | Return |
 |---|---|---|
-| direkt | `suggest(lat, lon)` | Vorschlags-Array, eigene Namen plus Paketorte im Umkreis 300 m, nach Entfernung sortiert |
-| direkt | `setPlaceName(lat, lon, name)` | `"ok"` oder `"bad"`; leerer Name nimmt die Benennung zurück |
-| direkt | `favoritesJson()` | Array der Lieblingsorte mit 7-Tage-Statistik, `[]` ohne Favoriten |
-| direkt | `addFavorite(name, lat, lon, radius)` | ID als Text |
-| direkt | `delFavorite(id)` | void |
-| — | `setLabel(start, end, kind, verdict, note, lat, lon)` | Trainingsmarke setzen/löschen (leerer Beschluss löscht; nur Testphase) |
-| direkt | `linkLegs(aStart, bStart)`, `linkStops(aStart, bStart)` | `"ok"` oder `"bad"` |
-| — | `unlinkLegs(aStart, bStart)`, `unlinkStops(aStart, bStart)` | `"ok"` oder `"bad"` |
+| direct | `suggest(lat, lon)` | suggestion array, own names plus package places within a 300 m radius, sorted by distance |
+| direct | `setPlaceName(lat, lon, name)` | `"ok"` or `"bad"`; an empty name reverts the naming |
+| direct | `favoritesJson()` | array of favorite places with 7-day statistics, `[]` without favorites |
+| direct | `addFavorite(name, lat, lon, radius)` | ID as text |
+| direct | `delFavorite(id)` | void |
+| — | `setLabel(start, end, kind, verdict, note, lat, lon)` | set/clear a training marker (empty verdict clears; test phase only) |
+| direct | `linkLegs(aStart, bStart)`, `linkStops(aStart, bStart)` | `"ok"` or `"bad"` |
+| — | `unlinkLegs(aStart, bStart)`, `unlinkStops(aStart, bStart)` | `"ok"` or `"bad"` |
 
-### Kartenpakete (11)
+### Map packages (11)
 
-| Aufrufer | Methode | Rückgabe |
+| Caller | Method | Return |
 |---|---|---|
-| direkt | `packs()` | Liste der bekannten Gebiete (eingebaut + heruntergeladen, aus `Packs`) |
-| direkt | `catalog()` | Katalog-JSON aus dem `Fetcher`-Zwischenspeicher |
-| direkt | `packData(id)` | Paketinhalt; `{error:"too_large", id, mb}` bei Übergöße |
-| direkt | `packRoads(lat0, lon0, lat1, lon1)` | Straßen im Ausschnitt über den Kachelindex (`Tiles.roads`) |
-| direkt | `packTiles(id)` | `"1"`/`"0"` (Kachelindex fertig?) |
-| direkt | `prepareTiles(id)` | `"ready"`, `"busy:<id>”`, sonst Baustart-Hinweis |
-| — | `tilesState()` | `"building:<id>"` oder `"idle"` |
-| direkt | `deletePack(id)` | `"ok"`, `"no"`, `"builtin"` (eingebaute Pakete sind löschfest) |
-| direkt | `refreshCatalog()` | `"started"` oder `"noserver"` |
-| direkt | `downloadPack(id)` | `"ok"` oder `"noserver"` |
-| gepolllt | `downloadState()` | Zustands-JSON des `Fetchers` |
+| direct | `packs()` | list of known areas (built-in + downloaded, from `Packs`) |
+| direct | `catalog()` | catalog JSON from the `Fetcher` cache |
+| direct | `packData(id)` | package content; `{error:"too_large", id, mb}` when oversized |
+| direct | `packRoads(lat0, lon0, lat1, lon1)` | roads in the viewport via the tile index (`Tiles.roads`) |
+| direct | `packTiles(id)` | `"1"`/`"0"` (tile index ready?) |
+| direct | `prepareTiles(id)` | `"ready"`, `"busy:<id>"`, otherwise a build-start notice |
+| — | `tilesState()` | `"building:<id>"` or `"idle"` |
+| direct | `deletePack(id)` | `"ok"`, `"no"`, `"builtin"` (built-in packages are not deletable) |
+| direct | `refreshCatalog()` | `"started"` or `"noserver"` |
+| direct | `downloadPack(id)` | `"ok"` or `"noserver"` |
+| polled | `downloadState()` | state JSON of the `Fetcher` |
 
-### Export und Import (8)
+### Export and import (8)
 
-| Aufrufer | Methode | Rückgabe |
+| Caller | Method | Return |
 |---|---|---|
-| direkt | `exportRange(format, from, days)`, `exportDay(format)` | void (Android-Teilen-Dialog mit echter Datei; Abbruch bei fehlender Activity still — s. unten) |
-| direkt | `backup()` | void (komplette `timeline.db` als Datei teilen) |
-| direkt | `importFiles()` | void (Import der Tagesexporte der alten App) |
-| direkt | `shareLog(range)` | void (Protokoll als Textdatei teilen) |
-| direkt | `clearLog()` | void |
-| — | `logTail(bytes)`, `logRange(range)` | Protokolltext (Prüfhilfe am Gerät, kein UI-Aufruf heute) |
+| direct | `exportRange(format, from, days)`, `exportDay(format)` | void (Android share dialog with the real file; abort without an activity happens silently — see below) |
+| direct | `backup()` | void (shares the complete `timeline.db` as a file) |
+| direct | `importFiles()` | void (imports day exports of the old app) |
+| direct | `shareLog(range)` | void (shares the log as a text file) |
+| direct | `clearLog()` | void |
+| — | `logTail(bytes)`, `logRange(range)` | log text (device-side inspection aid, no UI call today) |
 
-### Profil (2)
+### Profile (2)
 
-| Aufrufer | Methode | Rückgabe |
+| Caller | Method | Return |
 |---|---|---|
-| direkt | `getProfile()` / `setProfile(name)` | Profil-JSON bzw. void (`sparsam`, `normal`, `genau`) |
+| direct | `getProfile()` / `setProfile(name)` | profile JSON or void (`sparsam`, `normal`, `genau`) |
 
-## Fehler-Konventionen heute
+## Error conventions today
 
-Drei Muster sind im Spiel und bleiben unverändert. Erstens das Fehlerobjekt des Zugriffs-Laders: schlägt der Aufruf oder das JSON-Parsen fehl, liefert `read()` das leere Tagesgerüst mit `date: "—"` und dem Fehlertext im `error`-Feld, zusätzlich schreibt `say(...)` eine Protokollzeile (`note`). Zweitens kurze Zustandsstrings (`"ok"`, `"bad"`, `"badrange"`, `"noserver"`, `"unavailable"`, `"noactivity"`, `"missing"`, `"builtin"`), die die Oberfläche zeichenweise vergleicht. Drittens JSON handgebaut in Java-Strings: Beachte bei der Übernahme `syncProgress` und `home`: Nachrichten dort gehen durch `replace("\"", "'")`, bevor sie interpoliert werden — die Erzeugung ist fragil (Anführungszeichen, Zahlen ohne Typprüfung). Für die Verschiebung gilt das Format als Vertrag; einen sauberen JSON-Bau kann ein späterer Schritt anbieten, solange die Form identisch bleibt.
+Three patterns are in play and stay unchanged. First, the access loader's error object: when the call or the JSON parsing fails, `read()` returns the empty day scaffold with `date: "—"` and the error text in the `error` field, and `say(...)` additionally writes a log line (`note`). Second, short state strings (`"ok"`, `"bad"`, `"badrange"`, `"noserver"`, `"unavailable"`, `"noactivity"`, `"missing"`, `"builtin"`) that the UI compares character by character. Third, hand-built JSON in Java strings: note when taking over `syncProgress` and `home` — messages there pass through `replace("\"", "'")` before being interpolated — so the construction is fragile (quotation marks, numbers without type checks). For a move, the format counts as the contract; a cleaner JSON builder can be offered by a later step as long as the shape stays identical.
 
-Eine stillschweigende Leere existiert bei den Exportmethoden: fehlt beim Aufruf eine Activity, kehrt `exportDay/exportRange/backup/importFiles/shareLog` ohne Meldung zurück (nur ein `return` im Fallunterschied). Die Oberfläche kann das nicht unterscheiden von Erfolg — beim Verschieben dokumentieren, nicht umbauen.
+One silent emptiness exists in the export methods: when no activity is available at call time, `exportDay/exportRange/backup/importFiles/shareLog` return without any message (a bare `return` in the branch). The UI cannot distinguish this from success — document it when moving, do not rebuild it.
 
-## Testnetz als Sicherheitsnetz (bestehend, lauffähig)
+## Test net as safety net (existing, runnable)
 
-Auf dem Hermes-Host laufen diese Proben ohne Gerät (Voraussetzung: `npm install playwright-core`, Chromium aus dem Playwright-Vorrat, bei Bedarf `CHROME_PATH`):
+These probes run on the build host without a device (prerequisites: `npm install playwright-core`, Chromium from the Playwright cache, `CHROME_PATH` when needed):
 
-| Probe | Deckt ab |
+| Probe | Covers |
 |---|---|
-| `tests/ui_test.mjs` | Tageskette 17.12. mit Stub-Brücke: zeichnen, Sterne, Profilwechsel, Export mit Format/Spanne, Verknüpfen, Favorit |
-| `tests/calendar_probe.mjs` | Kalender-Sheet (neu 24.12.): 14 Zustandsprüfungen × 3 Viewports, Auswahl, HEUTE-Sprung, Hitze-Farben |
-| `tests/layout_sizes.mjs` | Überlauf-Freiheit in fünf Viewportgrößen |
-| `tests/shapes_audit.mjs` | Zustandsfarben/Formen gegen Designstandards |
-| `tests/gap_row.mjs` | Tageszeilen mit Funklöchern |
-| `tests/material_standards.mjs`, `design_settings.mjs`, `design_shots.mjs` | Design-Prüfungen und Aufnahmen der Einstellungsflächen |
-| `tests/probe_linkbtn.mjs`, `probe_node.mjs`, `probe_parents.mjs`, `probe_node`, `probe_parents` | Knoten-/Eltern-Hilfsproben für die Verknüpfungsfläche |
+| `tests/ui_test.mjs` | 17 Dec day chain with a stub bridge: drawing, stars, profile switch, export with format/range, linking, favorite |
+| `tests/calendar_probe.mjs` | calendar sheet (new 24 Dec): 14 state assertions × 3 viewports, selection, TODAY jump, heat colors |
+| `tests/layout_sizes.mjs` | overflow freedom in five viewport sizes |
+| `tests/shapes_audit.mjs` | state colors/shapes against the design standards |
+| `tests/gap_row.mjs` | day rows with radio gaps |
+| `tests/material_standards.mjs`, `design_settings.mjs`, `design_shots.mjs` | design checks and captures of the settings surfaces |
+| `tests/probe_linkbtn.mjs`, `probe_node.mjs`, `probe_parents.mjs` | node/parent helper probes for the linking surface |
 
-JVM-Kern: `tests/java/LinkTest.java` kompiliert `Seg`, `Stays` und `RoadParser` ohne Android (`javac --release 8`), Stillstand aus grober Ortung, Fahrt mit sechs Funklöchern, echte Paketdatei (1460 Straßen aus `pack_vilsbiburg.json`). Das APK-Tor vor jeder Auslieferung läuft gesondert im Emulator auf dem Prüfstand (Skill `android-apk-build`); Voraussetzung dort: laufender Emulator, Installation, Sichtdurchlauf.
+JVM core: `tests/java/LinkTest.java` compiles `Seg`, `Stays`, and `RoadParser` without Android (`javac --release 8`): stand still from coarse location, a drive with six radio gaps, the real package file (1460 roads from `pack_vilsbiburg.json`). The APK gate before every delivery runs separately in an emulator on the test rig; prerequisites there: running emulator, installation, and a hand pass through the screens.
 
-## Fehlende Abdeckung = gezielte Ergänzungen für den ersten Verschiebeschritt
+## Missing coverage = targeted additions for the first move step
 
-Flos drei Wunschfälle sind heute nicht durch Proben abgedeckt und fallen mit der ersten Extraktion an:
+The three requested cases from the review are not yet covered by probes and come with the first extraction:
 
-1. Ungültige Ortsdaten: `setPlaceName` mit leerem Namen (Rücknahme), nicht-parsebaren Koordinaten und Radiusgrenzen; `suggest` ohne installiertes Paket (nur Eigennamen).
-2. Fehlendes Kartenpaket: `packTiles`/`packRoads`/`packData` für eine nicht installierte ID, `downloadState` ohne eingerichteten Server (`noserver`), `deletePack` auf eingebautem Paket (`builtin`).
-3. Fehlender Health-Connect-Zugriff: `stepsState()` nach Ablehnung, `syncHealthDays()` im gesperrten Zustand, `syncProgress()` im `done:-1`-Abschluss.
+1. Invalid place data: `setPlaceName` with an empty name (revert), unparseable coordinates, and radius bounds; `suggest` without an installed package (only own names).
+2. Missing map package: `packTiles`/`packRoads`/`packData` for a not-installed ID, `downloadState` without a configured server (`noserver`), `deletePack` on a built-in package (`builtin`).
+3. Missing Health Connect access: `stepsState()` after denial, `syncHealthDays()` in the locked state, `syncProgress()` with the `done:-1` completion.
 
-Die ersten beiden Fällen lassen sich als JVM-Nachbau gegen `Packs`/`Places` prüfen, der dritte braucht einen Stub der Health-Abfrage. Sie dienen als Vorher/Nachher-Vergleich der Kartenpaket-Extraktion (Flos Schritt 3), nicht als eigenes Projekt.
+The first two cases can be checked as a JVM replica against `Packs`/`Places`; the third needs a stub of the health query. They serve as the before/after comparison for the map-package extraction (step 3), not as their own project.
 
-## Fertig-Kriterium von Schritt 1
+## Step-1 completion criterion
 
-Dieses Dokument plus erweiterte `tests/README.md` halten den Verstandenen Stand fest; die drei gezielten Proben kommen mit dem ersten Extraktionsschritt. Erst mit diesen beiden Blättern gilt das Sicherheitsnetz als erfasst — der nächste Schritt (CSS auslagern, ohne Styles zu ändern) darf danach laufen.
+This document plus the extended `tests/README.md` record the understood state; the three targeted probes arrive with the first extraction step. Only with both sheets in place is the safety net considered captured — the next step (extracting the CSS without changing styles) may then start.
