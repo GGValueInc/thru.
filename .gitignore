@@ -6,6 +6,19 @@ skills/
 data/
 .venv-tools/
 
+# Sitzungs- und Forschungsunterlagen (Agenten-Arbeitsbestand, keine App-Daten; bleiben lokal)
+docs/Befunde_*.md
+docs/Bewegungserkennung_*.md
+docs/Sprachwahl_Pruefung.md
+docs/recherche/
+
+# Kompilierte Zwischenstände und abgeleitete Bilder
+build/test/
+test/jvm/out/
+__pycache__/
+branding/_aus_apk/
+branding/_zoom_*.png
+
 # Signatur und lokale Konfiguration: nie ins Repository (Flo 24.12.)
 android/debug.keystore
 *.apk
