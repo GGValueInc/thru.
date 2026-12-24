@@ -35,7 +35,7 @@ Die Gruppen sind die vorgesehenen Zielzuständigkeiten (Flos Liste 24.12.). „A
 
 | Aufrufer | Methode | Rückgabe |
 |---|---|---|
-| `read('day')` | `day(date)` | Tageskette-JSON (Kette mit Stops/Wege/Teilstrecken, Totals, `stepsState`, `path`); ungültiges Datum fällt auf `today()`, Parse-Fehler zeigen das Fehlerobjekt |
+| `read('day')` | `day(date)` | Tageskette-JSON (Kette mit Stops/Wege/Teilstrecken, Totals, `stepsState`, `path`); unparsebares Datum fällt auf `today()`, parsebare aber phantasierte Daten ROLLEN (lenienter Kalender: `2001-02-31` ergibt `2001-03-03`, kein Fehlerobjekt — Emulator-Nachweis 24.12.); Parse-Fehler zeigen das Fehlerobjekt |
 | `read('monthSummary')` | `monthSummary(ym)` | `{ym, days:[{d, km, n}], km, active}`; ohne Daten `{}` — Grundlage der Kalender-Heatmap |
 | direkt | `today()` | wie `day` für heute |
 | — | `days()` | Array historischer Tagesdaten (Aufrufer entfiel mit dem Kalender-Umbau 24.12.) |
