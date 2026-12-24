@@ -431,6 +431,30 @@
   #btnCloseMenu, #btnCloseCal{width:44px!important; height:44px!important; min-width:44px; padding:0!important;
            font-size:20px; line-height:44px; border-radius:12px; position:relative; z-index:60;
            background:#fff; color:#1E2A4B; border:1px solid rgba(30,42,75,.18); font-weight:500}
+  /* Feedback-Blatt (0.28.6): Kategorie-Dropdown, Notiz, Send/Cancel. Bis 0.28.5
+     versank das geoeffnete Blatt UNTERM Einstellungsblatt — gleiche z-Ebene, aber
+     frueher im DOM, und das Einstellungsblatt blieb drueber: der Dialog wirkte
+     komplett tot. Die hoehere z-Ebene und das Schliessen des Elternblatts beim
+     Oeffnen beheben das zusammen (Muster wie calOpen() beim Kalender). */
+  #fbSheet{z-index:71}
+  #btnCloseFb{width:44px!important; height:44px!important; min-width:44px; padding:0!important;
+           font-size:20px; line-height:44px; border-radius:50%; position:relative; z-index:60;
+           background:#1E2630; color:#E8EDF2; border:1px solid #3A4654; font-weight:500}
+  #btnCloseFb:active{background:#2E3946}
+  .fbLbl{display:block; margin:0 0 8px; font-size:12px; font-weight:600; color:var(--sub);
+         text-transform:uppercase; letter-spacing:.06em}
+  /* Felder im Look der Eingabezeilen (.fIn-Familie): dunkle Flaeche, eine Kontur,
+     eine Radiusstufe — der native Auswahlpfeil bleibt, wird aber auf dunkel gestylt. */
+  .fbSel, #fbSheet textarea{width:100%; appearance:none; -webkit-appearance:none; font:inherit;
+           background-color:#151B23; border:1px solid #2C3644; border-radius:var(--r-s);
+           color:#E8EDF2; padding:12px 14px; margin:0 0 14px}
+  .fbSel{font-size:14px; font-weight:600; padding-right:40px;
+         background-image:linear-gradient(45deg,transparent 50%,#98A4B2 50%),
+                          linear-gradient(135deg,#98A4B2 50%,transparent 50%);
+         background-position:calc(100% - 18px) center, calc(100% - 13px) center;
+         background-size:6px 6px, 6px 6px; background-repeat:no-repeat}
+  .fbSel:focus{outline:1px solid #3A4757}
+  #fbSheet textarea{min-height:110px; font-size:14px; line-height:1.45; resize:none}
   .calRow{display:flex; justify-content:space-between; padding:12px 2px;
           border-bottom:1px solid rgba(232,237,242,.14); font-size:14px}
   .calRow b{font-weight:640}
@@ -549,11 +573,17 @@
     <h2>Feedback</h2>
     <button id="btnCloseFb" class="ghost" onclick="document.getElementById('fbSheet').hidden=true">✕</button>
   </div>
-  <p class="hint2">What should change? No personal data leaves with the message — only the app version and the time.</p>
-  <textarea id="fbText" maxlength="2000" rows="6" placeholder="Your feedback"
-    style="width:100%;min-height:110px;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;margin-top:6px"></textarea>
-  <div class="btns2" style="margin-top:8px">
-    <button class="ghost" id="btnFbSend">Send</button>
+  <label class="fbLbl" for="fbCat">Type of feedback</label>
+  <select id="fbCat" class="fbSel" autocomplete="off">
+    <option value="bug" selected>Bug</option>
+    <option value="feature">Feature</option>
+    <option value="other">Other</option>
+  </select>
+  <textarea id="fbText" maxlength="2000" rows="6" placeholder="Your feedback"></textarea>
+  <p class="hint2">No personal data leaves with the message — only the note kind, the app version and the time.</p>
+  <div class="btns2">
+    <button class="ghost" id="btnFbCancel">Cancel</button>
+    <button id="btnFbSend">Send</button>
   </div>
   <p class="hint2" id="fbState"></p>
 </div>
@@ -1646,19 +1676,38 @@
   const bB = $('btnBackup');
   if (bB) bB.onclick = () => { if (A && A.backup) A.backup(); };
 
-  // Feedback & Support: form sheet plus Ko-fi in the system browser (Flo 24.12.).
+  // Feedback & Support: category dropdown, note, Send/Cancel plus Ko-fi in the
+  // system browser (Flo 24.12.). Opening the sheet closes the settings sheet first
+  // — both are fixed sheets, and equal z-index made DOM order decide: #fbSheet
+  // lived earlier in the document, so the dialog sat invisible under the settings
+  // sheet ("no dialog opens", 0.28.5). Same pattern as calOpen() for the calendar.
+  const fbOpen = () => {
+    const st = $('settings');
+    if (st) st.hidden = true;
+    const s = $('fbSheet');
+    if (!s) return;
+    s.hidden = false;
+    const stx = $('fbState');
+    if (stx) stx.textContent = '';
+    const t = $('fbText');
+    if (t) t.focus();
+  };
   const bOp = $('btnFeedback');
-  if (bOp) bOp.onclick = () => { const s = $('fbSheet'), t = $('fbText'); if (s) { s.hidden = false; if (t) t.focus(); } };
+  if (bOp) bOp.onclick = fbOpen;
   const bKo = $('btnKofi');
   if (bKo) bKo.onclick = () => { try { if (A && A.openUrl) A.openUrl('https://ko-fi.com/M6V626AC0T'); } catch (e) { } };
+  // Cancel closes without destroying the draft: the text survives for the next open.
+  const bFc = $('btnFbCancel');
+  if (bFc) bFc.onclick = () => { const s = $('fbSheet'); if (s) s.hidden = true; const stc = $('fbState'); if (stc) stc.textContent = ''; };
   const bFs = $('btnFbSend');
   if (bFs) bFs.onclick = () => {
-    const t = $('fbText'), s = $('fbState');
+    const t = $('fbText'), s = $('fbState'), c = $('fbCat');
     if (!t || !s) return;
     const v = (t.value || '').trim();
     if (!v) { s.textContent = 'Write a line first.'; return; }
+    const kind = (c && c.value) ? String(c.value) : 'bug';
     let r = 'error';
-    try { if (A && A.sendFeedback) r = String(A.sendFeedback(v)); } catch (e) { r = 'error'; }
+    try { if (A && A.sendFeedback) r = String(A.sendFeedback(v, kind)); } catch (e) { r = 'error'; }
     if (r === 'sent') {
       s.textContent = 'Sent to the team. Thank you!';
       t.value = '';

@@ -23,6 +23,11 @@ colors on the selected cell.
 `node tests/layout_sizes.mjs` walks five viewport sizes and requires that the
 content never overflows the document (360/393/412/480/600 px).
 
+`node tests/feedback_probe.mjs` checks the feedback sheet (state of 24 Dec):
+the sheet opens on top of and instead of the settings sheet, the category
+dropdown (Bug/Feature/Other) reaches the bridge as the second argument, empty
+note hint, Send shows the result line and closes, Cancel keeps the draft.
+
 `node tests/shapes_audit.mjs` compares state colors and shapes against the
 design standards; `node tests/gap_row.mjs` checks day rows that contain radio
 gaps; `node tests/material_standards.mjs`, `design_settings.mjs`, and

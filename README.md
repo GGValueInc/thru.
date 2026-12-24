@@ -92,6 +92,7 @@ classes, `tests/maestro/` the device flows.
 ```bash
 node tests/layout_sizes.mjs      # overflow scan over five screen sizes
 node tests/calendar_probe.mjs    # calendar sheet: state checks over three sizes
+node tests/feedback_probe.mjs    # feedback sheet: category, send/cancel, stacking over three sizes
 node tests/shapes_audit.mjs      # round-control radius audit
 ```
 

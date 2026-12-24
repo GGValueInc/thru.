@@ -111,16 +111,16 @@ public class Bridge {
     /**
      * Sends one feedback note to the team through valueinc.de over HTTPS.
      * Returns "sent", "queued" (stored locally, retried on the next send or app
-     * start) or "too-long". No identity travels with the note — only version
-     * and time; the note itself is all the user wrote.
+     * start) or "too-long". No identity travels with the note — only the note
+     * kind (bug/feature/other), the app version and the time.
      */
     @JavascriptInterface
-    public String sendFeedback(String text) {
+    public String sendFeedback(String text, String cat) {
         String t = String.valueOf(text == null ? "" : text).trim();
         if (t.isEmpty()) return "";
         if (t.length() > 2000) return "too-long";
         java.util.List<String> items = drainQueue();
-        items.add(payload(t));
+        items.add(payload(t, cat));
         java.util.List<String> back = new java.util.ArrayList<>();
         int sent = 0;
         for (String body : items) {
@@ -132,8 +132,8 @@ public class Bridge {
         return back.isEmpty() ? "sent" : "queued";
     }
 
-    /** One JSON line per note: {"t": text, "v": versionName, "ts": ms epoch} */
-    private String payload(String text) {
+    /** One JSON line per note: {"t": text, "cat": bug|feature|other, "v": versionName, "ts": ms epoch} */
+    private String payload(String text, String cat) {
         String esc = text.replace("\\", "\\\\").replace("\"", "\\\"")
                 .replace("\r", "").replace("\n", "\\n").replace("\t", "\\t");
         String ver = "?";
@@ -142,7 +142,12 @@ public class Bridge {
                     .getPackageInfo(ctx.getPackageName(), 0).versionName;
         } catch (Exception e) {
         }
-        return "{\"t\":\"" + esc + "\",\"v\":\"" + ver + "\",\"ts\":"
+        String kind = "other";
+        if (cat != null) {
+            String c = cat.trim().toLowerCase(Locale.US);
+            if (c.equals("bug") || c.equals("feature") || c.equals("other")) kind = c;
+        }
+        return "{\"t\":\"" + esc + "\",\"cat\":\"" + kind + "\",\"v\":\"" + ver + "\",\"ts\":"
                 + System.currentTimeMillis() + "}";
     }
 
