@@ -3,8 +3,8 @@
 # -> zipalign -> apksigner. Gradle-frei, keine Ressourcen ausser assets.
 set -euo pipefail
 
-VERSION_CODE=110
-VERSION_NAME="0.28.3"
+VERSION_CODE=111
+VERSION_NAME="0.28.4"
 
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE_DIR"
@@ -41,19 +41,106 @@ if [ -f packs_server.local ] && [ -f res/xml/pack_server_config.xml ]; then
 fi
 
 find src -name '*.java' > build/sources.txt
-"$JDK/bin/javac" --release 8 -cp "$ANDROID_JAR" -d build/classes @build/sources.txt
+# Zug von oben (Flo 24.12.): Das native SwipeRefreshLayout kommt aus der
+# AndroidX-Bibliothek. Die Kleinklassen liegen als Jars in libs/, die R-
+# Tabelle und die Ressourcen der Kernbibliothek kommen aus ihrer AAR.
+if [ -f libs/androidx-core-1.1.0.aar ]; then
+    rm -rf build/core-res && mkdir -p build/core-res
+    unzip -o -q libs/androidx-core-1.1.0.aar -d build/core-res
+fi
+LIBS_JARS=""
+for j in libs/*.jar; do [ -f "$j" ] && LIBS_JARS="$LIBS_JARS:$j"; done
+CP="$ANDROID_JAR$LIBS_JARS"
+[ -f build/core-res/classes.jar ] && CP="$CP:build/core-res/classes.jar"
+"$JDK/bin/javac" --release 8 -cp "$CP" -d build/classes @build/sources.txt
 
-find build/classes -name '*.class' > build/classes.txt
-"$JDK/bin/java" -cp "$BUILD_TOOLS/lib/d8.jar" com.android.tools.r8.D8 \
-    --release --min-api 28 --lib "$ANDROID_JAR" --output build/dex @build/classes.txt
-
-"$BUILD_TOOLS/aapt2" compile --dir res -o build/res.zip
+# Bibliotheks-R-Klasse (androidx.core.R): Die Namen stehen in der R-Tabelle
+# der AAR, die Werte erst nach dem Einlinken der Bibliotheks-Ressourcen ins
+# App-Paket (--emit-ids). Ohne diese Klasse stuerzt ViewCompat im Klassenlader ab.
+if [ -d build/core-res/res ]; then
+    "$BUILD_TOOLS/aapt2" compile --dir res -o build/res.zip
+    "$BUILD_TOOLS/aapt2" compile --dir build/core-res/res -o build/core-res.zip
+    RES_MERGED="build/res.zip build/core-res.zip"
+else
+    "$BUILD_TOOLS/aapt2" compile --dir res -o build/res.zip
+    RES_MERGED="build/res.zip"
+fi
 
 "$BUILD_TOOLS/aapt2" link -o build/unsigned.apk -I "$ANDROID_JAR" \
-    --manifest AndroidManifest.xml build/res.zip \
+    --manifest AndroidManifest.xml $RES_MERGED \
     -A assets \
+    --emit-ids build/resources.ids \
     --min-sdk-version 28 --target-sdk-version 34 \
     --version-code "$VERSION_CODE" --version-name "$VERSION_NAME"
+
+if [ -f build/core-res/R.txt ]; then
+python3 - build/core-res/R.txt build/resources.ids build/gen <<'PYGENLIBR'
+# Erzeugt androidx/core/R: Namen entstammen der R-Tabelle der AAR, Werte der
+# Id-Tabelle des App-Abgleichs. Stilistische Felder der Bibliothek, die keinen
+# Namen im Abgleich haben, bleiben auf ihrem Platzhalterwert stehen.
+import re, sys, os
+rtxt, idsf, outdir = sys.argv[1:4]
+ids = {}
+for line in open(idsf):
+    s = line.strip()
+    m = re.match(r'^(?:[^:]+:)?(\w+)/(\w+)\s*=\s*(0x[0-9a-fA-F]+)\s*$', s) or \
+        re.match(r'^(\w+)\s+(\w+)\s+(0x[0-9a-fA-F]+)\s*$', s)
+    if m: ids[(m.group(1), m.group(2))] = int(m.group(3), 16)
+groups, arrays, idxlines = {}, [], []
+for line in open(rtxt):
+    s = line.strip()
+    m = re.match(r'^int\[\]\s+styleable\s+(\w+)\s+\{(.*)\}$', s)
+    if m:
+        arrays.append([m.group(1), [int(v.strip(), 16) for v in m.group(2).split(',')]])
+        continue
+    m = re.match(r'^int\s+styleable\s+(\w+)_(\w+)\s+(\d+)$', s)
+    if m:
+        idxlines.append((m.group(1), m.group(2), int(m.group(3))))
+        continue
+    m = re.match(r'^int\s+(\w+)\s+(\w+)\s+(0x[0-9a-fA-F]+|\d+)$', s)
+    if m:
+        typ, name = m.group(1), m.group(2)
+        if typ == 'styleable': continue
+        v = ids.get((typ, name))
+        if v is not None: groups.setdefault(typ, []).append((name, v))
+idxmap = {}
+for sn, fname, i in idxlines: idxmap.setdefault(sn, {})[i] = fname
+lines = ['package androidx.core;', 'public final class R {']
+for typ in sorted(groups):
+    if typ == 'styleable': continue
+    lines.append('    public static final class %s {' % typ)
+    for name, v in groups[typ]:
+        lines.append('        public static int %s = 0x%x;' % (name, v))
+    lines.append('    }')
+lines.append('    public static final class styleable {')
+for name, vals in arrays:
+    names = idxmap.get(name, {})
+    out = []
+    for i, v in enumerate(vals):
+        if v == 0:
+            fname = names.get(i, '')
+            attr = fname[len('android_'):] if fname.startswith('android_') else fname
+            v = ids.get(('attr', attr), 0)
+        out.append('0x%x' % v)
+    lines.append('        public static int[] %s = { %s };' % (name, ', '.join(out)))
+for sn, fname, i in idxlines:
+    lines.append('        public static int %s_%s = %d;' % (sn, fname, i))
+lines.append('    }')
+lines.append('}')
+path = os.path.join(outdir, 'androidx', 'core')
+os.makedirs(path, exist_ok=True)
+open(os.path.join(path, 'R.java'), 'w').write('\n'.join(lines) + '\n')
+PYGENLIBR
+"$JDK/bin/javac" --release 8 -cp "$ANDROID_JAR" -d build/classes $(find build/gen -name '*.java')
+fi
+
+find build/classes -name '*.class' > build/classes.txt
+DEX_ARGS=""
+for j in libs/*.jar; do [ -f "$j" ] && DEX_ARGS="$DEX_ARGS $j"; done
+[ -f build/core-res/classes.jar ] && DEX_ARGS="$DEX_ARGS build/core-res/classes.jar"
+"$JDK/bin/java" -cp "$BUILD_TOOLS/lib/d8.jar" com.android.tools.r8.D8 \
+    --release --min-api 28 --lib "$ANDROID_JAR" --output build/dex \
+    @build/classes.txt $DEX_ARGS
 
 cd build/dex
 python3 - "$BASE_DIR/build/unsigned.apk" "classes.dex" <<'PY'
