@@ -9,8 +9,9 @@ VERSION_NAME="0.28.0"
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE_DIR"
 
-ANDROID_SDK="/home/hermes/opt/android-sdk"
-JDK="/home/hermes/opt/jdk17"
+# Toolchain paths come from the environment; the defaults only derive from $HOME.
+ANDROID_SDK="${ANDROID_SDK:-$HOME/opt/android-sdk}"
+JDK="${JDK:-$HOME/opt/jdk17}"
 JAVA_HOME="$JDK"
 PATH="$JDK/bin:$PATH"
 export JAVA_HOME PATH
