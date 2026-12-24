@@ -13,7 +13,7 @@ android/debug.keystore
 *.idsig
 android/build/
 packs_server.local
-assets/packs_server.txt
+android/assets/packs_server.txt
 docs/GitHub_Token.md
 docs/*_lesbar.md
 libs/

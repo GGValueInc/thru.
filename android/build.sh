@@ -71,6 +71,6 @@ fi
 # v3-Schema, und der Package-Installer von Android 11+ verlangt für Apps mit
 # targetSdk 30+ ein v2-Schema. v3-only endet dort als „Paket ungültig".
 "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT"
-"$BUILD_TOOLS/aapt2" dump badging "$OUT" | head -5
+$BUILD_TOOLS/aapt2 dump badging "$OUT"
 rm -f assets/packs_server.txt
 ls -lh "$OUT"
