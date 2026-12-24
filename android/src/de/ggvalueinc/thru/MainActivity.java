@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.webkit.WebChromeClient;
+import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
@@ -53,7 +54,11 @@ public class MainActivity extends Activity {
         // wie der Einstellungs-Knopf; der Spinner läuft, bis der Abgleich fertig ist.
         pullWrap = new SwipeRefreshLayout(this);
         pullWrap.setColorSchemeColors(0xFF026EFF);
-        pullWrap.addView(web);
+        // Volle Größe ist Pflicht: Ohne Parameter würde das WebView auf die
+        // Kopfzeilenhöhe gedrückt (feste Elemente malen, der Fluss bleibt schwarz),
+        // wie im Prüfstand 24.12. gegen 0.28.3 nachgewiesen.
+        pullWrap.addView(web, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         pullWrap.setOnChildScrollUpCallback((parent, child) -> !bridge.listTop);
         pullWrap.setOnRefreshListener(this::startPullSync);
         setContentView(pullWrap);

@@ -4,7 +4,7 @@ An offline-first location timeline for Android. The app records where you are, g
 day into stays and trips, names the places, and keeps everything in a local database. There
 is no account, no backend, and no upload.
 
-Status: **0.28.4** (December 2026). Early build-and-test phase; APK snapshots go to the
+Status: **0.28.5** (December 2026). Early build-and-test phase; APK snapshots go to the
 project chat first, and a tagged [release](https://github.com/GGValueInc/thru./releases)
 follows once a device test confirms the build. Pull the home screen down to re-sync
 from Health Connect; the spinner runs until the import answers.
