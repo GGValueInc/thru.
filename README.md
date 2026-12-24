@@ -87,5 +87,12 @@ packs/                         package sources and the catalog
 tools/                         generators for packages, place lists and the launcher icon
 docs/                          API contract and the running development notes
 design/                        screenshots and logo drafts
-test/                          browser test pages with stubs
+tests/                         browser probes (Chromium) and the JVM link test
+scripts/                       CDP driver for the WebView under test
 ```
+
+## License
+
+The source is kept under private rights (© GGValueInc); no open-source license is
+granted at this point. Map packages are OpenStreetMap derivatives and stay under the
+ODbL — see "Map data" above. Third-party notes: `docs/AUTH.md` covers access setup.
