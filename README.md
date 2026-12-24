@@ -4,7 +4,7 @@ An offline-first location timeline for Android. The app records where you are, g
 day into stays and trips, names the places, and keeps everything in a local database. There
 is no account, no backend, and no upload.
 
-Status: **0.28.2** (December 2026). Early build-and-test phase; APK snapshots ship with
+Status: **0.28.3** (December 2026). Early build-and-test phase; APK snapshots ship with
 each tagged [release](https://github.com/GGValueInc/thru./releases), and the repository
 tracks the current app.
 
