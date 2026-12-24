@@ -94,7 +94,8 @@ def main():
         safe = nm.replace(",", " ").replace("\n", " ")
         out.append(f"{lat:.5f},{lon:.5f},{kind},{safe}")
 
-    path = f"/home/hermes/apps/timeline/android/assets/places_{name}.txt"
+    out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android", "assets")
+    path = os.path.join(out_dir, f"places_{name}.txt")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
     print(f"{len(rows)} Orte → {path} ({len('\n'.join(out))/1024:.0f} KB)")
