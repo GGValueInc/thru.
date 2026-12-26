@@ -55,7 +55,7 @@ const check = (name, ok, detail) => {
 // 1) Trefferflächen im Tagesbild
 const hits = await page.evaluate(() => {
   const out = [];
-  const sel = 'button, .linkBtn, .pen, .favStar, .favRow, select, input, [role="button"]';
+  const sel = 'button, .actBtn, select, input, [role="button"]';
   for (const el of document.querySelectorAll(sel)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) continue;
@@ -71,8 +71,7 @@ const hits = await page.evaluate(() => {
 // Zwei Massstaebe: eigenstaendige Bedienelemente 44 px, Symbole innerhalb einer
 // Textzeile 32 px (48 dp waeren dort nur durch Auseinanderreissen der Zeile moeglich;
 // die Zeile selbst hat dafuer eine Mindesthoehe von 48 px).
-const inline = h => /^(pen|favStar)/.test(h.what);
-const tooSmall = hits.filter(h => h.h < (inline(h) ? 32 : 44));
+const tooSmall = hits.filter(h => h.h < 44);
 check('Trefferflächen mindestens 44 px', tooSmall.length === 0,
   tooSmall.length ? tooSmall.map(t => `${t.what} ${t.w}×${t.h}`).join(', ') : `${hits.length} Elemente geprüft`);
 

@@ -48,7 +48,7 @@ source, and the app shows "© OpenStreetMap" on the map.
 
 ## Build
 
-No Gradle. The build script runs `javac`, `d8`, `aapt2`, `zipalign` and `apksigner`
+The build script runs `javac`, `d8`, `aapt2`, `zipalign` and `apksigner`
 directly, which keeps the APK small and the toolchain transparent.
 
 ```bash

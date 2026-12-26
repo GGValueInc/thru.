@@ -93,6 +93,32 @@ public class Seg {
         return d > noise ? d : 0;
     }
 
+    /**
+     * Points for the map line: a stay collapses to its centre and coarse fixes
+     * outside a stay are left out, so location noise is not drawn as a route.
+     * Also cleans up days recorded before {@link FixFilter} existed.
+     */
+    public static List<P> drawable(List<P> pts) {
+        List<Stays.Stay> stays = Stays.detect(pts);
+        List<P> out = new ArrayList<>();
+        int si = 0, drawn = -1;
+        for (P p : pts) {
+            while (si < stays.size() && stays.get(si).end < p.ts) si++;
+            if (si < stays.size() && stays.get(si).contains(p.ts)) {
+                if (drawn == si) continue;
+                drawn = si;
+                P c = new P();
+                c.ts = p.ts;
+                c.lat = stays.get(si).lat;
+                c.lon = stays.get(si).lon;
+                out.add(c);
+            } else if (p.acc <= COARSE_ACC) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
     /** Ordnet einen einzelnen Punkt einer Fortbewegungsart zu. */
     public static String classify(double speed, int cad, double mot) {
         if (speed < 0.6 && cad < 25 && mot < 0.35) return STILL;

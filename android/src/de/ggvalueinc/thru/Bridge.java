@@ -51,6 +51,13 @@ public class Bridge {
      *  Blätter (Einstellungen, Einrichtung) am oberen Rand stehen. Nur dann darf
      *  Java den Zug von oben für sich entwenden (Pull-Aktualisierung, Flo 24.12.). */
     public volatile boolean listTop = true;
+    /** Map area as fractions of the viewport {left, top, right, bottom}; no pull starts there. */
+    public volatile float[] mapRect = new float[4];
+
+    @JavascriptInterface
+    public void setMapRect(float left, float top, float right, float bottom) {
+        mapRect = new float[]{left, top, right, bottom};
+    }
     /** Zeitpunkt des zuletzt übernommenen Aggregatswerts (Ausreißer-Schutz). */
     private static long stepsAggSeenAt = 0;
     private static boolean stepsAggLoading = false;
@@ -490,7 +497,7 @@ public class Bridge {
         Calendar c = Calendar.getInstance();
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0);
         c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
-        int today = db.range(c.getTimeInMillis(), Days.next(c.getTimeInMillis())).size();
+        int today = db.count(c.getTimeInMillis(), Days.next(c.getTimeInMillis()));
 
         long age = TrackService.lastFixMs == 0 ? -1
                 : (System.currentTimeMillis() - TrackService.lastFixMs) / 1000;
@@ -760,10 +767,8 @@ public class Bridge {
 
 
     /** Schritte in einem Zeitfenster, -1 wenn unbekannt. */
-    private long stepsBetween(long from, long to) {
+    private long stepsBetween(long from, long to, java.util.List<long[]> rows) {
         long day = dayStartOf(from);
-        Db d = new Db(ctx.getApplicationContext());
-        java.util.List<long[]> rows = d.healthChunks(day);
         long sum = 0;
         if (!rows.isEmpty()) {
             // Anteilig: Ein Record, der nur zur Haelfte in den Abschnitt faellt, zaehlt
@@ -887,31 +892,18 @@ public class Bridge {
         }
         // Eigene Namen schlagen das Verzeichnis: was der Nutzer einmal
         // benannt hat, bleibt so — auch ein selbst vergebenes „Home".
-        List<String[]> mine = db.places();
+        List<OwnPlaces.Entry> mine = db.ownPlaces();
+        List<OwnPlaces.Entry> old = db.oldPlaces();
         for (Places.Item it : chain) {
             if (!it.stop) continue;
-            String own = nearestOwn(mine, it.at.lat, it.at.lon);
-            if (own != null) { it.at.name = own; it.at.kind = "own"; }
+            String own = OwnPlaces.nameAt(mine, old, it.at.lat, it.at.lon);
+            if (!own.isEmpty()) { it.at.name = own; it.at.kind = "own"; }
         }
         for (Places.Item it : chain) {
             if (!it.stop) continue;
             if (it.at.name == null || it.at.name.isEmpty()) it.at.name = "Unknown place";
         }
     }
-
-    /** Nächster eigener Name innerhalb von 80 Metern, sonst null. */
-    private static String nearestOwn(List<String[]> mine, double lat, double lon) {
-        String best = null;
-        double bestD = 80;
-        for (String[] r : mine) {
-            try {
-                double d = Seg.dist(lat, lon, Double.parseDouble(r[0]), Double.parseDouble(r[1]));
-                if (d < bestD) { bestD = d; best = r[2]; }
-            } catch (Exception ignored) { }
-        }
-        return best;
-    }
-
 
     /**
      * Namensvorschläge für den Editor: eigene Namen und Orte aus dem Kartenpaket im Umkreis
@@ -924,14 +916,11 @@ public class Bridge {
             double lat = Double.parseDouble(latS), lon = Double.parseDouble(lonS);
             java.util.ArrayList<Object[]> hits = new java.util.ArrayList<Object[]>();
             java.util.HashSet<String> seen = new java.util.HashSet<String>();
-            for (String[] r : db.places()) {
-                try {
-                    double d = Seg.dist(lat, lon, Double.parseDouble(r[0]), Double.parseDouble(r[1]));
-                    if (d <= 300 && r[2] != null && !r[2].isEmpty()) {
-                        hits.add(new Object[]{Double.valueOf(d), r[2], Integer.valueOf(1)});
-                        seen.add(r[2]);
-                    }
-                } catch (Exception ignored) { }
+            for (OwnPlaces.Entry e : db.ownPlaces()) {
+                double d = Seg.dist(lat, lon, e.lat, e.lon);
+                if (d <= 300 && !e.name.isEmpty() && seen.add(e.name)) {
+                    hits.add(new Object[]{Double.valueOf(d), e.name, Integer.valueOf(1)});
+                }
             }
             for (Places.Place p : places()) {
                 if (p.name == null || p.name.isEmpty() || seen.contains(p.name)) continue;
@@ -970,7 +959,7 @@ public class Bridge {
         try {
             double lat = Double.parseDouble(latS);
             double lon = Double.parseDouble(lonS);
-            db.putPlace(lat, lon, name == null ? "" : name.trim());
+            db.namePlace(lat, lon, name);
             invalidateDayCache();
             Log.w("PLACE", (name == null || name.trim().isEmpty())
                     ? "name cleared" : "named " + name.trim());
@@ -1042,6 +1031,7 @@ public class Bridge {
      */
     @JavascriptInterface
     public String prepareTiles(String id) {
+        if (!PackIds.valid(id)) return "badid";
         if (Tiles.ready(ctx, id)) return "ready";
         if (tilesBuilding != null) return "busy:" + tilesBuilding;
         final String pack = id;
@@ -1095,6 +1085,7 @@ public class Bridge {
 
     @JavascriptInterface
     public String downloadPack(String id) {
+        if (!PackIds.valid(id)) return "badid";
         if (!Fetcher.configured()) return "noserver";
         Fetcher.download(ctx, id, new Fetcher.Callback() {
             public void done(String result, String error) { }
@@ -1146,7 +1137,10 @@ public class Bridge {
         final String name = "thru-backup-"
                 + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date()) + ".db";
         try {
-            db.getWritableDatabase().execSQL("PRAGMA wal_checkpoint(FULL)");
+            // PRAGMA mit Ergebnis läuft über rawQuery; execSQL wirft dafür einen Fehler.
+            android.database.Cursor ck = db.getWritableDatabase().rawQuery("PRAGMA wal_checkpoint(FULL)", null);
+            ck.moveToFirst();
+            ck.close();
             java.io.File src = ctx.getDatabasePath("timeline.db");
             java.io.File dst = new java.io.File(ctx.getCacheDir(), name);
             java.io.FileInputStream in = new java.io.FileInputStream(src);
@@ -1249,7 +1243,7 @@ public class Bridge {
                     return f[0];
                 }
             }
-            long id = db.putFavorite(name, la, lo, radius);
+            long id = db.putFavorite(name, la, lo, radius, OwnPlaces.MANUAL);
             invalidateDayCache();
             Log.w("FAV", "added '" + name + "' r=" + radius + " id=" + id);
             return String.valueOf(id);
@@ -1263,17 +1257,10 @@ public class Bridge {
     public void delFavorite(String id) {
         try {
             long key = Long.parseLong(id);
-            // Der Name gehoert zum Ort: verschwindet der Eintrag aus der Liste, wird auch
-            // der Ortsname im Tag geloescht (Flo, 21.12.).
-            double[] at = db.favoriteAt(key);
+            // Only the listed entry goes. An auto name or a row of the old name table
+            // underneath it labels the stay again.
             db.delFavorite(key);
-            if (at != null) {
-                db.putPlace(at[0], at[1], "");
-                Log.w("FAV", "deleted id=" + id + ", name cleared at "
-                        + Math.round(at[0] * 100000) / 100000d + "/" + Math.round(at[1] * 100000) / 100000d);
-            } else {
-                Log.w("FAV", "deleted id=" + id + " (no coordinates found)");
-            }
+            Log.w("FAV", "deleted id=" + id);
             invalidateDayCache();
         } catch (Exception e) {
             Log.w("FAV", "delete failed: " + e);
@@ -1341,10 +1328,11 @@ public class Bridge {
      * Der Aufruf steht vor dem Aufbau der Antwort, damit die Oberfläche die Verschmelzung
      * ohne Zusatzwissen sieht.
      */
-    private void applyLegLinks(java.util.List<Places.Item> chain) {
-        if (chain == null || chain.size() < 2) return;
+    private void applyLegLinks(java.util.List<Places.Item> chain, long dayEnd) {
+        // Ein einzelner Eintrag reicht: er kann mit der Lücke danach verknüpft sein.
+        if (chain == null || chain.isEmpty()) return;
         java.util.List<long[]> links = db.legLinks();
-        int merged = LegLinks.apply(chain, links);
+        int merged = LegLinks.apply(chain, links, dayEnd);
         if (merged > 0) Log.w("LINK", "merged " + merged + " link(s)");
     }
 
@@ -1554,20 +1542,12 @@ public class Bridge {
 
     /** Schritte aus dem Zwischenspeicher der App; -1, solange nichts gelesen wurde. */
     public long cachedSteps(long from, long to) {
-        return stepsBetween(from, to);
+        return stepsBetween(from, to, db.healthChunks(dayStartOf(from)));
     }
 
     /** Stößt das Lesen der Schritte an, damit ein späterer Aufruf Werte hat. */
     public void warmSteps(long from, long to) {
         ensureSteps(from, to);
-    }
-
-    /** Liegt an dieser Stelle bereits ein gesicherter Lieblingsort (100 m)? */
-    private boolean isFavorite(double lat, double lon) {
-        for (String[] f : db.favorites()) {
-            if (Seg.dist(lat, lon, Double.parseDouble(f[2]), Double.parseDouble(f[3])) < 100) return true;
-        }
-        return false;
     }
 
     /** Wahr, wenn der Zeitraum an der heutigen Mitternacht beginnt. */
@@ -1736,7 +1716,7 @@ public class Bridge {
         List<Places.Item> chain = Places.build(segs, pts);
         nameStops(chain);
         Places.mergeSamePlace(chain);
-        applyLegLinks(chain);
+        applyLegLinks(chain, end);
         applyStopLinks(chain);
 
         long walk = 0, cycle = 0, drive = 0, still = 0, unknown = 0, run = 0;
@@ -1774,6 +1754,8 @@ public class Bridge {
             o.put("segments", segArr);
 
             java.util.List<org.json.JSONObject> chainList = new java.util.ArrayList<>();
+            // Read once per build: every stay, leg and gap below lies on this day.
+            java.util.List<long[]> chunks = db.healthChunks(start);
             long daySteps = 0;
             java.util.List<Long> rawSteps = new java.util.ArrayList<>();
             for (Places.Item it : chain) {
@@ -1788,12 +1770,11 @@ public class Bridge {
                     j.put("end", it.at.end);
                     j.put("lat", round5(it.at.lat));
                     j.put("lon", round5(it.at.lon));
-                    long s = stepsBetween(it.at.start, it.at.end);
+                    long s = stepsBetween(it.at.start, it.at.end, chunks);
                     if (s >= 0) daySteps += s;
                     rawSteps.add(s);
                     j.put("steps", s);
                     j.put("visits", it.at.visits);
-                    j.put("fav", isFavorite(it.at.lat, it.at.lon) ? 1 : 0);
                 } else {
                     String mode = it.leg.mode == null ? Seg.UNKNOWN : it.leg.mode;
                     j.put("stop", 0);
@@ -1809,7 +1790,7 @@ public class Bridge {
                     // Aufgehoben, weil der Zeitraum den Abschnitt deckt und die
                     // Distanz getrennt bleibt — die Schritte sind echte Schritte,
                     // auch ohne GPS-Signal oder bei Stand zwischen zwei Wegen.
-                    long s = stepsBetween(it.leg.start, it.leg.end);
+                    long s = stepsBetween(it.leg.start, it.leg.end, chunks);
                     // Schritte werden dem Abschnitt mit seinem Zeitraum zugeordnet,
                     // auch bei Stand oder unklarem Modus: dort kann Gehen ohne GPS-
                     // Signal vorliegen, der Zähler zählt es trotzdem. Auto und Rad
@@ -1831,6 +1812,15 @@ public class Bridge {
                         parts.put(p);
                     }
                     j.put("parts", parts);
+                    // Nur aus Lücken verknüpft: bleibt eine Lücke ("no GPS"), ohne
+                    // Konfidenz; eine von Hand gesetzte Art gilt weiter.
+                    if (it.leg.parts.isEmpty()) {
+                        String gapMode = fixedMode(it.leg.start, it.leg.end);
+                        j.put("mode", gapMode == null ? Seg.UNKNOWN : gapMode);
+                        j.put("auto", Seg.UNKNOWN);
+                        j.remove("conf");
+                        j.put("gap", 1);
+                    }
                 }
                 chainList.add(j);
             }
@@ -1844,7 +1834,7 @@ public class Bridge {
                 long gs = chainList.get(k).getLong("end");
                 long ge = (k + 1 < chainList.size()) ? chainList.get(k + 1).getLong("start") : dayEndMs;
                 if (ge - gs >= 1000) {
-                    long s = stepsBetween(gs, ge);
+                    long s = stepsBetween(gs, ge, chunks);
                     if (s > 0) {
                         // Lücken-Schritte gehören in die zugeordnete Basis (F2): sonst
                         // liegt die Ausgabensumme über dem Health-Connect-Aggregat.
@@ -1937,9 +1927,10 @@ public class Bridge {
             o.put("corrected", corrected);
 
             org.json.JSONArray pathArr = new org.json.JSONArray();
-            int step = Math.max(1, pts.size() / 400);
-            for (int i = 0; i < pts.size(); i += step) {
-                Seg.P p = pts.get(i);
+            List<Seg.P> line = Seg.drawable(pts);
+            int step = Math.max(1, line.size() / 400);
+            for (int i = 0; i < line.size(); i += step) {
+                Seg.P p = line.get(i);
                 org.json.JSONArray one = new org.json.JSONArray();
                 one.put(round5(p.lat));
                 one.put(round5(p.lon));

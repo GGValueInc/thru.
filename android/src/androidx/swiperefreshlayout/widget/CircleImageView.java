@@ -62,7 +62,7 @@ class CircleImageView extends ImageView {
         mShadowRadius = (int) (density * SHADOW_RADIUS);
 
         // Die einzige Stil-Ressource der Bibliothek (Spinner-Hintergrund) wird im
-        // gradle-freien Bau nicht gelinkt; der Grundton bleibt auf dem Standard,
+        // aktuellen Bau nicht gelinkt; der Grundton bleibt auf dem Standard,
         // die Farbe kommt im Betrieb von setColorSchemeColors (MainActivity).
         mBackgroundColor = DEFAULT_BACKGROUND_COLOR;
 

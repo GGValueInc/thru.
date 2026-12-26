@@ -8,6 +8,8 @@
   :root{
     /* Farbwelt bleibt unverändert: dunkel, ein Akzent, keine Verläufe. */
     --bg:#0E1116; --card:#161B22; --line:#232B36;
+    /* Place entries: one step lighter than the day card they sit on. */
+    --place:#212935; --place-line:#303A48;
     --txt:#E8EDF2; --sub:#8A96A6; --acc:#5BE49B;
 
     /* Typografie-Skala nach Material 3, aber in unserer Groessenordnung:
@@ -166,8 +168,10 @@
   /* Die Tagesliste ist eine senkrechte Spalte. Ohne diese Festlegung konnten Zeilen
      breiter werden als der Bildschirm und die Liste lief seitlich weg. */
   #chain{display:flex; flex-direction:column; align-items:stretch; min-width:0}
-  .node{display:grid; grid-template-columns:46px minmax(0,1fr) minmax(0,86px);
-        align-items:center; gap:13px; min-width:0; min-height:48px}
+  /* Row: circle or rail and text. The action bar has its own line below the text,
+     editor and media follow under it. */
+  .node{display:grid; grid-template-columns:46px minmax(0,1fr);
+        align-items:center; column-gap:8px; min-width:0; min-height:48px}
   .node .circ{width:46px; height:46px; border-radius:50%; flex:none; display:flex; align-items:center;
               justify-content:center; background:#101720; border:1.5px solid #2E3946; color:#A7B3C0}
   .node .what{min-width:0; overflow:hidden}
@@ -177,26 +181,36 @@
   .node .line, .link .line{max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   /* width:100% ist entscheidend: ohne sie nimmt die Namenszeile nur die Breite ihres
      Inhalts an und das Kettensymbol kann trotz flex-wrap nicht nach unten rutschen. */
-  .node .name{font-size:15px; font-weight:640; letter-spacing:-.01em; width:100%;
-              display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0}
-  .node .name .nmTxt{min-width:0; overflow-wrap:anywhere; flex:0 1 auto}
+  .node .name{font-size:15px; font-weight:640; letter-spacing:-.01em; width:100%; min-width:0}
+  .node .name .nmTxt{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .node .line{color:var(--sub); font-size:12.5px; margin-top:2px}
-  .node .steps{text-align:right; font-size:11px; color:var(--sub); line-height:1.25;
-               min-width:0; overflow:hidden}
-  .node .steps b{display:block; color:var(--txt); font-size:14px; font-weight:640; font-variant-numeric:tabular-nums}
+  .node .line b{color:var(--txt); font-weight:600; font-variant-numeric:tabular-nums}
   .link{display:grid; grid-template-columns:46px minmax(0,1fr); align-items:stretch;
-        gap:13px; padding:0}
-  .link .rail{width:46px; flex:none; display:flex; justify-content:center}
+        column-gap:8px}
+  .link .rail{grid-column:1; grid-row:1 / span 3; width:46px; flex:none; display:flex; justify-content:center}
   .link .rail i{display:block; width:3px; border-radius:3px; background:#2E3946}
+  /* Place entries are cards. Movement rows get the same side inset (10 px + 1 px border),
+     so the line runs through the marker centres. */
+  .node{background:var(--place); border:1px solid var(--place-line); border-radius:var(--r-m);
+        padding:9px 10px}
+  .node + .node{margin-top:6px}
+  .node .circ{justify-self:center; border-color:#3A4654}
+  .node .actBtn{color:#8A96A6}
+  .node .actBtn:active, body.linking .node .linkBtn{color:var(--acc)}
+  /* paintRails() stretches the line into the neighbouring cards, so it must not be clipped. */
+  .link{position:relative; padding:0 11px; overflow:visible}
+  .link .rail{justify-self:center}
+  .link .rail i{position:relative; z-index:1; pointer-events:none}
   .link{min-width:0}
   .link .what{min-width:0; display:flex; align-items:center; gap:9px; padding:9px 0;
               flex-wrap:wrap; overflow:hidden}
   /* Ohne min-width:0 und Umbruch im Text schob eine lange Zeile wie
      "171.8 km · 5 h 43 min · 0 steps · 2 parts" den Eintrag ueber den Rand. */
-  .link .txt{color:var(--sub); font-size:12.5px; min-width:0; flex:0 1 auto;
-             overflow-wrap:anywhere}
+  /* Each info line stays on one line and ends in an ellipsis. */
+  .link .txt{color:var(--sub); font-size:12.5px; min-width:0; flex:0 0 100%}
+  .link .txt > span, .node .line > span{display:block; overflow:hidden; text-overflow:ellipsis;
+                                        white-space:nowrap}
   .link .txt b{color:var(--txt); font-weight:600}
-  .link.part{padding:0}
   .link.part .what{padding:7px 0}
   .link.part .txt{font-size:12px; color:#75808F}
   .secH{font-size:13px; font-weight:600; color:var(--sub); text-transform:uppercase;
@@ -267,25 +281,49 @@
   .logRangeRow select:focus{outline:2px solid var(--acc); outline-offset:2px}
   .diag .hint{color:#7E8A99; font-size:11px; line-height:1.5; margin:10px 0 0}
   /* Ortsname ändern */
-  .node .name{display:flex; align-items:center; gap:7px; flex-wrap:wrap; cursor:pointer}
-  .node .name .pen{color:#4C5866; font-size:11px; line-height:1; position:relative}
-  /* Material verlangt 48 dp Trefferflaeche. Die Symbole bleiben so klein wie sie
-     aussehen sollen, das Polster vergroessert nur die Flaeche zum Treffen. */
-  .node .name .pen::after, .node .name .favStar::after{
-    content:""; position:absolute; inset:-13px -2px; border-radius:var(--r-s)}
-  .linkBtn::after{content:""; position:absolute; inset:-9px -1px; border-radius:var(--r-s)}
-  /* Lesezeichen: gleiche Groesse und Farbe wie der Stift, gelb wenn gesichert */
-  .node .name .favStar{color:#4C5866; font-size:11px; line-height:1; margin-left:3px;
-                       cursor:pointer; position:relative}
-  .node .name .favStar.on{color:var(--run)}
-  /* Kettenglied: gleiche Groesse wie Stift und Stern, gruen im Verknuepfungsmodus */
-  /* Das Symbol war 11 px gross und damit auf dem Geraet praktisch nicht zu treffen —
-     die Trefferflaeche wird auf Daumengroesse erweitert, ohne das Layout zu verschieben. */
-  .linkBtn{color:#4C5866; font-size:11px; line-height:1; margin-left:2px; cursor:pointer;
-           position:relative;
-           display:inline-flex; vertical-align:-2px; align-items:center; justify-content:center;
-           min-width:34px; min-height:38px; margin:0; padding:0 4px; flex:0 0 auto}
+  .node .name{cursor:pointer}
+  /* Action bar, second line, flush right: edit, link, add. The 44 px box is the hit area itself. */
+  .rowActs{grid-column:2; grid-row:2; justify-self:end; display:flex; flex-wrap:nowrap; gap:4px}
+  .actBtn{position:relative; display:flex; flex:0 0 44px; width:44px; height:44px;
+          align-items:center; justify-content:center; color:#4C5866; cursor:pointer;
+          border-radius:var(--r-s)}
+  .actBtn svg{width:16px; height:16px}
+  .actBtn:active{color:var(--acc)}
   body.linking .linkBtn{color:var(--acc)}
+  /* On a movement the pencil carries the mode picker itself: a native tap opens it. */
+  .actBtn select.modesel{position:absolute; inset:0; width:100%; height:100%; max-width:none;
+                         min-height:0; margin:0; padding:0; opacity:0; cursor:pointer}
+  .actBtn:focus-within{outline:2px solid var(--acc); outline-offset:-2px}
+  /* Narrow text column: less padding so the longest mode name stays readable. */
+  .link .what > .modesel{padding-left:8px; padding-right:19px; background-position:right 9px center, right 3px center}
+  .media{grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; min-width:0}
+  .media:empty{display:none}
+  .mItem{display:flex; align-items:center; gap:4px; border:1px solid var(--line);
+         border-radius:var(--r-full); padding:3px; background:#151B23}
+  .media button{width:auto; margin:0; min-height:40px; padding:0 12px; font-size:12.5px;
+         font-weight:600; border-radius:var(--r-full); background:transparent; color:var(--txt); border:0}
+  .media button.mThumb{padding:0; width:40px; height:40px; overflow:hidden; background:#232B36}
+  .mThumb img{display:block; width:100%; height:100%; object-fit:cover}
+  .mWhen{color:var(--sub); font-size:12px; padding:0 2px 0 4px; white-space:nowrap}
+  /* Tight padding keeps "Audio · date time" on one line inside a place card at 360 px. */
+  .media button.mPlay{padding:0 7px; white-space:nowrap}
+  .media button.mPlay.on{background:var(--acc); color:#08210F}
+  .media button.mDel{color:var(--sub); padding:0 9px}
+  .jSheet{position:fixed; inset:0; z-index:80; background:rgba(5,8,12,.72); display:flex;
+          align-items:flex-end; justify-content:center}
+  .jSheet[hidden]{display:none}
+  .jBox{width:100%; max-width:560px; background:var(--card); border:1px solid var(--line);
+        border-radius:var(--r-l) var(--r-l) 0 0; padding:18px 16px 26px; display:flex;
+        flex-direction:column; gap:10px; text-align:center}
+  .jSheet .jBox button{width:100%; margin:0; border-radius:var(--r-full)}
+  .jSheet .jBox button.jQuiet{background:transparent; color:var(--txt); border:1px solid #3A4654}
+  .jTitle{font-size:16px; font-weight:640}
+  .jClock{font-size:34px; font-weight:680; font-variant-numeric:tabular-nums; color:var(--acc)}
+  .jSheet img{max-width:100%; max-height:70vh; object-fit:contain; border-radius:var(--r-s)}
+  .toast{position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:90;
+         background:#232C38; border:1px solid #3A4654; border-radius:var(--r-full);
+         padding:9px 16px; font-size:13px; max-width:90%; text-align:center}
+  .toast[hidden]{display:none}
   /* Im Verknuepfungsmodus bekommt jede Zeile etwas Luft, damit die gruenen Flaechen
      sich nicht beruehren. */
   body.linking .node .what, body.linking .link .what{outline:1px dashed #3E7A5A; outline-offset:2px; border-radius:8px}
@@ -293,17 +331,19 @@
   /* Erste Auswahl: gruen hinterlegt, mit Luft um den Text, damit der Kasten nicht am
      Inhalt klebt. Die gestrichelte Linie faellt hier weg — sie bleibt den Eintraegen
      vorbehalten, die man noch antippen kann, sonst wirkt die Liste unruhig. */
+  /* Rows keep their geometry: a place card stays inside the day card and on the line axis. */
   body.linking .node.armed, body.linking .link.armed{
-    background:rgba(91,228,155,.16); border-radius:10px;
-    padding:7px 10px; margin-left:-10px; margin-right:-10px}
+    background:rgba(91,228,155,.16); border-radius:var(--r-m)}
+  body.linking .node.armed{border-color:var(--acc)}
   body.linking .node.armed .what, body.linking .link.armed .what{outline:none}
   /* Zweite Auswahl: kurz aufleuchten, dann wird verschmolzen. */
   .flash{background:rgba(91,228,155,.34) !important; border-radius:10px;
          transition:background .18s ease-out}
-  .node .name .unconf{font-size:10px; font-weight:600; color:#F2C14E; border:1px solid #4A3B12;
-                      border-radius:999px; padding:1px 6px; letter-spacing:.02em;
-                      max-width:100%; flex:0 1 auto; overflow:hidden; text-overflow:ellipsis;
-                      white-space:nowrap}
+  .node .unconf{display:inline-block; vertical-align:top; font-size:10px; font-weight:600;
+                color:#F2C14E; border:1px solid #4A3B12; border-radius:999px; padding:1px 6px;
+                letter-spacing:.02em; max-width:100%; box-sizing:border-box; overflow:hidden;
+                text-overflow:ellipsis; white-space:nowrap}
+  .node > .editrow, .node > .sugg{grid-column:2 / -1; min-width:0; padding:0 2px}
   /* Orte-Liste: zwei Spalten, die linke darf schrumpfen. Vorher lief die Zeile bei
      langen Namen über den Rand und der Löschknopf war so groß wie ein Formularfeld. */
   .favRow{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px;
@@ -322,19 +362,21 @@
         position:relative}
   .fDel::after{content:""; position:absolute; inset:-7px; border-radius:50%}
   .fDel:active{background:#2A1F22; border-color:#6B2E2E; color:#FFC9C9}
-  .favAdd{display:grid; grid-template-columns:minmax(0,1fr) 74px auto; gap:8px; margin-top:10px}
+  .favAdd{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-top:10px}
+  .favAdd #favName{grid-column:1 / -1}
+  .favAdd .fIn{min-height:44px; box-sizing:border-box}
   .fIn{width:100%; min-width:0; padding:10px 12px; border-radius:11px; font:inherit;
        font-size:13.5px; background:#0F151C; border:1px solid #2C3644; color:var(--txt)}
   .fIn::placeholder{color:#6C7A8A}
   .fIn:focus{outline:1px solid #3A4757; border-color:#3A4757}
   .fNum{text-align:center}
-  .fAdd{width:auto; margin:0; padding:10px 14px; border-radius:11px; font-size:13.5px;
+  .fAdd{width:auto; min-height:44px; margin:0; padding:10px 14px; border-radius:11px; font-size:13.5px;
         font-weight:600; background:#1E2630; color:#E8EDF2; border:1px solid #3A4654;
         white-space:nowrap}
   .fAdd:active{background:#2E3946}
-  .editrow{display:flex; gap:6px; margin-top:7px; align-items:center}
+  .editrow{display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; align-items:center}
   .editrow input{
-    flex:1; min-width:0; background:#0F151C; border:1px solid #2C3644; border-radius:9px;
+    flex:1 0 100%; min-width:0; background:#0F151C; border:1px solid #2C3644; border-radius:9px;
     color:var(--txt); font:inherit; font-size:13px; padding:7px 9px;
   }
   .editrow input:focus{outline:1px solid #3E7A5A; border-color:#3E7A5A}
@@ -523,7 +565,12 @@
 <div class="card" style="padding:8px 16px 14px">
   <div id="linkHint" class="hint2" style="display:none; margin:0 0 6px"></div>
   <div id="chain"></div>
+  <div id="looseWrap" hidden><div class="hint2" style="margin:10px 0 0">More journal entries from this day</div>
+    <div class="media" id="loose"></div></div>
 </div>
+
+<div id="jSheet" class="jSheet" hidden><div class="jBox" id="jBox"></div></div>
+<div id="jToast" class="toast" role="status" hidden></div>
 
 
 
@@ -649,13 +696,15 @@
 
 <div class="card" id="favCard">
   <h3 class="secH">Places I care about</h3>
-  <p class="hint2">A named place with a radius; the app counts visits and time of the last seven days. Tap the star on a place in the day to add it here.</p>
+  <p class="hint2">A named place with a radius; the app counts visits and time of the last seven days. Leave latitude and longitude empty to use your last known position.</p>
   <div id="favList"></div>
   <!-- Die Zeile war ein Flex ohne Schrumpfgrenze: der Knopf erbte width:100% und schob
        alles weit über den rechten Rand. Jetzt ein Raster mit klarer Spaltenaufteilung. -->
   <div class="favAdd">
-    <input id="favName" class="fIn" placeholder="Name">
-    <input id="favRadius" class="fIn fNum" type="number" value="120" min="30" max="2000" step="10">
+    <input id="favName" class="fIn" placeholder="Name" aria-label="Name">
+    <input id="favLat" class="fIn" inputmode="text" placeholder="Latitude" aria-label="Latitude">
+    <input id="favLon" class="fIn" inputmode="text" placeholder="Longitude" aria-label="Longitude">
+    <input id="favRadius" class="fIn fNum" type="number" value="120" min="30" max="2000" step="10" aria-label="Radius in metres">
     <button class="fAdd" id="btnFavAdd">Add</button>
   </div>
 </div>
@@ -724,6 +773,169 @@
 </p>
 
 <script>
+// Movement lines stop short of the place markers. The distance is measured from the
+// marker itself, because the card below a marker grows with media and the name editor.
+// An end without a place (start or end of the day) keeps running to the row edge.
+(() => {
+  const GAP = 12;   // px between marker edge and line end
+  const chain = document.getElementById('chain');
+  const marker = row => row && row.classList.contains('node') ? row.querySelector('.circ') : null;
+  const paintRails = () => {
+    for (const row of chain.querySelectorAll(':scope > .link')) {
+      const line = row.querySelector('.rail i');
+      const from = marker(row.previousElementSibling), to = marker(row.nextElementSibling);
+      const box = row.getBoundingClientRect();
+      line.style.marginTop = from ? (from.getBoundingClientRect().bottom + GAP - box.top) + 'px' : '';
+      line.style.marginBottom = to ? (box.bottom - to.getBoundingClientRect().top + GAP) + 'px' : '';
+    }
+  };
+  // Redraws replace the rows; editor, media and linking mode change their heights.
+  new MutationObserver(paintRails).observe(chain, { childList: true, subtree: true });
+  new ResizeObserver(paintRails).observe(chain);
+})();
+</script>
+<script>
+// Movement journal: the plus button, its sheets and the media under each row.
+// Defined before the main script, which calls __paintMedia after every redraw.
+(() => {
+  const J = window.Journal || null;
+  const $ = id => document.getElementById(id);
+  const thumbs = {};
+  let day = null, sheet = null, clock = null, toastTimer = null;
+  let pending = null;   // row or medium the open sheet is about
+
+  const rowEls = () => Array.from(document.querySelectorAll('#chain .node, #chain .link'));
+  const target = el => el.classList.contains('node')
+    ? { type: 'place', start: +el.dataset.start, end: +el.dataset.end,
+        lat: +el.dataset.lat, lon: +el.dataset.lon }
+    : { type: 'movement', start: +el.dataset.start, end: +el.dataset.end };
+
+  const two = n => String(n).padStart(2, '0');
+  const when = ms => {
+    const d = new Date(ms);
+    // Imported files can be years old: name the year when it is not this one.
+    const year = d.getFullYear() === new Date().getFullYear() ? '' : '/' + d.getFullYear();
+    return d.getDate() + '/' + (d.getMonth() + 1) + year + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+  };
+
+  function itemHtml(m, playing) {
+    let main;
+    if (m.kind === 'image') {
+      if (!thumbs[m.id]) thumbs[m.id] = J.image(String(m.id), false);
+      main = `<button class="mThumb" data-act="view" aria-label="Open photo ${when(m.created)}">`
+        + (thumbs[m.id] ? `<img alt="" src="${thumbs[m.id]}">` : '?') + '</button>'
+        + `<span class="mWhen">${when(m.created)}</span>`;
+    } else {
+      const on = m.id === playing;
+      main = `<button class="mPlay${on ? ' on' : ''}" data-act="play">${on ? '&#9632; Stop' : '&#9654; Audio'} · ${when(m.created)}</button>`;
+    }
+    return `<div class="mItem" data-id="${m.id}">${main}<button class="mDel" data-act="del" aria-label="Delete">&#10005;</button></div>`;
+  }
+
+  window.__paintMedia = date => {
+    day = date || day;
+    if (!J) return;
+    const els = rowEls();
+    let data = {};
+    try { data = JSON.parse(J.list(day, JSON.stringify(els.map(target)))); } catch (e) { return; }
+    const html = list => (list || []).map(m => itemHtml(m, data.playing)).join('');
+    els.forEach((el, i) => {
+      let box = el.querySelector('.media');
+      if (!box) { box = document.createElement('div'); box.className = 'media'; el.appendChild(box); }
+      box.innerHTML = html(data.rows && data.rows[i]);
+    });
+    $('loose').innerHTML = html(data.loose);
+    $('looseWrap').hidden = !(data.loose && data.loose.length);
+  };
+
+  function toast(text) {
+    if (!text) return;
+    const t = $('jToast');
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  }
+
+  function open(kind, html) {
+    sheet = kind;
+    $('jBox').innerHTML = html;
+    $('jSheet').hidden = false;
+    if (J) J.setOverlay(true);
+  }
+  function close() {
+    sheet = null;
+    clearInterval(clock);
+    $('jSheet').hidden = true;
+    $('jBox').innerHTML = '';
+    if (J) J.setOverlay(false);
+  }
+  const button = (act, label, quiet) =>
+    `<button data-act="${act}"${quiet ? ' class="jQuiet"' : ''}>${label}</button>`;
+
+  window.__plus = btn => {
+    if (!J) { toast('Only works in the app.'); return; }
+    pending = JSON.stringify(target(btn.closest('.node, .link')));
+    open('add', '<div class="jTitle">Add to journal</div>'
+      + button('audio', 'Record audio') + button('photo', 'Take photo')
+      + button('pickPhoto', 'Photo from gallery') + button('pickAudio', 'Audio file')
+      + button('close', 'Cancel', true));
+  };
+
+  function recordingSheet() {
+    open('rec', '<div class="jTitle">Recording</div><div class="jClock" id="jClock">00:00</div>'
+      + button('save', 'Stop and save') + button('discard', 'Discard', true));
+    const tick = () => {
+      const s = J.recordingSeconds();
+      if (s >= 0 && $('jClock')) $('jClock').textContent = two(Math.floor(s / 60)) + ':' + two(s % 60);
+    };
+    clearInterval(clock);
+    clock = setInterval(tick, 500);
+    tick();
+  }
+
+  window.__journal = (event, message) => {
+    if (event === 'recording') { recordingSheet(); return; }
+    if (event === 'stopped' && sheet === 'rec') close();
+    toast(message);
+    window.__paintMedia();
+  };
+
+  // Android Back closes a sheet; a running recording is saved, not thrown away.
+  window.__journalBack = () => { if (sheet === 'rec') J.stopAudio(true); else close(); };
+
+  document.addEventListener('click', e => {
+    if (e.target === $('jSheet')) { if (sheet !== 'rec') close(); return; }
+    const b = e.target.closest('[data-act]');
+    if (!b || !b.closest('#jSheet, .media')) return;
+    const act = b.dataset.act, item = b.closest('.mItem');
+    if (act === 'close') close();
+    else if (act === 'audio') { close(); J.startAudio(pending); }
+    else if (act === 'photo') { close(); J.takePhoto(pending); }
+    else if (act === 'pickPhoto') { close(); J.pickPhotos(pending); }
+    else if (act === 'pickAudio') { close(); J.pickAudio(pending); }
+    else if (act === 'save') J.stopAudio(true);
+    else if (act === 'discard') J.stopAudio(false);
+    else if (act === 'play') J.play(item.dataset.id);
+    else if (act === 'view') {
+      const src = J.image(item.dataset.id, true);
+      if (!src) { toast('Could not open the photo.'); return; }
+      open('view', `<img alt="Journal photo" src="${src}">` + button('close', 'Close', true));
+    } else if (act === 'del') {
+      pending = item.dataset.id;
+      open('del', '<div class="jTitle">Delete this entry?</div><div class="hint2">The file is removed from this phone.</div>'
+        + button('confirm', 'Delete') + button('close', 'Keep', true));
+    } else if (act === 'confirm') {
+      const id = pending;
+      close();
+      delete thumbs[id];
+      J.remove(id);
+    }
+  });
+})();
+</script>
+
+<script>
 (() => {
   const A = window.Android || null;
 
@@ -778,15 +990,18 @@
 
   const say = msg => { try { if (A && A.note) A.note(String(msg)); } catch (e) { } };
 
+  let lastRaw = '';   // the answer behind the last read(), for the redraw check
   const read = (fn, arg) => {
     if (!A) return demo();
     try {
       const raw = arg === undefined ? A[fn]() : A[fn](arg);
+      lastRaw = raw;
       return JSON.parse(raw);
     } catch (e) {
       // Nicht mehr auf Beispieldaten ausweichen: die sehen aus wie echte Daten und
       // machen jeden Fehler unsichtbar. Der Grund gehört auf den Bildschirm.
       say(fn + ' failed: ' + e);
+      lastRaw = 'error: ' + e;
       return { date: '—', error: fn + ': ' + (e && e.message ? e.message : e),
                running: false, bg: false, points: 0, chain: [], segments: [],
                totals: {}, stepsState: 'unavailable', path: [] };
@@ -828,6 +1043,7 @@
       const oldBb = MAP && MAP.bbox;
       const changed = !oldBb || !d.bbox || oldBb.join(',') !== d.bbox.join(',');
       MAP = d;
+      prepareRoads(MAP);
       if (changed) fitted = false;
       const el = document.getElementById('mapName');
       if (el) el.textContent = d.name || 'Map';
@@ -973,6 +1189,7 @@
     }
     if (roads.length) {
       MAP.roads = roads;
+      prepareRoads(MAP);
       drawMap(lastPath);
     }
     return { sources, lat0, lon0, lat1, lon1, got: roads.length, k };
@@ -998,7 +1215,33 @@
     }
   }
 
+  /** Sorts the roads by class and measures each one's box, once per road list. */
+  function prepareRoads(map) {
+    if (!map || !map.roads || map.preparedFor === map.roads) return;
+    const tiers = [[], [], []];
+    for (const [t, pts] of map.roads) {
+      if (!tiers[t] || !pts.length) continue;
+      let minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
+      for (const [la, lo] of pts) {
+        if (la < minLa) minLa = la;
+        if (la > maxLa) maxLa = la;
+        if (lo < minLo) minLo = lo;
+        if (lo > maxLo) maxLo = lo;
+      }
+      tiers[t].push({ pts, minLa, maxLa, minLo, maxLo });
+    }
+    map.tiers = tiers;
+    map.preparedFor = map.roads;
+  }
+
+  // Any number of requests within one frame lead to a single paint.
+  let frame = 0, framePath = null;
   function drawMap(path) {
+    framePath = path;
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; paintMap(framePath); });
+  }
+
+  function paintMap(path) {
     const cv = $('map'), dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = cv.clientWidth, h = cv.clientHeight;
     if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) {
@@ -1033,6 +1276,7 @@
 
     // Straßen: nur sichtbare zeichnen, ohne vorab alles zu projizieren
     if (MAP && MAP.roads && MAP.roads.length) {
+      prepareRoads(MAP);
       const bbox = MAP.bbox;
       const [la1, lo1, la2] = bbox;
       const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
@@ -1072,16 +1316,10 @@
         g.lineCap = 'round'; g.lineJoin = 'round';
         g.beginPath();
         let drawn = 0;
-        for (const [t, pts] of MAP.roads) {
-          if (t !== tier) continue;
-          // Bounding-Box der Straße schnell prüfen
-          let rMinX = 1e9, rMaxX = -1e9, rMinY = 1e9, rMaxY = -1e9;
-          for (const [la, lo] of pts) {
-            const x = (lo - lo1) * kx, y = la2 - la;
-            if (x < rMinX) rMinX = x; if (x > rMaxX) rMaxX = x;
-            if (y < rMinY) rMinY = y; if (y > rMaxY) rMaxY = y;
-          }
-          if (rMaxX < visMinX || rMinX > visMaxX || rMaxY < visMinY || rMinY > visMaxY) continue;
+        for (const { pts, minLa, maxLa, minLo, maxLo } of MAP.tiers[tier]) {
+          // Bounding-Box der Straße schnell prüfen (beim Laden berechnet)
+          if ((maxLo - lo1) * kx < visMinX || (minLo - lo1) * kx > visMaxX
+              || la2 - minLa < visMinY || la2 - maxLa > visMaxY) continue;
           // Sichtbar — projizieren und zeichnen
           const first = pts[0];
           g.moveTo(X((first[1] - lo1) * kx), Y(la2 - first[0]));
@@ -1233,7 +1471,7 @@
   const ICON_HOME = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4.6l8 6.6"/><path d="M6.6 9.9V19h10.8V9.9"/></svg>';
   const ICON_SHOP = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.6 6 4.9h12l1.5 4.7"/><path d="M4.5 9.6h15V19h-15z"/><path d="M9.6 19v-4.4h4.8V19"/></svg>';
   // Kettenglied als SVG, nicht als Emoji: ohne Emoji-Font bleibt davon nichts übrig.
-  const ICON_LINK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>';
+  const ICON_LINK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>';
   const ICON_PIN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s6.5-6.1 6.5-11a6.5 6.5 0 1 0-13 0C5.5 14.9 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg>';
 
   function iconFor(kind) {
@@ -1244,42 +1482,40 @@
     return ICON_PIN;
   }
 
-  function modePill(mode, editable) {
+  const ICON_EDIT = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
+  const ICON_PLUS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  const PLUS_BTN = '<span class="actBtn plusBtn" role="button" tabindex="0" title="Add audio or photo" aria-label="Add audio or photo" onclick="event.stopPropagation(); window.__plus(this)">' + ICON_PLUS + '</span>';
+  const linkButton = call => '<span class="actBtn linkBtn" role="button" tabindex="0" title="Link with another entry" aria-label="Link with another entry" onclick="event.stopPropagation(); ' + call + '">' + ICON_LINK + '</span>';
+
+  function modePill(mode) {
     // Luecken sind bearbeitbar: Der Aufbau liest einen gesetzten Fix und traegt die Art
     // ein. Das Auswahlfeld ist deshalb auch dort sinnvoll (Flo, 21.12.).
     const opts = ['walk','run','cycle','drive','still','unknown']
       .map(m => `<option value="${m}"${m === mode ? ' selected' : ''}>${MODES[m].label}</option>`).join('');
-    return `<select class="modesel">${opts}</select>`;
+    return `<select class="modesel" aria-label="Movement type">${opts}</select>`;
   }
 
   function itemHtml(it) {
     if (it.stop) {
-      const steps = it.steps >= 0 ? `<b>${nf(it.steps)}</b>steps` : '';
+      const steps = it.steps >= 0 ? `<span><b>${nf(it.steps)}</b> steps</span>` : '';
       const open = it.end > Date.now() - 60000 * 3;
       const conf = it.conf === 1;
       const val = (it.name && it.name !== 'Unknown place') ? esc(it.name) : '';
-      const nm = (it.name && it.name !== 'Unknown place') ? it.name.replace(/'/g, "\\'") : '';
-      // Lesezeichen sitzt neben dem Stift und trägt dessen Farbton; gelb, wenn der
-      // Ort bereits in „Places I care about" steht (Flo, 17.12.).
-      const star = `<span class="favStar${it.fav ? ' on' : ''}" role="button" tabindex="0"
-        title="${it.fav ? 'Saved as a place you care about' : 'Save as a place you care about'}"
-        onclick="event.stopPropagation(); window.__favQuick('${nm}', ${it.lat}, ${it.lon})">&#9733;</span>`;
-      return `<div class="node" data-start="${it.start}" data-lat="${it.lat}" data-lon="${it.lon}">
+      // The name travels as an escaped data attribute, never inside the script text.
+      return `<div class="node" data-start="${it.start}" data-end="${it.end}" data-lat="${it.lat}" data-lon="${it.lon}" data-name="${val}">
         <div class="circ">${iconFor(it.kind)}</div>
         <div class="what">
-          <div class="name"><span class="nmTxt">${esc(it.name)}</span><span class="pen">&#9998;</span>${star}${conf ? '' : '<span class="unconf">unconfirmed</span>'}
-            <span class="linkBtn" role="button" tabindex="0" title="Link with another entry"
-              onclick="event.stopPropagation(); window.__link('stop', ${it.start}, ${it.lat}, ${it.lon}, '${nm}')">${ICON_LINK}</span>
-          </div><!-- /.name — fehlte, dadurch rutschten Zeitzeile und der naechste Eintrag in die Namenszeile -->
-          <div class="line">${hhmm(it.start)} – ${open ? 'now' : hhmm(it.end)} · ${dur(Math.round((it.end - it.start)/1000))}${it.visits > 1 ? ' · ' + it.visits + ' visits' : ''}</div>
+          <div class="name"><span class="nmTxt">${esc(it.name)}</span></div>
+          <div class="line"><span>${hhmm(it.start)} – ${open ? 'now' : hhmm(it.end)}</span><span>${dur(Math.round((it.end - it.start)/1000))}</span>${it.visits > 1 ? '<span>' + it.visits + ' visits</span>' : ''}${steps}</div>
+          ${conf ? '' : '<span class="unconf">unconfirmed</span>'}
+        </div>
+        <div class="rowActs"><span class="actBtn editBtn" role="button" tabindex="0" title="Edit name" aria-label="Edit name">${ICON_EDIT}</span>${linkButton(`window.__link('stop', ${it.start}, ${it.lat}, ${it.lon}, this.closest('.node').dataset.name)`)}${PLUS_BTN}</div>
           <div class="editrow" style="display:none">
             <input class="namein" type="text" value="${val}" placeholder="Name this place" maxlength="40">
             <button class="savename">Save</button>
             <button class="cancelname">Cancel</button>
           </div>
           <div class="sugg" style="display:none"></div>
-        </div>
-        <div class="steps">${steps}</div>
       </div>`;
     }
     // Ein Zug ist EINE Zeile, auch wenn er aus mehreren Stücken besteht: die Stücke
@@ -1309,31 +1545,34 @@
           + (unsure && p.second ? `maybe ${(MODES[p.second]||MODES.unknown).label}` : `${Math.round(cf*100)}%`)
           + `</span>`;
       const gap = isGap ? '<span style="font-size:10px;color:#8A94A6">no GPS</span> ' : '';
-      const linkBtn = gap ? '' : '<span class="linkBtn" role="button" tabindex="0" title="Link with another entry" onclick="event.stopPropagation(); window.__link(\'leg\', ' + it.start + ', 0, 0, \'' + M.label + '\')">' + ICON_LINK + '</span>';
+      const linkBtn = linkButton(`window.__link('leg', ${it.start}, 0, 0, '${M.label}')`);
       // Flo, 21.12. (F4): Fahrzeugzeilen zeigen keinen Schrittswert mehr.
       const vehicle = (p.mode === 'drive' || p.mode === 'cycle');
       const stepsOf = mixed ? it.steps : it.steps;      // Schritte haengen am Eintrag
-      let tail = (stepsOf >= 0 && !vehicle) ? ' · ' + nf(stepsOf) + ' steps' : '';
-      if (!mixed && pieces > 1) tail += ' · ' + pieces + ' parts';
+      // One value per line: next to the action bar the text column is narrow.
+      let tail = (stepsOf >= 0 && !vehicle) ? '<span>' + nf(stepsOf) + ' steps</span>' : '';
+      if (!mixed && pieces > 1) tail += '<span>' + pieces + ' parts</span>';
       return `<div class="link${i ? ' part' : ''}" data-start="${p.start}" data-end="${p.end}" data-gap="${isGap ? 1 : 0}">
         <div class="rail"><i style="background:${M.color}"></i></div>
         <div class="what">
           ${modePill(p.mode)}${confTag}
           ${gap}
-          <span class="txt">${p.dist ? '<b>' + km(p.dist) + ' km</b> · ' : ''}${dur(Math.round((p.end - p.start)/1000))}${tail}</span>
+          <span class="txt">${p.dist ? '<span><b>' + km(p.dist) + ' km</b></span>' : ''}<span>${dur(Math.round((p.end - p.start)/1000))}</span>${tail}</span>
           ${edited ? '<button class="revert" aria-label="back to automatic">undo</button>' : ''}
-          ${linkBtn}
         </div>
+        <div class="rowActs"><span class="actBtn editBtn" title="Change movement type">${ICON_EDIT}${modePill(p.mode)}</span>${linkBtn}${PLUS_BTN}</div>
       </div>`;
     }).join('');
   }
 
-  const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 
 
   // ---- Kartenpakete -------------------------------------------------------
 
-  const fmtSize = b => {
+  const fmtSize = size => {
+    const b = Number(size) || 0;   // comes from the catalog and ends up in innerHTML
     if (b >= 1048576) { const v = b/1048576; return (v >= 10 ? Math.round(v) : v.toFixed(1)) + ' MB'; }
     if (b >= 1024) return Math.round(b/1024) + ' KB';
     return b + ' B';
@@ -1346,6 +1585,8 @@
     return 0;
   };
   const packJson = {};          // je Gebiet einmal gelesen, nicht bei jedem Aufbau
+
+  let packSig = null;   // what the list was last built from
 
   function renderPacks() {
     if (!A || !A.packs) { $('packsCard').style.display = 'none'; return; }
@@ -1362,16 +1603,20 @@
       // ganze Paket als Text in die Oberflaeche zu holen.
       if (p.size < 2 * 1048576) return '';
       if (indexOf(p.id) === '1') return '<span class="idxok">indexed</span>';
-      return `<button class="prep" data-prep="${p.id}">Prepare map</button>`;
+      return `<button class="prep" data-prep="${esc(p.id)}">Prepare map</button>`;
     };
+    const sig = JSON.stringify(list.map(p => [p, p.size < 2 * 1048576 ? '' : indexOf(p.id)]));
+    if (sig !== packSig) {
+    packSig = sig;
     $('packList').innerHTML = list.length ? list.map(p => `
       <div class="pack">
         <div class="nm">${esc(p.name)}<small>${p.level === 'state' ? 'State' : p.level === 'country' ? 'Country' : 'City'}${p.parent ? ' · ' + esc(p.parent) : ''}${p.builtin ? ' · built in' : ''}</small></div>
         <div class="sz">${fmtSize(p.size)}</div>
         ${prep(p)}
-        ${p.builtin ? '' : `<button class="rm" data-del="${p.id}">Remove</button>`}
+        ${p.builtin ? '' : `<button class="rm" data-del="${esc(p.id)}">Remove</button>`}
       </div>`).join('')
       : `<div class="empty">No map yet.</div>`;
+    }
     fitMapToPath();
   }
 
@@ -1559,7 +1804,7 @@
         <div class="pack">
           <div class="nm">${esc(p.name)}<small>${p.level === 'country' ? 'Country' : p.level === 'state' ? 'State' : 'City'}${p.parent ? ' · ' + esc(p.parent) : ''}${farLabel(d) ? ' · ' + farLabel(d) : ''}</small></div>
           <div class="sz">${fmtSize(p.size)}</div>
-          <button class="get" data-get="${p.id}">Download</button>
+          <button class="get" data-get="${esc(p.id)}">Download</button>
         </div>`).join('');
     }).join('') || `<p class="hint2">The list is empty.</p>`);
   }
@@ -1570,7 +1815,8 @@
     let s = null;
     try { s = JSON.parse(A.downloadState()); } catch (e) { return; }
     const box = $('packAdd');
-    if (!box || box.style.display === 'none') return;
+    if (!box) return;
+    // A download that ends while the list is closed still has to update map and list.
     if (s.state === 'running') {
       const pct = s.total > 0 ? Math.round(s.got * 100 / s.total) : 0;
       const bar = box.querySelector('.bar i');
@@ -1620,6 +1866,7 @@
     if (!A || !A.downloadPack) return;
     const r = A.downloadPack(g.dataset.get);
     if (r === 'noserver') { alert('No package server is set up yet.'); return; }
+    if (r === 'badid') { alert('This area has an invalid id and was not downloaded.'); return; }
     g.outerHTML = `<div class="bar" style="width:70px"><i style="width:0%"></i></div>`;
     if (!dlTimer) dlTimer = setInterval(pollDownload, 400);
   });
@@ -1630,6 +1877,7 @@
       if (!A || !A.prepareTiles) return;
       const id = prep.dataset.prep;
       prep.outerHTML = '<span class="idxbusy">preparing…</span>';
+      packSig = null;   // the DOM no longer matches the signature
       A.prepareTiles(id);
       const t = setInterval(() => {
         let st = '0';
@@ -1748,6 +1996,7 @@
       return '<div class="favRow">'
         + '<div class="fBody">'
         +   '<div class="fName">' + esc(f.name) + '</div>'
+        +   '<div class="fMeta fPos">' + Number(f.lat).toFixed(5) + ', ' + Number(f.lon).toFixed(5) + '</div>'
         +   '<div class="fMeta">' + f.radius + ' m · ' + f.visits + '× · ' + time + '</div>'
         + '</div>'
         + '<button class="fDel" aria-label="Remove place" title="Remove"'
@@ -1774,7 +2023,7 @@
   };
 
   window.__link = (type, start, lat, lon, label) => {
-    const clean = (label || '').replace(/\\'/g, "'").trim();
+    const clean = (label || '').trim();
     const markArmed = on => markArmedAt(on ? start : null);
     const flash = () => {
       const el = document.querySelector('.node[data-start="' + start + '"], .link[data-start="' + start + '"]');
@@ -1821,6 +2070,7 @@
       if (unknown(name)) { name = b.label; target = a; }
       if (!unknown(name) && A && A.setPlaceName) {
         A.setPlaceName(String(target.lat), String(target.lon), name);
+        paintFavs();
       }
       if (A && A.linkStops) {
         A.linkStops(String(a.start), String(b.start));
@@ -1842,28 +2092,33 @@
     }
   });
 
-  window.__favQuick = (name, lat, lon) => {
-    if (!A || !A.addFavorite) return;
-    const nm = (name && name.trim()) ? name.trim() : 'Place';
-    A.addFavorite(nm, lat, lon, 120);
-    paintFavs();
-    refresh(true);            // Stern im Tag sofort gelb zeichnen
-    const f = $('favList');
-    if (f) f.scrollIntoView({ block: 'nearest' });
-  };
   const bF = $('btnFavAdd');
   if (bF) bF.onclick = () => {
     const name = ($('favName') || {}).value || '';
     const radius = parseInt((($('favRadius') || {}).value || '120'), 10) || 120;
     if (!name.trim()) { alert('Give the place a name.'); return; }
-    let p = null;
-    try { p = JSON.parse((A && A.lastPoint) ? A.lastPoint() : '{}'); } catch (e) { p = null; }
-    if (!p || !p.lat) { alert('No location yet.'); return; }
-    A.addFavorite(name.trim(), p.lat, p.lon, radius);
-    $('favName').value = '';
+    // Typed coordinates win; with both fields empty the last known position is used.
+    const typed = id => (($(id) || {}).value || '').trim().replace(',', '.');
+    let lat = typed('favLat'), lon = typed('favLon');
+    if (lat || lon) {
+      if (!lat || !lon || !(Math.abs(Number(lat)) <= 90) || !(Math.abs(Number(lon)) <= 180)) {
+        alert('Enter a valid latitude and longitude, or leave both empty.'); return;
+      }
+    } else {
+      let p = null;
+      try { p = JSON.parse((A && A.lastPoint) ? A.lastPoint() : '{}'); } catch (e) { p = null; }
+      if (!p || !p.lat) { alert('No location yet.'); return; }
+      lat = p.lat; lon = p.lon;
+    }
+    A.addFavorite(name.trim(), String(lat), String(lon), radius);
+    ['favName', 'favLat', 'favLon'].forEach(id => { $(id).value = ''; });
     paintFavs();
+    refresh(true);
   };
   paintFavs();
+  // The pencil writes into the same list, so it is rebuilt whenever Settings opens.
+  $('btnSettings').addEventListener('click', paintFavs);
+  $('btnSettings').addEventListener('click', () => { renderDiag(); renderPacks(); });
 
   let lastPath = [];
 
@@ -1891,7 +2146,7 @@
     return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
   }
 
-  function render(d) {
+  function render(d, full) {
     running = !!d.running;
     const bn = $('banner');
     if (d.error) {
@@ -1949,6 +2204,7 @@
     // Ein offenes Namensfeld überlebt das Neuzeichnen: es wird über seinen Schlüssel
     // gesucht und wieder geöffnet, statt auf eine toten Elementreferenz zu zeigen.
     reopenEditor();
+    if (window.__paintMedia) window.__paintMedia(d.date);
 
     const hc = $('hcCard');
     const st = d.stepsState || 'ok';
@@ -1982,20 +2238,35 @@
     const bgCard = $('bgCard');
     bgCard.style.display = (d.bg === false) ? 'block' : 'none';
 
-    renderDiag();
-    renderPacks();
+    if (settingsOpen()) renderDiag();
+    else if (full) paintApprox(readDiag());
+    // Packages only change through an action or outside the app, and both force a redraw.
+    if (full) renderPacks();
+    else fitMapToPath();
+  }
+
+  const settingsOpen = () => !$('settings').hidden;
+
+  function readDiag() {
+    if (!A || !A.diag) return null;
+    try { return JSON.parse(A.diag()); } catch (e) { return null; }
+  }
+
+  // The warning sits on the main page, so it does not depend on Settings being open.
+  function paintApprox(g) {
+    if (g) $('approxCard').style.display = (!g.fine && g.coarse) ? 'block' : 'none';
   }
 
   let diagCache = null;
 
   function renderDiag() {
     if (!A || !A.diag) { $('diagCard').style.display = 'none'; return; }
-    let g;
-    try { g = JSON.parse(A.diag()); } catch (e) { return; }
+    const g = readDiag();
+    if (!g) return;
     diagCache = g;
     const yes = (v, on, off) => `<span class="${v ? 'ok' : 'bad'}">${v ? on : off}</span>`;
     const age = g.fixAge < 0 ? 'none yet' : (g.fixAge < 90 ? g.fixAge + ' s ago' : Math.round(g.fixAge/60) + ' min ago');
-    $('approxCard').style.display = (!g.fine && g.coarse) ? 'block' : 'none';
+    paintApprox(g);
     $('diagLines').innerHTML = [
       ['Recording',        yes(g.recording, 'on', 'off')],
       ['Location access',  g.fine ? '<span class="ok">precise</span>'
@@ -2096,6 +2367,7 @@
       busyUntil = Date.now() + 1500;
       say('place renamed: ' + val);
       A.setPlaceName(node.dataset.lat, node.dataset.lon, val);
+      paintFavs();
       editingKey = null;
       setTimeout(() => { busyUntil = 0; refresh(true); }, 350);
       return;
@@ -2107,11 +2379,12 @@
       busyUntil = Date.now() + 1500;
       say('place renamed: ' + val);
       A.setPlaceName(node.dataset.lat, node.dataset.lon, val);
+      paintFavs();
       editingKey = null;
       setTimeout(() => { busyUntil = 0; refresh(true); }, 350);
       return;
     }
-    if (!e.target.closest('.name')) return;
+    if (!e.target.closest('.name, .editBtn')) return;
 
     if (editingKey != null && editingKey !== node.dataset.start) closeEditor(true);
     editingKey = node.dataset.start;
@@ -2175,7 +2448,7 @@
   let busyUntil = 0;      // während einer Handkorrektur nicht neu aufbauen
 
   function refresh(force) {
-    if (!A) { render(demo()); return; }
+    if (!A) { if (force || drawn === null) show(true); return; }
     if (editingKey != null && !force) return;   // offenes Namensfeld nicht wegzeichnen
     if (!force) {
       if (Date.now() < busyUntil) return;
@@ -2188,16 +2461,27 @@
       const today = new Date().toISOString().slice(0, 10);
       if (currentDate && currentDate !== today) return;
     }
-    if (currentDate) {
-      render(read('day', currentDate));
-    } else {
-      render(read('today'));
+    show(!!force);
+  }
+
+  let drawn = null;   // what is on screen: calendar day, chosen date and raw answer
+
+  /** Reads the chosen day and redraws only if something changed or `force` is set. */
+  function show(force) {
+    const d = currentDate ? read('day', currentDate) : read('today');
+    // The calendar day is part of it: "today" turns into "yesterday" at midnight.
+    const sig = new Date().toDateString() + '|' + currentDate + '|' + lastRaw;
+    if (!force && sig === drawn) {
+      if (settingsOpen()) renderDiag();
+      return;
     }
+    render(d, force || drawn === null);
+    drawn = sig;
   }
 
   function loadDate(iso) {
     currentDate = iso;
-    render(read('day', iso));
+    show(false);
   }
 
   function prevDay() {
@@ -2335,6 +2619,18 @@
       report();
     }, true);
     report();
+    // The map's position, so Android never starts a pull on it.
+    const mapRect = () => {
+      const cv = document.getElementById('map');
+      if (!cv || !A || !A.setMapRect) return;
+      const r = cv.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
+      try { A.setMapRect(r.left / w, r.top / h, r.right / w, r.bottom / h); } catch (e) { }
+    };
+    document.addEventListener('scroll', mapRect, {capture: true, passive: true});
+    window.addEventListener('resize', mapRect);
+    document.addEventListener('touchend', mapRect, {passive: true});
+    setInterval(mapRect, 500);
+    mapRect();
     // Auch ohne Scrollereignis nachschreiben: Schliessen einer Schicht oder das
     // Verstecken laeuft ohne eigenes Scroll-Event, sonst bleibe die Sperre haengen.
     setInterval(report, 1500);
@@ -2519,7 +2815,7 @@
       const dur = Math.round((((it.end || 0) - (it.start || 0)) / 60000));
       const info = isTrip ? (Math.round(it.dist || 0) + ' m · ' + dur + ' min') : (dur + ' min');
       const steps = (it.steps >= 0) ? ' · ' + it.steps + ' steps' : '';
-      html += '<div class="calRow"><b>' + label + '</b><span>' + info + steps + '</span></div>';
+      html += '<div class="calRow"><b>' + esc(label) + '</b><span>' + info + steps + '</span></div>';
     }
     detail.innerHTML = html;
     // Das Detail sitzt unter dem Kalender; auf kleinen Displays einen Tick scrollen.

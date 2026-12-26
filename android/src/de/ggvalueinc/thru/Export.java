@@ -28,10 +28,11 @@ public class Export {
 
     /** Zeitraum: von {@code fromDate} (yyyy-MM-dd) über {@code days} Tage. */
     public static String range(Db db, String format, String fromDate, int days) {
+        // fromDate ist der letzte Tag des Zeitraums: "7 Tage" = sechs Tage davor plus dieser Tag.
         long[] span = span(fromDate);
-        long to = span[1];
-        for (int i = 1; i < Math.max(1, days); i++) to = Days.next(to);
-        return build(db, format, span[0], to);
+        long from = span[0];
+        for (int i = 1; i < Math.max(1, days); i++) from = Days.prev(from);
+        return build(db, format, from, span[1]);
     }
 
     /** Dateiname für einen Export; Datum und Spanne bleiben im Namen lesbar. */

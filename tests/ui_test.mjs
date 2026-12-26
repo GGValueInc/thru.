@@ -96,9 +96,11 @@ await page.evaluate(() => {
 const nodes = await page.locator('#chain .node').count();
 check('Kette gezeichnet', nodes >= 3, nodes + ' Orte');
 
-// 2) Stern beim gesicherten Ort ist gelb markiert
-const stars = await page.locator('#chain .favStar.on').count();
-check('gesicherte Orte haben gelben Stern', stars === 2, stars + ' Sterne aktiv');
+// 2) Jede Zeile hat die Aktionsleiste, Lesezeichen gibt es nicht mehr
+const bars = await page.locator('#chain .rowActs').count();
+const rows = await page.locator('#chain .node, #chain .link').count();
+const stars = await page.locator('.favStar').count();
+check('Aktionsleiste je Zeile, keine Sterne', bars === rows && stars === 0, `${bars}/${rows} Leisten, ${stars} Sterne`);
 
 // 3) Profil: aktiver Knopf ist markiert (Einstellungen direkt öffnen — der Knopf
 //    im Kopf hat nach dem Kopfzeilen-Umbau einen anderen Namen)
@@ -133,6 +135,7 @@ const linking = await page.evaluate(() => document.body.classList.contains('link
 const hint = await page.locator('#linkHint').textContent();
 check('Verknüpfungsmodus sichtbar', linking && hint.includes('tap'), hint.slice(0, 60));
 await legLinks.nth(1).click();
+await page.waitForTimeout(300);
 await page.waitForTimeout(150);
 c = await page.evaluate(() => window.__calls);
 const linked = c.filter(x => x[0] === 'linkLegs');
@@ -146,17 +149,16 @@ const stopCount = await stopLinks.count();
 await stopLinks.nth(0).click();                    // Penny (erster Ort)
 await page.waitForTimeout(120);
 await stopLinks.nth(stopCount - 1).click();        // letzter Ort: Unknown place
+await page.waitForTimeout(300);
 await page.waitForTimeout(150);
 c = await page.evaluate(() => window.__calls);
 const named = c.filter(x => x[0] === 'setPlaceName');
 check('Ortsverknüpfung setzt den Namen', named.length === 1 && named[0][3] === 'Penny', JSON.stringify(named));
 
-// 8) Stern legt einen Favoriten an
-await page.evaluate(() => { window.__calls.length = 0; });
-await page.locator('#chain .favStar').first().click();
+// 8) Stift am Ort öffnet den Namenseditor
+await page.locator('#chain .node .editBtn').first().click();
 await page.waitForTimeout(120);
-c = await page.evaluate(() => window.__calls);
-check('Stern legt Favorit an', c.some(x => x[0] === 'addFavorite'));
+check('Stift öffnet Namenseditor', await page.locator('#chain .node .editrow').first().isVisible());
 
 await browser.close();
 

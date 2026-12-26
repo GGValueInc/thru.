@@ -30,6 +30,7 @@ public class SQLiteDatabase {
     private static class Row {
         final String pack, tile, pts;
         final int cls, seq;
+        long tx, ty;
         Row(String pack, String tile, int cls, String pts, int seq) {
             this.pack = pack; this.tile = tile; this.cls = cls; this.pts = pts; this.seq = seq;
         }
@@ -38,6 +39,7 @@ public class SQLiteDatabase {
     private static class Store {
         final List<Row> roads = new ArrayList<>();
         final Map<String, Integer> packs = new HashMap<>();
+        final Map<String, Integer> schemas = new HashMap<>();
         int seq;
     }
 
@@ -79,11 +81,29 @@ public class SQLiteDatabase {
         if (upper.startsWith("INSERT OR REPLACE INTO PACKS")) {
             if (args != null && args.length >= 2) {
                 store.packs.put(String.valueOf(args[0]), ((Number) args[1]).intValue());
+                if (args.length >= 4) {
+                    store.schemas.put(String.valueOf(args[0]), ((Number) args[3]).intValue());
+                }
             }
             return;
         }
         if (upper.startsWith("INSERT")) return;
         throw new IllegalArgumentException("unsupported execSQL: " + s);
+    }
+
+    public SQLiteStatement compileStatement(String sql) {
+        if (!sql.startsWith("INSERT INTO roads(pack,tile,cls,pts,tx,ty) VALUES(?")) {
+            throw new IllegalArgumentException("unsupported statement: " + sql);
+        }
+        return new SQLiteStatement(this);
+    }
+
+    long insertRoad(String pack, String tile, int cls, String pts, long tx, long ty) {
+        Row row = new Row(pack, tile, cls, pts, store.seq++);
+        row.tx = tx;
+        row.ty = ty;
+        store.roads.add(row);
+        return store.seq;
     }
 
     public int delete(String table, String where, String[] args) {
@@ -106,10 +126,18 @@ public class SQLiteDatabase {
             boolean withTile = upper.startsWith("SELECT TILE");
             String pack = args[0];
             Set<String> tiles = new HashSet<>();
+            boolean range = upper.contains("TX BETWEEN");
             for (int i = 1; i < args.length; i++) tiles.add(args[i]);
             List<Row> hits = new ArrayList<>();
             for (Row r : store.roads) {
-                if (r.pack.equals(pack) && tiles.contains(r.tile)) hits.add(r);
+                if (!r.pack.equals(pack)) continue;
+                if (range) {
+                    if (r.tx >= Long.parseLong(args[1]) && r.tx <= Long.parseLong(args[2])
+                            && r.ty >= Long.parseLong(args[3]) && r.ty <= Long.parseLong(args[4])
+                            && (!upper.contains("CLS IN (0,1)") || r.cls <= 1)) hits.add(r);
+                } else if (tiles.contains(r.tile)) {
+                    hits.add(r);
+                }
             }
             // Reihenfolge des echten Index (pack,tile) nachbilden: ohne das wäre der
             // LIMIT-Fehler auf dem Host unsichtbar.
@@ -128,6 +156,12 @@ public class SQLiteDatabase {
                 out.add(withTile ? new Object[]{r.tile, r.cls, r.pts}
                                  : new Object[]{r.cls, r.pts});
             }
+            return new FakeCursor(out);
+        }
+        if (upper.startsWith("SELECT ROADS, IFNULL(SCHEMA,0) FROM PACKS")) {
+            List<Object[]> out = new ArrayList<>();
+            Integer n = store.packs.get(args[0]);
+            if (n != null) out.add(new Object[]{n, store.schemas.getOrDefault(args[0], 0)});
             return new FakeCursor(out);
         }
         if (upper.startsWith("SELECT ROADS FROM PACKS")) {

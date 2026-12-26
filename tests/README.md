@@ -12,8 +12,8 @@ The bridge contracts between the UI layer and Android live in
 
 `node tests/ui_test.mjs` loads the real `android/assets/app.html` in Chromium and
 replays the 17 Dec day chain against a rebuilt Android bridge (`window.Android`):
-chain drawing, yellow stars, profile marker, profile switching, export with
-format and range, linking two legs, place linking, adding a favorite.
+chain drawing, action bar per row, profile marker, profile switching, export with
+format and range, linking two legs, place linking, name editor via the pencil.
 
 `node tests/calendar_probe.mjs` checks the calendar sheet (state of 24 Dec):
 14 state assertions per viewport in three sizes — month grid instead of a day
@@ -27,6 +27,48 @@ content never overflows the document (360/393/412/480/600 px).
 the sheet opens on top of and instead of the settings sheet, the category
 dropdown (Bug/Feature/Other) reaches the bridge as the second argument, empty
 note hint, Send shows the result line and closes, Cancel keeps the draft.
+
+`node tests/journal_probe.mjs` checks the journal surface against a mocked
+bridge at two widths: plus button, choice and recording sheet, media list, delete
+confirmation. Camera and microphone need a device.
+
+`node tests/journal_import_probe.mjs` checks attaching existing files: the two
+extra menu entries, the target row on an earlier day and the visible capture
+time. The system pickers need a device.
+
+`node tests/saved_places_probe.mjs` checks "Places I care about" in Settings:
+typed coordinates, last-position fallback, rejected input, list and delete.
+
+`node tests/places_source_probe.mjs` checks that the saved places list shows only
+form entries, that names given on day rows stay at the stay, and the old-table
+fallback (same Java harness and JDK as below).
+
+`node tests/place_name_unified_probe.mjs` checks that the pencil and the saved
+places list share one table, including the takeover of old names. Its bridge
+runs the real `OwnPlaces.java` through `tests/java/PlaceHarness.java`, so it
+needs the JDK (`JAVA_HOME` or `PATH`).
+
+`node tests/row_actions_probe.mjs` checks the row action bar at 360 and 393 px:
+second line below the text, flush right, 44 px targets, no horizontal overflow.
+
+`node tests/gap_link_probe.mjs` checks the link symbol on "no GPS" rows and the
+calls for gap + gap and gap + leg. The merge itself is covered by `LinkTest`.
+
+`node tests/visual_probe.mjs` checks the place cards (lighter than the day card,
+text and icon contrast) and that movement lines end 12 px short of the place
+markers, at 360, 393 and 320 px, also with the name editor and in linking mode.
+
+`node tests/escaping_probe.mjs` feeds place names with quotes, apostrophes, angle
+brackets and entities through rows, linking, the name editor, suggestions, the
+calendar day view and the saved places list.
+
+`node tests/escape_catalog_probe.mjs` feeds ids, names and sizes with quotes and
+script tags through the package list and the download list.
+
+`node tests/perf_probe.mjs` counts redraws on unchanged refreshes and map paints
+per burst of input, and checks in the source that the day build creates no extra
+`Db` objects. `tests/java/TilesTest.java` (run from the repository root) builds
+and reads the road index and checks refused package ids.
 
 `node tests/shapes_audit.mjs` compares state colors and shapes against the
 design standards; `node tests/gap_row.mjs` checks day rows that contain radio
@@ -48,8 +90,12 @@ device can appear to do nothing.
 |---|---|
 | `tests/java/LinkTest.java` | `StopLinks.apply` and `LegLinks.apply` merging at the computer (packaged: run as `de.ggvalueinc.thru.LinkTest`) |
 | `tests/java/SegGapTest.java` | the day distance stays correct across bridged radio gaps (1998 m bridged, nothing discarded) |
+| `tests/java/PlacesSourceTest.java` | listed (manual) versus unlisted (auto) places, old-table fallback, classification of old rows |
 | `tests/java/PlacesTest.java` | place matching from the package catalog (stay duration, points per place) |
 | `tests/java/ProfilesTest.java` | movement-mode classification with tuned expectations (drive/cycle/unclear, confidences) |
+| `tests/java/FixFilterTest.java` | a resting phone draws no route; walk, drive, network-only ride and stay duration survive the filter |
+| `tests/java/JournalTest.java` | journal folders, file names and media matching (packaged: run as `de.ggvalueinc.thru.JournalTest`) |
+| `tests/java/JournalImportTest.java` | imported files: names without overwriting, copy, EXIF time and fallbacks, target row, nothing left after a failure (packaged: run as `de.ggvalueinc.thru.JournalImportTest`) |
 | `tests/java/LogInitTest.java` | `Log.init` writes into the app files dir (packaged; uses the android stubs) |
 
 Compile and run pattern (all of them):

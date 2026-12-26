@@ -64,8 +64,8 @@ The groups are the intended target responsibilities (direction of 24 Dec). "Call
 | Caller | Method | Return |
 |---|---|---|
 | direct | `suggest(lat, lon)` | suggestion array, own names plus package places within a 300 m radius, sorted by distance |
-| direct | `setPlaceName(lat, lon, name)` | `"ok"` or `"bad"`; an empty name reverts the naming |
-| direct | `favoritesJson()` | array of favorite places with 7-day statistics, `[]` without favorites |
+| direct | `setPlaceName(lat, lon, name)` | `"ok"` or `"bad"`; names the place covering the point or creates an unlisted one (source `auto`, radius 80 m); an empty name leaves that entry unnamed |
+| direct | `favoritesJson()` | array of the manually added places (source `manual`) with 7-day statistics, `[]` if there are none |
 | direct | `addFavorite(name, lat, lon, radius)` | ID as text |
 | direct | `delFavorite(id)` | void |
 | — | `setLabel(start, end, kind, verdict, note, lat, lon)` | set/clear a training marker (empty verdict clears; test phase only) |
@@ -85,7 +85,7 @@ The groups are the intended target responsibilities (direction of 24 Dec). "Call
 | — | `tilesState()` | `"building:<id>"` or `"idle"` |
 | direct | `deletePack(id)` | `"ok"`, `"no"`, `"builtin"` (built-in packages are not deletable) |
 | direct | `refreshCatalog()` | `"started"` or `"noserver"` |
-| direct | `downloadPack(id)` | `"ok"` or `"noserver"` |
+| direct | `downloadPack(id)` | `"ok"`, `"noserver"` or `"badid"` (id outside `[a-zA-Z0-9_-]+`; `prepareTiles` answers the same) |
 | polled | `downloadState()` | state JSON of the `Fetcher` |
 
 ### Export and import (8)
@@ -105,6 +105,17 @@ The groups are the intended target responsibilities (direction of 24 Dec). "Call
 |---|---|---|
 | direct | `getProfile()` / `setProfile(name)` | profile JSON or void (`sparsam`, `normal`, `genau`) |
 
+### Journal import (`window.Journal`, 2)
+
+A second object next to `window.Android`, implemented in `Journal.java`. `target` is the JSON of the tapped row (`{type,start,end,lat,lon}`).
+
+| Caller | Method | Return |
+|---|---|---|
+| plus menu | `pickPhotos(target)` | void (opens the system picker for `image/*`, several files allowed) |
+| plus menu | `pickAudio(target)` | void (opens the system picker for audio files, several files allowed) |
+
+The result arrives through `window.__journal(event, message)`: `busy` while copying, `saved` when at least one file was added, `error` when none was. A cancelled picker sends nothing.
+
 ## Error conventions today
 
 Three patterns are in play and stay unchanged. First, the access loader's error object: when the call or the JSON parsing fails, `read()` returns the empty day scaffold with `date: "—"` and the error text in the `error` field, and `say(...)` additionally writes a log line (`note`). Second, short state strings (`"ok"`, `"bad"`, `"badrange"`, `"noserver"`, `"unavailable"`, `"noactivity"`, `"missing"`, `"builtin"`) that the UI compares character by character. Third, hand-built JSON in Java strings: note when taking over `syncProgress` and `home` — messages there pass through `replace("\"", "'")` before being interpolated — so the construction is fragile (quotation marks, numbers without type checks). For a move, the format counts as the contract; a cleaner JSON builder can be offered by a later step as long as the shape stays identical.
@@ -117,7 +128,8 @@ These probes run on the build host without a device (prerequisites: `npm install
 
 | Probe | Covers |
 |---|---|
-| `tests/ui_test.mjs` | 17 Dec day chain with a stub bridge: drawing, stars, profile switch, export with format/range, linking, favorite |
+| `tests/ui_test.mjs` | 17 Dec day chain with a stub bridge: drawing, action bar, profile switch, export with format/range, linking, name editor |
+| `tests/saved_places_probe.mjs` | saved places in Settings: typed entry, list, delete at three widths |
 | `tests/calendar_probe.mjs` | calendar sheet (new 24 Dec): 14 state assertions × 3 viewports, selection, TODAY jump, heat colors |
 | `tests/layout_sizes.mjs` | overflow freedom in five viewport sizes |
 | `tests/shapes_audit.mjs` | state colors/shapes against the design standards |
