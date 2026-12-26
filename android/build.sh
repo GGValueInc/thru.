@@ -3,8 +3,8 @@
 # pass before it is handed out. Settings live in build.gradle; versions live here.
 set -euo pipefail
 
-VERSION_CODE=124
-VERSION_NAME="0.28.17"
+VERSION_CODE=125
+VERSION_NAME="0.28.18"
 
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE_DIR"
