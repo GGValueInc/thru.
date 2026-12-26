@@ -65,8 +65,12 @@ calendar day view and the saved places list.
 `node tests/escape_catalog_probe.mjs` feeds ids, names and sizes with quotes and
 script tags through the package list and the download list.
 
-`node tests/perf_probe.mjs` counts redraws on unchanged refreshes and map paints
-per burst of input, and checks in the source that the day build creates no extra
+`node tests/map_probe.mjs` checks the page side of the native map: data and camera calls
+over the bridge, the transparent hole, and who gets the touches. MapLibre itself and the
+gestures need a device.
+
+`node tests/perf_probe.mjs` counts redraws and map updates on unchanged refreshes
+and checks in the source that the day build creates no extra
 `Db` objects. `tests/java/TilesTest.java` (run from the repository root) builds
 and reads the road index and checks refused package ids.
 

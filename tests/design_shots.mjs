@@ -29,7 +29,6 @@ window.Android = new Proxy({
   day: () => JSON.stringify(__day), today: () => JSON.stringify(__day), days: () => '[]',
   packs: () => JSON.stringify([{ id: 'vilsbiburg', name: 'Vilsbiburg', level: 'city', size: 129578, builtin: true, bbox: [48.395,12.275,48.505,12.44] }]),
   packTiles: () => '0',
-  packData: () => JSON.stringify({ name: 'Vilsbiburg', bbox: [48.395,12.275,48.505,12.44], roads: [[2, [[48.45,12.35],[48.46,12.36]]],[1,[[48.44,12.33],[48.47,12.38]]]] }),
   setupState: () => JSON.stringify({ done: true, notif: true, loc: true, bg: true, act: true }),
   setupDone: () => 'ok', running: () => true, getProfile: () => 'normal', setProfile: () => {},
   favoritesJson: () => JSON.stringify([{ id: '1', name: 'Home', radius: 120, visits: 16, seconds: 71880 }]),

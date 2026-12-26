@@ -34,8 +34,8 @@ from Health Connect; the spinner runs until the import answers.
   security policy to the configured map package server only; every other
   connection must use TLS.
 - No cloud, no telemetry, no analytics, no crash reporting.
-- No Google Play Services and no Google Maps; the map is drawn from the package's own
-  street data.
+- No Google Play Services and no Google Maps; the map is drawn on the phone (MapLibre) from
+  bundled OpenStreetMap data and the map packages.
 - Health Connect is Google code, but it is a local aggregator on the device: the user
   decides, and the data stays in the app's own database.
 
@@ -48,19 +48,24 @@ source, and the app shows "© OpenStreetMap" on the map.
 
 ## Build
 
-The build script runs `javac`, `d8`, `aapt2`, `zipalign` and `apksigner`
-directly, which keeps the APK small and the toolchain transparent.
+The app is built with Gradle 8.7 (Android Gradle Plugin 8.5.2); `build.sh` runs it and then
+checks the APK (no Play Services, signature, manifest summary).
 
 ```bash
 cd android
 bash build.sh          # writes deploy/<name>-v<version>.apk
 ```
 
+The map is drawn by MapLibre Native 11.13.5 (arm64-v8a only) from
+`android/map-assets/map/vilsbiburg.pmtiles`, a Protomaps basemap extract (build 20261225,
+bbox 12.275,48.395,12.44,48.505, © OpenStreetMap, ODbL) made with `pmtiles extract` from
+go-pmtiles. Outside the extract it shows the roads of the installed map packages.
+
 Requirements:
 
 - JDK 17
-- Android SDK platform 34 (`android.jar`) and build-tools with `aapt2`, `d8`, `zipalign`,
-  `apksigner`
+- Gradle 8.7 (`GRADLE`, default `$HOME/opt/gradle-8.7/bin/gradle`)
+- Android SDK platform 34 and build-tools 34.0.0
 - The toolchain paths resolve from the environment: set `ANDROID_SDK` and `JDK`,
   or keep the defaults under `$HOME/opt`. Nothing in `build.sh` points at someone
   else's machine.
@@ -69,11 +74,9 @@ Requirements:
 - Node.js with an npm install for the UI tests: run `npm ci` once to get the
   pinned toolchain (`playwright-core` sits in devDependencies).
 
-Third-party build inputs: the pull-to-sync container uses `SwipeRefreshLayout`
-plus its core dependencies from AndroidX (`android.libs/` — small prebuilt jars and
-one AAR from the Google Maven repository, all under the Apache License 2.0).
-The build script links their resources and writes their `R` class, so no
-resource conflicts stay hidden behind a toolchain.
+Third-party build inputs come from Maven: MapLibre Native (BSD 2-Clause) with its
+dependencies, and AndroidX (Apache License 2.0). `SwipeRefreshLayout` is vendored under
+`android/src/androidx/`.
 
 ## Versioning
 

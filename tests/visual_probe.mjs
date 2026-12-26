@@ -27,7 +27,7 @@ const day = { date: '2026-12-17', running: true, bg: true, points: 700, segments
   path: [[48.6, 12.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };
 const mock = `window.__day = ${JSON.stringify(day)};
 window.Android = new Proxy({ day: () => JSON.stringify(__day), today: () => JSON.stringify(__day),
-  days: () => '[]', packs: () => '[]', packTiles: () => '0', packData: () => null,
+  days: () => '[]', packs: () => '[]', packTiles: () => '0',
   setupState: () => JSON.stringify({ done: true, notif: true, loc: true, bg: true, act: true }),
   running: () => true, getProfile: () => 'normal', monthSummary: () => '{}', diag: () => '{}',
   stepsState: () => 'ok', lastPoint: () => '{}',
@@ -99,17 +99,24 @@ for (const [width, height] of [[360, 640], [393, 852], [320, 640]]) {
     check(state + ': line on the marker axis', ends.every(e => e.axis <= 1), 'max ' + Math.max(...ends.map(e => e.axis)));
     check(state + ': free day ends and leg-to-leg joints unchanged',
       rows[0].freeTop === 0 && rows[rows.length - 1].freeBottom === 0 && rows[2].freeBottom === 0 && rows[3].freeTop === 0);
+    // The overview shows symbols only; the audio chips are measured inside the overlay.
+    const chipH = [];
+    const audioIcons = page.locator('#chain .mediaIcon[data-kind="audio"]');
+    for (let k = 0; k < await audioIcons.count(); k++) {
+      await audioIcons.nth(k).click();
+      chipH.push(...(await page.locator('#mediaOverlayList .mPlay').evaluateAll(els => els.map(b => Math.round(b.getBoundingClientRect().height)))));
+      await page.locator('#mediaOverlayClose').click();
+    }
     const fit = await page.evaluate(() => {
       const box = document.getElementById('chain').getBoundingClientRect();
       return {
         inside: [...document.querySelectorAll('#chain > .node')].every(n => {
           const r = n.getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5; }),
-        chips: [...document.querySelectorAll('#chain .mPlay')].map(b => Math.round(b.getBoundingClientRect().height)),
       };
     });
     check(state + ': place cards stay inside the day card', fit.inside);
     // 320 px is too narrow for the chip on one line; 360 px and up must manage it.
-    if (width >= 360) check(state + ': audio chip on one line', fit.chips.length === 2 && fit.chips.every(h => h <= 41), String(fit.chips));
+    if (width >= 360) check(state + ': audio chip on one line', chipH.length >= 1 && chipH.every(h => h <= 41), String(chipH));
     const o = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     check(state + ': no horizontal overflow', o <= 0, String(o));
     if (process.env.SHOTS) await page.locator('#chain').screenshot({ path: `${process.env.SHOTS}/visual-${state}-${width}.png` });

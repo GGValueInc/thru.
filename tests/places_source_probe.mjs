@@ -43,7 +43,7 @@ const day = () => JSON.stringify({ date: '2026-12-17', running: true, bg: true, 
   }),
   path: [], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null });
 window.Android = new Proxy({
-  day, today: day, days: () => '[]', packs: () => '[]', packTiles: () => '0', packData: () => null,
+  day, today: day, days: () => '[]', packs: () => '[]', packTiles: () => '0',
   setupState: () => JSON.stringify({ done: true, notif: true, loc: true, bg: true, act: true }),
   running: () => true, getProfile: () => 'normal', suggest: () => '[]', monthSummary: () => '{}',
   diag: () => '{}', calMonth: () => '{}', stepsState: () => 'ok', pointCount: () => 100,

@@ -1,5 +1,5 @@
-// Work done by the page and the day build: redraws on unchanged refreshes, map paints
-// per burst of input, and database objects per day build (counted in the source).
+// Work done by the page and the day build: redraws and map updates on unchanged refreshes,
+// and database objects per day build (counted in the source).
 //
 //   node tests/perf_probe.mjs
 //   APP=<app.html> SRC=<java package dir> REPORT_ONLY=1 node tests/perf_probe.mjs   (other copy)
@@ -19,7 +19,7 @@ const check = (name, ok, value) => {
   console.log(`${process.env.REPORT_ONLY ? 'INFO' : ok ? 'PASS' : 'FAIL'}  ${name}: ${value}`);
 };
 
-// Artificial day: 200 rows, 4000 path points, 40000 roads, 5 packages.
+// Artificial day: 200 rows, 4000 path points, 5 packages.
 const T0 = new Date(); T0.setHours(0, 0, 0, 0);
 const chain = Array.from({ length: 200 }, (_, i) => ({
   stop: i % 2 ? 0 : 1, name: 'Place ' + i, conf: 1, kind: 'shop', mode: 'walk', dist: 120,
@@ -31,17 +31,8 @@ const day = { date: '2026-12-25', running: true, bg: true, points: 4000, segment
   totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };
 
 const mock = `window.__day = ${JSON.stringify(day)};
-window.__n = { today: 0, packs: 0, diag: 0, paint: 0 };
+window.__n = { today: 0, packs: 0, diag: 0, mapData: 0 };
 window.__packs = Array.from({ length: 5 }, (_, i) => ({ id: 'p' + i, name: 'Area ' + i, level: 'city', size: 1000 }));
-window.MAPDATA = { name: 'Test', bbox: [48.0, 11.8, 49.2, 12.8], roads: Array.from({ length: 40000 }, (_, i) => {
-  const la = 48.0 + (i % 200) * 0.006, lo = 11.8 + Math.floor(i / 200) * 0.005;
-  return [i % 3, Array.from({ length: 8 }, (_, k) => [la + k * 2e-4, lo + k * 3e-4])];
-}) };
-const clear = CanvasRenderingContext2D.prototype.clearRect;
-CanvasRenderingContext2D.prototype.clearRect = function (...a) {
-  if (this.canvas.id === 'map') window.__n.paint++;
-  return clear.apply(this, a);
-};
 window.Android = new Proxy({
   today: () => { __n.today++; return JSON.stringify(__day); },
   day: () => JSON.stringify(__day),
@@ -51,7 +42,7 @@ window.Android = new Proxy({
   running: () => true,
   setupState: () => JSON.stringify({ done: true, notif: true, loc: true, bg: true, act: true }),
   monthSummary: () => '{"days":[],"km":0,"active":0}',
-  favoritesJson: () => '[]', packTiles: () => '0',
+  favoritesJson: () => '[]', packTiles: () => '0', mapData: () => { __n.mapData++; },
 }, { get: (t, k) => (k in t ? t[k] : (() => '')) });`;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || chromium.executablePath() });
@@ -84,7 +75,7 @@ check('chain redraws on 10 unchanged ticks', s.chain === 0, s.chain);
 check('package list redraws on 10 unchanged ticks', s.packList === 0, s.packList);
 check('diag calls with Settings closed', s.diag === 0, s.diag);
 check('packs() calls', s.packs === 0, s.packs);
-check('map paints on 10 unchanged ticks', s.paint === 0, s.paint);
+check('map updates on 10 unchanged ticks', s.mapData === 0, s.mapData);
 
 await page.evaluate(() => { __day.points++; __day.chain[0].name = 'Renamed'; });
 await page.clock.runFor(4000);
@@ -102,36 +93,7 @@ await page.evaluate(() => { document.getElementById('settings').hidden = true; f
 s = await state();
 check('package added outside the app shows on resume', s.packList === 1, s.packList);
 
-// A burst of 20 wheel events within one frame.
-const burst = () => page.evaluate(() => {
-  __n.paint = 0;
-  const cv = document.getElementById('map');
-  for (let i = 0; i < 20; i++) cv.dispatchEvent(new WheelEvent('wheel', { deltaY: i % 2 ? 100 : -100, clientX: 100, clientY: 100, cancelable: true }));
-});
-await burst();
-await page.clock.runFor(50);
-s = await state();
-check('map paints for 20 wheel events', s.paint === 1, s.paint);
 await browser.close();
-
-// Time of one paint: without the fake clock, with a frame request that runs at once.
-const b2 = await chromium.launch({ executablePath: process.env.CHROME_PATH || chromium.executablePath() });
-const p2 = await b2.newPage({ viewport: { width: 393, height: 852 } });
-await p2.addInitScript(mock + 'window.requestAnimationFrame = f => { f(performance.now()); return 0; };');
-await p2.goto('file://' + app);
-await p2.waitForTimeout(1000);
-const ms = await p2.evaluate(() => {
-  const cv = document.getElementById('map'), t = [];
-  for (let i = 0; i < 31; i++) {
-    const a = performance.now();
-    cv.dispatchEvent(new WheelEvent('wheel', { deltaY: i % 2 ? 100 : -100, clientX: 100, clientY: 100, cancelable: true }));
-    cv.getContext('2d').getImageData(0, 0, 1, 1);
-    t.push(performance.now() - a);
-  }
-  return t.sort((x, y) => x - y)[15];
-});
-console.log(`INFO  one map paint, 40000 roads, median of 31: ${ms.toFixed(1)} ms`);
-await b2.close();
 
 // Database objects: source count, not a runtime measurement (Bridge needs Android to run).
 const java = readFileSync(path.join(src, 'Bridge.java'), 'utf8');

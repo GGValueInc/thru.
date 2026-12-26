@@ -224,20 +224,54 @@ public class Journal {
         });
     }
 
+    /** A written note for the same place or movement as the picked entry. Text only, no file. */
+    @JavascriptInterface
+    public void addNote(String target, String text) {
+        act.runOnUiThread(() -> {
+            try {
+                String clean = text == null ? "" : text.trim();
+                if (clean.isEmpty()) { emit("error", "The note is empty."); return; }
+                JournalPaths.Row r = row(new JSONObject(target));
+                long now = System.currentTimeMillis();
+                // The note is also a plain text file, so it can be read or backed up on its own.
+                File f = newFile(r, JournalPaths.NOTE, now);
+                try (java.io.OutputStreamWriter w = new java.io.OutputStreamWriter(
+                        new java.io.FileOutputStream(f), java.nio.charset.StandardCharsets.UTF_8)) {
+                    w.write(clean);
+                }
+                JournalPaths.Media m = JournalPaths.owner(db.all(), r);
+                m.kind = JournalPaths.NOTE;
+                m.text = clean;
+                m.created = now;
+                m.path = f.getPath().substring(act.getFilesDir().getPath().length() + 1);
+                db.add(m);
+                Log.w("JOURNAL", "saved note · " + db.all().size() + " total");
+                emit("saved", "Note added");   // the page repaints on this
+            } catch (Exception e) {
+                Log.w("JOURNAL", "note failed: " + e.getClass().getSimpleName());
+                // Test variant only: the release keeps the plain message.
+                emit("error", DebugFlag.WEB
+                        ? "The note could not be saved: " + e
+                        : "The note could not be saved.");
+            }
+        });
+    }
+
     @JavascriptInterface
     public void remove(String id) {
         act.runOnUiThread(() -> {
             JournalPaths.Media m = find(id);
             if (m == null) return;
             if (m.id == playing) stopPlaying();
-            File f = file(m);
-            if (f.exists() && !f.delete()) {
+            // Notes have no file; photos and audio do.
+            File f = m.path == null ? null : file(m);
+            if (f != null && f.exists() && !f.delete()) {
                 emit("error", "Could not delete the file.");
                 return;
             }
             db.delete(m.id);
             // Drop empty folders: images or audio, then the owner folder.
-            File dir = f.getParentFile();
+            File dir = f == null ? null : f.getParentFile();
             if (dir != null && dir.delete()) dir.getParentFile().delete();
             Log.w("JOURNAL", "deleted · " + db.all().size() + " left");
             emit("changed", "");
@@ -525,7 +559,9 @@ public class Journal {
     private static JSONArray json(List<JournalPaths.Media> list) throws Exception {
         JSONArray a = new JSONArray();
         for (JournalPaths.Media m : list) {
-            a.put(new JSONObject().put("id", m.id).put("kind", m.kind).put("created", m.created));
+            JSONObject o = new JSONObject().put("id", m.id).put("kind", m.kind).put("created", m.created);
+            if (m.text != null) o.put("text", m.text);
+            a.put(o);
         }
         return a;
     }

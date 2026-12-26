@@ -25,6 +25,8 @@ android/debug.keystore
 *.apk
 *.idsig
 android/build/
+android/build-gradle/
+android/.gradle/
 packs_server.local
 android/assets/packs_server.txt
 android/assets/places_*.txt

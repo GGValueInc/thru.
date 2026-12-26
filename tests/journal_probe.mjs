@@ -33,6 +33,9 @@ window.Journal = {
   stopAudio: keep => { log('stop', keep); __secs = -1;
     __items[1] = [{ id: 2, kind: 'audio', created: ${T(9)} }]; __journal('stopped', 'Voice note added'); },
   image: () => pix, play: id => log('play', id),
+  // Answers later, like the app: the row is written on the UI thread.
+  addNote: (t, text) => { log('note', JSON.parse(t), text); setTimeout(() => {
+    __items[0] = [{ id: 3, kind: 'note', text, created: ${T(9)} }]; __journal('saved', 'Note added'); }, 50); },
   remove: id => { log('remove', id); __items = [[], []]; __journal('changed', ''); },
 };`;
 
@@ -59,9 +62,23 @@ for (const width of [360, 420]) {
     && await page.locator('#chain .link .plusBtn').count() === 1);
   await page.locator('#chain .node .plusBtn').click();
   const labels = await page.locator('#jBox button').allTextContents();
-  check('choice sheet', labels.join('|') === 'Record audio|Take photo|Photo from gallery|Audio file|Cancel', labels.join('|'));
+  check('choice sheet', labels.join('|') === 'Record audio|Take photo|Photo from gallery|Audio file|Write a note|Cancel', labels.join('|'));
   check('name editor stays closed', !(await page.locator('.editrow').isVisible()));
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/choice-${width}.png` });
+  await page.getByText('Write a note').click();
+  await page.getByText('Save note').click();
+  check('empty note is not sent', !(await calls()).some(x => x[0] === 'note'));
+  await page.locator('#jNoteText').fill('<b>Bread</b> & milk');
+  await page.getByText('Save note').click();
+  await page.waitForTimeout(150);
+  const n = (await calls()).find(x => x[0] === 'note');
+  check('note gets the stop', !!n && n[1].type === 'place' && n[1].start === T(8));
+  await page.locator('#chain .node .mediaIcon[data-kind="note"]').click();
+  check('note appears as plain text',
+    (await page.locator('#mediaOverlayList .mNoteText').allTextContents()).join() === '<b>Bread</b> & milk');
+  await page.locator('#mediaOverlayClose').click();
+  check('movements show no note icon', await page.locator('#chain .link .mediaIcon[data-kind="note"]').count() === 0);
+  await page.locator('#chain .node .plusBtn').click();
   await page.getByText('Take photo').click();
   let c = (await calls()).find(x => x[0] === 'photo');
   check('photo gets the stop', !!c && c[1].type === 'place' && c[1].lat === 48.6 && c[1].end === T(9));
@@ -73,22 +90,28 @@ for (const width of [360, 420]) {
   await page.mouse.click(5, 5);
   check('tap outside keeps recording', await page.locator('#jClock').isVisible());
   await page.getByText('Stop and save').click();
-  check('audio entry appears', await page.locator('#chain .link .mPlay').count() === 1);
-  await page.locator('#chain .link .mPlay').click();
+  check('audio icon appears', await page.locator('#chain .link .mediaIcon[data-kind="audio"]').count() === 1);
+  await page.locator('#chain .link .mediaIcon[data-kind="audio"]').click();
+  await page.locator('#mediaOverlayList .mPlay').click();
   check('play reaches the bridge', (await calls()).some(x => x[0] === 'play' && x[1] === '2'));
+  await page.locator('#mediaOverlayClose').click();
   await page.evaluate(t => { __items[0] = [{ id: 1, kind: 'image', created: t }]; __journal('saved', 'Photo added'); }, T(8));
-  check('photo preview appears', await page.locator('#chain .node .mThumb img').count() === 1);
+  check('photo icon appears', await page.locator('#chain .node .mediaIcon[data-kind="image"]').count() === 1);
+  await page.locator('#chain .node .mediaIcon[data-kind="image"]').click();
+  check('photo preview appears', await page.locator('#mediaOverlayList .mThumb img').count() === 1);
+  await page.locator('#mediaOverlayClose').click();
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check('no horizontal overflow', over <= 0, String(over));
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/media-${width}.png`, fullPage: true });
-  await page.locator('#chain .node .mThumb').click();
+  await page.locator('#chain .node .mediaIcon[data-kind="image"]').click();
+  await page.locator('#mediaOverlayList .mThumb').click();
   check('photo opens', await page.locator('#jBox img').isVisible());
   await page.getByText('Close', { exact: true }).click();
-  await page.locator('#chain .node .mDel').click();
+  await page.locator('#mediaOverlayList .mDel').click();
   check('delete asks first', !(await calls()).some(x => x[0] === 'remove'));
   await page.getByText('Keep', { exact: true }).click();
   check('keep does not delete', !(await calls()).some(x => x[0] === 'remove'));
-  await page.locator('#chain .node .mDel').click();
+  await page.locator('#mediaOverlayList .mDel').click();
   await page.locator('#jBox [data-act="confirm"]').click();
   check('confirm deletes', (await calls()).some(x => x[0] === 'remove' && x[1] === '1'));
   await page.close();

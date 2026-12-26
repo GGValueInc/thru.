@@ -73,11 +73,16 @@
   .row{display:flex; gap:16px; align-items:baseline; margin-top:10px; flex-wrap:wrap}
   .chip{font-size:13px; color:var(--sub); display:flex; align-items:center; gap:6px}
   .dot{width:9px; height:9px; border-radius:50%; display:inline-block; flex:none}
-  canvas{width:100%; height:250px; display:block; border-radius:12px; background:#11161D; touch-action:none}
+  /* The map is a native view below the page. #map is the hole it shows through, so
+     neither the page nor the map card may paint there; its shadow paints the card. */
+  html.native, html.native body{background:transparent}
+  .mapCard{overflow:hidden}
+  html.native .mapCard{background:transparent}
+  html.native #map{box-shadow:0 0 0 40px var(--card)}
+  #map{width:100%; height:250px; border-radius:12px}
+  html:not(.native) #map{background:#11161D; display:flex; align-items:center; justify-content:center}
+  html:not(.native) #map::after{content:"no map data"; color:#4C5663; font-size:13px}
   .mapmeta{display:flex; justify-content:space-between; font-size:10px; color:#4C5866; padding:6px 4px 0}
-  /* Ohne touch-action uebernimmt der Browser die Zwei-Finger-Geste zum Seitenzoom,
-     und die Karte bekommt sie nie zu sehen. */
-  #map{touch-action:none; -webkit-user-select:none; user-select:none}
   .mapZoom{position:absolute; right:14px; bottom:36px; display:flex; flex-direction:column; gap:4px; z-index:5}
   .mapZoom button{width:44px; height:44px; min-height:0; aspect-ratio:1/1; border-radius:50%;
                   background:rgba(30,38,48,0.9); color:#E8EDF2; border:1px solid #3A4654;
@@ -170,7 +175,7 @@
   #chain{display:flex; flex-direction:column; align-items:stretch; min-width:0}
   /* Row: circle or rail and text. The action bar has its own line below the text,
      editor and media follow under it. */
-  .node{display:grid; grid-template-columns:46px minmax(0,1fr);
+  .node{position:relative; display:grid; grid-template-columns:46px minmax(0,1fr);
         align-items:center; column-gap:8px; min-width:0; min-height:48px}
   .node .circ{width:46px; height:46px; border-radius:50%; flex:none; display:flex; align-items:center;
               justify-content:center; background:#101720; border:1.5px solid #2E3946; color:#A7B3C0}
@@ -305,6 +310,22 @@
   .media button.mThumb{padding:0; width:40px; height:40px; overflow:hidden; background:#232B36}
   .mThumb img{display:block; width:100%; height:100%; object-fit:cover}
   .mWhen{color:var(--sub); font-size:12px; padding:0 2px 0 4px; white-space:nowrap}
+  .mNote{display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; padding:4px 6px}
+  .mediaIcons{position:absolute; top:8px; right:8px; display:flex; gap:4px; z-index:1}
+  .mediaIcon{width:34px; height:34px; border:0; border-radius:50%; background:transparent; color:var(--txt); display:flex; align-items:center; justify-content:center; padding:0; cursor:pointer}
+  .mediaOverlayTitle{font-weight:600; font-size:15px; margin:0 0 10px}
+  /* Notes and audio are listed one under the other, each with its time; photos use .galaxy. */
+  #mediaOverlayList{display:flex; flex-direction:column; align-items:stretch; flex-wrap:nowrap; gap:8px; margin:0}
+  .galaxy{display:flex; flex-wrap:wrap; gap:12px; justify-content:center}
+  .galaxy .mItem{flex-direction:column; align-items:center; gap:2px}
+  .galaxy .mThumb{width:72px; height:72px; border-radius:50%; overflow:hidden; padding:0; border:0}
+  .galaxy .mThumb img{width:100%; height:100%; object-fit:cover}
+  .noteOverlay{position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; padding:20px; z-index:60}
+  .noteOverlay[hidden]{display:none}
+  .noteOverlayBox{position:relative; background:#1b2230; color:var(--txt); border-radius:12px; padding:40px 16px 16px; max-width:420px; width:100%; max-height:70vh; overflow:auto; box-sizing:border-box}
+  .noteOverlayX{position:absolute; top:6px; right:6px; width:36px; height:36px; border:0; background:transparent; color:inherit; font-size:26px; line-height:1; cursor:pointer}
+  .noteOverlayText{margin:0 0 12px; font-size:15px; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere}
+  .mNoteText{color:var(--txt); font-size:13px; line-height:1.35; white-space:pre-wrap; overflow-wrap:anywhere}
   /* Tight padding keeps "Audio · date time" on one line inside a place card at 360 px. */
   .media button.mPlay{padding:0 7px; white-space:nowrap}
   .media button.mPlay.on{background:var(--acc); color:#08210F}
@@ -327,7 +348,7 @@
   /* Im Verknuepfungsmodus bekommt jede Zeile etwas Luft, damit die gruenen Flaechen
      sich nicht beruehren. */
   body.linking .node .what, body.linking .link .what{outline:1px dashed #3E7A5A; outline-offset:2px; border-radius:8px}
-  body.linking .node, body.linking .link{margin-bottom:2px}
+  body.linking .node, body.linking .link{margin-bottom:5px}
   /* Erste Auswahl: gruen hinterlegt, mit Luft um den Text, damit der Kasten nicht am
      Inhalt klebt. Die gestrichelte Linie faellt hier weg — sie bleibt den Eintraegen
      vorbehalten, die man noch antippen kann, sonst wirkt die Liste unruhig. */
@@ -552,8 +573,8 @@
   </div>
 </div>
 
-<div class="card" style="padding:10px; position:relative">
-  <canvas id="map" width="1040" height="600"></canvas>
+<div class="card mapCard" style="padding:10px; position:relative">
+  <div id="map"></div>
   <div class="mapZoom">
     <button id="btnZoomIn" title="Zoom in">+</button>
     <button id="btnZoomOut" title="Zoom out">−</button>
@@ -570,6 +591,7 @@
 </div>
 
 <div id="jSheet" class="jSheet" hidden><div class="jBox" id="jBox"></div></div>
+<div id="mediaOverlay" class="noteOverlay" hidden><div class="noteOverlayBox" role="dialog" aria-labelledby="mediaOverlayTitle"><button id="mediaOverlayClose" class="noteOverlayX" type="button" aria-label="Close">&times;</button><div id="mediaOverlayTitle" class="mediaOverlayTitle"></div><div id="mediaOverlayList" class="media"></div></div></div>
 <div id="jToast" class="toast" role="status" hidden></div>
 
 
@@ -820,7 +842,10 @@
 
   function itemHtml(m, playing) {
     let main;
-    if (m.kind === 'image') {
+    if (m.kind === 'note') {
+      const safe = String(m.text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      main = `<div class="mNote"><span class="mWhen">${when(m.created)}</span><span class="mNoteText">${safe}</span></div>`;
+    } else if (m.kind === 'image') {
       if (!thumbs[m.id]) thumbs[m.id] = J.image(String(m.id), false);
       main = `<button class="mThumb" data-act="view" aria-label="Open photo ${when(m.created)}">`
         + (thumbs[m.id] ? `<img alt="" src="${thumbs[m.id]}">` : '?') + '</button>'
@@ -830,6 +855,33 @@
       main = `<button class="mPlay${on ? ' on' : ''}" data-act="play">${on ? '&#9632; Stop' : '&#9654; Audio'} · ${when(m.created)}</button>`;
     }
     return `<div class="mItem" data-id="${m.id}">${main}<button class="mDel" data-act="del" aria-label="Delete">&#10005;</button></div>`;
+  }
+
+  // Small symbols in the overview: one per kind that exists on an entry. A click opens the overlay.
+  const SVG = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const KIND_ICONS = [
+    ['note', 'Notes', SVG('<rect x="5" y="3" width="14" height="18" rx="2"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/>')],
+    ['image', 'Photos', SVG('<rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/>')],
+    ['audio', 'Audio', SVG('<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/>')]
+  ];
+  const rowItems = {};      // media of each row, by row index, from the last paint
+  let lastPlaying = -1;
+  let mediaOpen = null;     // { row, kind } while the overlay is shown
+
+  function renderMedia() {
+    if (!mediaOpen) return;
+    const items = (rowItems[mediaOpen.row] || []).filter(m => m.kind === mediaOpen.kind);
+    if (!items.length) { closeMedia(); return; }
+    const title = (KIND_ICONS.find(k => k[0] === mediaOpen.kind) || [])[1] || '';
+    const body = items.map(m => itemHtml(m, lastPlaying)).join('');
+    $('mediaOverlayTitle').textContent = title;
+    $('mediaOverlayList').innerHTML = mediaOpen.kind === 'image' ? `<div class="galaxy">${body}</div>` : body;
+    $('mediaOverlay').hidden = false;
+  }
+
+  function closeMedia() {
+    mediaOpen = null;
+    $('mediaOverlay').hidden = true;
   }
 
   window.__paintMedia = date => {
@@ -842,8 +894,23 @@
     els.forEach((el, i) => {
       let box = el.querySelector('.media');
       if (!box) { box = document.createElement('div'); box.className = 'media'; el.appendChild(box); }
-      box.innerHTML = html(data.rows && data.rows[i]);
+      // The overview shows no media itself, only symbols; the contents open in the overlay.
+      box.innerHTML = '';
+      // Notes belong to places only; movements show photos and audio but no notes.
+      const isMove = target(el).type === 'movement';
+      const items = ((data.rows && data.rows[i]) || []).filter(m => !(isMove && m.kind === 'note'));
+      rowItems[i] = items;
+      el.querySelectorAll('.mediaIcons').forEach(n => n.remove());
+      const present = KIND_ICONS.filter(k => items.some(m => m.kind === k[0]));
+      if (present.length) {
+        const g = document.createElement('div');
+        g.className = 'mediaIcons';
+        g.innerHTML = present.map(k => `<button type="button" class="mediaIcon" data-kind="${k[0]}" data-i="${i}" aria-label="${k[1]}" title="${k[1]}">${k[2]}</button>`).join('');
+        el.appendChild(g);
+      }
     });
+    lastPlaying = data.playing == null ? -1 : data.playing;
+    renderMedia();
     $('loose').innerHTML = html(data.loose);
     $('looseWrap').hidden = !(data.loose && data.loose.length);
   };
@@ -879,8 +946,19 @@
     open('add', '<div class="jTitle">Add to journal</div>'
       + button('audio', 'Record audio') + button('photo', 'Take photo')
       + button('pickPhoto', 'Photo from gallery') + button('pickAudio', 'Audio file')
+      + button('note', 'Write a note')
       + button('close', 'Cancel', true));
   };
+
+  // Free text for the same entry as photos and audio. Saved as its own row, no file.
+  function noteSheet() {
+    open('note', '<div class="jTitle">Note</div>'
+      + '<textarea id="jNoteText" rows="4" maxlength="2000" aria-label="Note text" '
+      + 'style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px"></textarea>'
+      + button('noteSave', 'Save note') + button('close', 'Cancel', true));
+    const t = $('jNoteText');
+    if (t) t.focus();
+  }
 
   function recordingSheet() {
     open('rec', '<div class="jTitle">Recording</div><div class="jClock" id="jClock">00:00</div>'
@@ -905,15 +983,28 @@
   window.__journalBack = () => { if (sheet === 'rec') J.stopAudio(true); else close(); };
 
   document.addEventListener('click', e => {
+    const mi = e.target.closest && e.target.closest('.mediaIcon');
+    if (mi) { mediaOpen = { row: +mi.dataset.i, kind: mi.dataset.kind }; renderMedia(); return; }
+    if ((e.target.closest && e.target.closest('#mediaOverlayClose')) || e.target.id === 'mediaOverlay') {
+      closeMedia();
+      return;
+    }
     if (e.target === $('jSheet')) { if (sheet !== 'rec') close(); return; }
     const b = e.target.closest('[data-act]');
-    if (!b || !b.closest('#jSheet, .media')) return;
+    if (!b || !b.closest('#jSheet, .media, #mediaOverlay')) return;
     const act = b.dataset.act, item = b.closest('.mItem');
     if (act === 'close') close();
     else if (act === 'audio') { close(); J.startAudio(pending); }
     else if (act === 'photo') { close(); J.takePhoto(pending); }
     else if (act === 'pickPhoto') { close(); J.pickPhotos(pending); }
     else if (act === 'pickAudio') { close(); J.pickAudio(pending); }
+    else if (act === 'note') noteSheet();
+    else if (act === 'noteSave') {
+      const text = ($('jNoteText') && $('jNoteText').value) || '';
+      if (!text.trim()) { toast('The note is empty.'); return; }
+      close();
+      J.addNote(pending, text);   // answers through __journal, which repaints
+    }
     else if (act === 'save') J.stopAudio(true);
     else if (act === 'discard') J.stopAudio(false);
     else if (act === 'play') J.play(item.dataset.id);
@@ -1020,61 +1111,8 @@
     return (Math.floor(m/100)/10).toFixed(1);
   };
 
-  // ---- Karte: Straßennetz aus dem Asset, ohne Netz und ohne Kartenbibliothek ----
-  let MAP = window.MAPDATA || null;
-  /**
-   * Zoomgrenzen an einer Stelle. Vorher hatte jede Geste ihre eigene: die Tasten gingen
-   * bis 0.5, Finger und Mausrad nur bis 0.8 — deshalb kam man mit zwei Fingern nicht so
-   * weit raus wie mit dem Minus-Knopf (Flo, 23.12.).
-   */
-  const MIN_K = 0.06;   // rund 16x weiter raus als die Ausgangsansicht eines Tages
-  const MAX_K = 8;
-  const clampK = k => Math.max(MIN_K, Math.min(MAX_K, k));
-  const view = { k: 1, ox: 0, oy: 0, base: 1, w: 0, h: 0 };
-  let proj = [];
-
-  function setMap(json) {
-    try {
-      const d = typeof json === 'string' ? JSON.parse(json) : json;
-      if (!d || !d.roads || !d.roads.length) return;
-      // Aendert sich der Bezugsrahmen, sind alle gespeicherten Verschiebungen (ox/oy)
-      // wertlos: sie wurden fuer die alte bbox gerechnet. Dann muss neu eingepasst
-      // werden, sonst zeigt die Karte beim Zoomen irgendwohin ins Leere.
-      const oldBb = MAP && MAP.bbox;
-      const changed = !oldBb || !d.bbox || oldBb.join(',') !== d.bbox.join(',');
-      MAP = d;
-      prepareRoads(MAP);
-      if (changed) fitted = false;
-      const el = document.getElementById('mapName');
-      if (el) el.textContent = d.name || 'Map';
-      // Keine Vorab-Projektion mehr — die passiert beim Zeichnen
-      drawMap(lastPath);
-    } catch (e) { }
-  }
-
-  /** Projektiert Lat/Lon in relative Koordinaten (0..1) innerhalb der bbox. */
-  function projectPt(la, lo, bbox) {
-    const [la1, lo1, la2] = bbox;
-    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
-    return [(lo - lo1) * kx, la2 - la];
-  }
-
-  function project() { /* obsolete — wird beim Zeichnen gemacht */ }
-
-  function fit(w, h) {
-    if (!MAP || !MAP.bbox) { view.base = 1; view.ox = 0; view.oy = 0; return; }
-    const [la1, lo1, la2, lo2] = MAP.bbox;
-    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
-    let minx = (lo1 - lo1) * kx, maxx = (lo2 - lo1) * kx;
-    let miny = la2 - la2, maxy = la2 - la1;   // y steigt nach Süden, also la2-mla kleiner als la2-mla1
-    // bbox hat la1=sued, la2=nord, also y: la2-la1 (nord-sued = groesser)
-    const pad = 10;
-    view.base = Math.min((w - 2*pad) / (maxx - minx || 1), (h - 2*pad) / (maxy - miny || 1));
-    view.ox = (w - (maxx + minx) * view.base) / 2;
-    view.oy = (h - (maxy + miny) * view.base) / 2;
-  }
-
-  let fitted = false;
+  // ---- Karte: native MapLibre-Ansicht unter der Seite ----
+  if (A && A.mapData) document.documentElement.classList.add('native');
 
   /**
    * Weg vom Springern befreien: Ein einzelner Fix mit 500 Metern Güte oder ein Ausreißer
@@ -1094,378 +1132,6 @@
     }
     return out;
   }
-
-  /** Punkte, die außerhalb des Kartenpakets liegen, gehören nicht in die Zeichnung. */
-  function insideMap(p) {
-    if (!MAP || !MAP.bbox) return true;
-    const b = MAP.bbox, m = 0.02;
-    return p[0] >= b[0] - m && p[0] <= b[2] + m && p[1] >= b[1] - m && p[1] <= b[3] + m;
-  }
-
-  /** Zoomschritt so wählen, dass der Tagesweg gut im Bild liegt (mindestens ~1 km Kantenlänge). */
-  function focusOn(path) {
-    if (!MAP || !MAP.bbox) return;
-    const [la1, lo1, la2, lo2] = MAP.bbox;
-    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
-    let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
-    const add = (x, y) => {
-      if (x < minx) minx = x; if (x > maxx) maxx = x;
-      if (y < miny) miny = y; if (y > maxy) maxy = y;
-    };
-    if (path && path.length) {
-      for (const [la, lo] of path) add((lo - lo1) * kx, (la2 - la));
-    } else {
-      // Ohne Weg: der letzte bekannte Ort des Geräts. Fehlt auch der, die Mitte des
-      // geladenen Pakets. Ein fest verdrahteter Ort wäre für jeden anderen falsch.
-      let la = (la1 + la2) / 2, lo = (lo1 + lo2) / 2;
-      if (HOME && HOME.lat != null && HOME.lon != null) { la = HOME.lat; lo = HOME.lon; }
-      const cx = (lo - lo1) * kx, cy = (la2 - la);
-      add(cx - 0.011, cy - 0.009); add(cx + 0.011, cy + 0.009);
-    }
-    const minSpan = 0.010;   // rund 1,1 km, damit ein kurzer Weg nicht riesig gezoomt wird
-    if (maxx - minx < minSpan) { const m = (minx + maxx) / 2; minx = m - minSpan/2; maxx = m + minSpan/2; }
-    if (maxy - miny < minSpan) { const m = (miny + maxy) / 2; miny = m - minSpan/2; maxy = m + minSpan/2; }
-    const pad = 0.12;
-    const sx = (maxx - minx) * (1 + pad), sy = (maxy - miny) * (1 + pad);
-    view.base = Math.min(view.w / sx, view.h / sy);
-    view.ox = view.w / 2 - (minx + maxx) / 2 * view.base;
-    view.oy = view.h / 2 - (miny + maxy) / 2 * view.base;
-    view.k = 1;
-  }
-
-  /**
-   * Zentriert die Karte auf einen Punkt und setzt den Zoom. Rechnet wie focusOn in
-   * relativen Koordinaten des geladenen Pakets, damit der Punkt in der Mitte steht.
-   */
-  function centerOn(lat, lon, k) {
-    if (!MAP || !MAP.bbox) return;
-    const [la1, lo1, la2, lo2] = MAP.bbox;
-    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
-    const x = (lon - lo1) * kx, y = (la2 - lat);
-    // base so waehlen, dass ein Ausschnitt von rund 0,02 Grad in die Karte passt
-    view.base = Math.min(view.w / 0.03, view.h / 0.03);
-    view.k = clampK(k || 3);
-    const kk = view.base * view.k;
-    view.ox = view.w / 2 - x * kk;
-    view.oy = view.h / 2 - y * kk;
-    drawMap(lastPath);
-  }
-  window.centerOn = centerOn;
-  window.mapView = view;   // fuer Messungen und zur Fehlersuche
-  /**
-   * Holt die Straßen für den gerade sichtbaren Ausschnitt. Beim Hineinzoomen liegt der
-   * Bildausschnitt viel kleiner als der geladene Bereich — ohne Nachladen bleibt die
-   * Karte beim Zoomen leer, obwohl die Daten im Index liegen.
-   */
-  let lastRefine = 0;
-  function refineView() {
-    if (!MAP || !MAP.bbox || !A || !A.packRoads) return { why: 'keine Karte' };
-    const now = Date.now();
-    if (now - lastRefine < 700) return { why: 'zu frueh' };
-    const sources = MAP.sources || [];
-    if (!sources.length) return { why: 'keine Quellen' };
-    lastRefine = now;
-    const k = view.base * view.k;
-    if (!(k > 0)) return;
-    const [la1, lo1, la2, lo2] = MAP.bbox;
-    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
-    const y0 = (0 - view.oy) / k, y1 = (view.h - view.oy) / k;
-    const x0 = (0 - view.ox) / k, x1 = (view.w - view.ox) / k;
-    let lat0 = la2 - y1, lat1 = la2 - y0;
-    let lon0 = lo1 + x0 / kx, lon1 = lo1 + x1 / kx;
-    if (!(lat1 > lat0) || !(lon1 > lon0)) return;
-    const padLa = Math.max(0.004, (lat1 - lat0) * 0.2);
-    const padLo = Math.max(0.004, (lon1 - lon0) * 0.2);
-    lat0 -= padLa; lat1 += padLa; lon0 -= padLo; lon1 += padLo;
-    const roads = [];
-    for (const id of sources) {
-      let tiles = '0';
-      try { tiles = A.packTiles ? A.packTiles(id) : '0'; } catch (e) { }
-      if (tiles !== '1') continue;
-      try {
-        const part = JSON.parse(A.packRoads(id, lat0, lon0, lat1, lon1) || '[]');
-        for (const r of part) roads.push(r);
-      } catch (e) { }
-    }
-    if (roads.length) {
-      MAP.roads = roads;
-      prepareRoads(MAP);
-      drawMap(lastPath);
-    }
-    return { sources, lat0, lon0, lat1, lon1, got: roads.length, k };
-  }
-  window.refineView = refineView;
-
-  window.__view = view;   // nur zur Prüfung von Zoom und Ausschnitt
-  window.getMAP = () => MAP;
-
-  /** Passt die Basis (view.base) an eine neue Kartengroesse an, ohne den Zoom zu aendern. */
-  function fitView(w, h) {
-    if (!MAP || !MAP.bbox) return;
-    const [la1, lo1, la2, lo2] = MAP.bbox;
-    const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
-    const sx = (lo2 - lo1) * kx, sy = (la2 - la1);
-    if (!(sx > 0) || !(sy > 0)) return;
-    const wasBase = view.base;
-    view.base = Math.min(w / sx, h / sy);
-    if (wasBase > 0 && view.base !== wasBase) {
-      // Ausschnitt mitrechnen, damit die Karte nicht springt.
-      const f = view.base / wasBase;
-      view.ox *= f; view.oy *= f;
-    }
-  }
-
-  /** Sorts the roads by class and measures each one's box, once per road list. */
-  function prepareRoads(map) {
-    if (!map || !map.roads || map.preparedFor === map.roads) return;
-    const tiers = [[], [], []];
-    for (const [t, pts] of map.roads) {
-      if (!tiers[t] || !pts.length) continue;
-      let minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
-      for (const [la, lo] of pts) {
-        if (la < minLa) minLa = la;
-        if (la > maxLa) maxLa = la;
-        if (lo < minLo) minLo = lo;
-        if (lo > maxLo) maxLo = lo;
-      }
-      tiers[t].push({ pts, minLa, maxLa, minLo, maxLo });
-    }
-    map.tiers = tiers;
-    map.preparedFor = map.roads;
-  }
-
-  // Any number of requests within one frame lead to a single paint.
-  let frame = 0, framePath = null;
-  function drawMap(path) {
-    framePath = path;
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; paintMap(framePath); });
-  }
-
-  function paintMap(path) {
-    const cv = $('map'), dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = cv.clientWidth, h = cv.clientHeight;
-    if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) {
-      cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
-    }
-    const g = cv.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = '#11161D'; g.fillRect(0, 0, w, h);
-    if (view.w !== w || view.h !== h) {
-      // Groesse aendert sich (Drehen, Tastatur, geteilte Ansicht): alte Basis merken und
-      // den Zoom des Nutzers behalten. Vorher wurde k auf 1 zurueckgesetzt.
-      const keepK = view.k, wasFitted = fitted;
-      view.w = w; view.h = h;
-      if (wasFitted) {
-        fitView(w, h);
-        view.k = keepK;
-        fitted = true;
-      } else {
-        fitted = false;
-      }
-    }
-    // Auch ohne Straßen muss der Ausschnitt auf den Weg passen, sonst landet er außerhalb.
-    if (!fitted && MAP && (MAP.roads && MAP.roads.length || (path && path.length))) { fitted = true; focusOn(path); }
-
-    const k = view.base * view.k;
-    const X = x => x * k + view.ox, Y = y => y * k + view.oy;
-
-    // Meter je Bildpunkt: k ist Pixel je Breitengrad, ein Grad sind rund 111,32 km.
-    // Damit entscheidet die tatsächliche Fläche über die Detailstufe, nicht der Faktor.
-    const mpp = k > 0 ? 111320 / k : 1e9;
-
-    // Straßen: nur sichtbare zeichnen, ohne vorab alles zu projizieren
-    if (MAP && MAP.roads && MAP.roads.length) {
-      prepareRoads(MAP);
-      const bbox = MAP.bbox;
-      const [la1, lo1, la2] = bbox;
-      const kx = Math.cos((la1 + la2) / 2 * Math.PI / 180);
-      // Sichtbarer Bereich in relativen Koordinaten (vor Transformation)
-      const sx = -view.ox / k, sy = -view.oy / k;
-      const ex = (w - view.ox) / k, ey = (h - view.oy) / k;
-      // Puffer für dicke Linien
-      const buf = 0.02 / kx;   // ca. 2 km Puffer in Lon
-      const visMinX = sx - buf, visMaxX = ex + buf;
-      const visMinY = sy - buf, visMaxY = ey + buf;
-
-      // Kontrast: Klasse 2 sind rund 80 % aller Straßen. Vorher liefen sie in #4C5866
-      // auf #11161D — kaum ein Unterschied, die Karte wirkte leer, obwohl tausende
-      // Straßen geliefert wurden. Nebenstraßen jetzt deutlich heller, Mindestbreite
-      // so, dass eine Linie auf dem Telefon auch bei weitem Zoom steht.
-      // Weit draussen zaehlt die Form des Landes, nicht jede Nebenstrasse. Ohne diese
-      // Ausduennung lief jede Stufe in ihr eigenes 2000-Limit, und man sah ein
-      // willkuerliches Durcheinander statt Autobahn und Bundesstrasse.
-      const style = [
-        [0, '#CBD7E3', 2.6],
-        [1, '#9DAFC2', 1.8],
-        [2, '#6E8095', 1.1]
-      ].filter(([tier]) => {
-        // Schwellen in Metern je Bildpunkt, nicht im Zoomfaktor. Ein Ortstraßennetz
-        // wird unlesbar, sobald ein Pixel mehr als etwa 150 m abdeckt; ab rund 500 m
-        // je Pixel tragen nur noch die Fernstraßen die Form der Karte.
-        // Gemessen am Franken-Paket: bei 30 m/px liegen in Nuernberg 5647 Strassen im
-        // Bild — knapp unter der Obergrenze der Abfrage (6000). Darueber wird die Liste
-        // willkuerlich abgeschnitten, deshalb ab dort ausduennen.
-        if (mpp <= 30) return true;               // nah: alle drei Stufen
-        if (mpp <= 120) return tier <= 1;         // mittel: Autobahn und Bundesstrasse
-        return tier === 0;                        // weit: nur Autobahn
-      });
-      for (const [tier, color, width] of style) {
-        g.strokeStyle = color;
-        g.lineWidth = Math.max(0.9, width * Math.min(1.6, view.k));
-        g.lineCap = 'round'; g.lineJoin = 'round';
-        g.beginPath();
-        let drawn = 0;
-        for (const { pts, minLa, maxLa, minLo, maxLo } of MAP.tiers[tier]) {
-          // Bounding-Box der Straße schnell prüfen (beim Laden berechnet)
-          if ((maxLo - lo1) * kx < visMinX || (minLo - lo1) * kx > visMaxX
-              || la2 - minLa < visMinY || la2 - maxLa > visMaxY) continue;
-          // Sichtbar — projizieren und zeichnen
-          const first = pts[0];
-          g.moveTo(X((first[1] - lo1) * kx), Y(la2 - first[0]));
-          for (let i = 1; i < pts.length; i++) {
-            g.lineTo(X((pts[i][1] - lo1) * kx), Y(la2 - pts[i][0]));
-          }
-          drawn++;
-          // Autobahn und Bundesstrasse fast unbegrenzt, Nebenstrassen begrenzt —
-          // sonst fuellen Ortstrassen den Puffer, bevor die Fernstrassen dran sind.
-          if (drawn > (tier === 2 ? 1400 : 4000)) break;
-        }
-        g.stroke();
-      }
-    }
-
-    // eigener Weg, abschnittsweise in der Farbe der Fortbewegungsart
-    if (path && path.length && MAP) {
-      const [la1, lo1] = MAP.bbox;
-      const kx = Math.cos((la1 + MAP.bbox[2]) / 2 * Math.PI / 180);
-      const P = path.filter(insideMap).map(p => [
-        X((p[1] - lo1) * kx), Y((MAP.bbox[2] - p[0])), p[2] === undefined ? 1 : p[2]
-      ]);
-      const COL = ['#5B6675', '#5BE49B', '#F2C14E', '#56CCF2', '#B08BFF', '#6B7683'];
-      g.lineWidth = 3.2; g.lineJoin = 'round'; g.lineCap = 'round';
-      for (let i = 1; i < P.length; i++) {
-        g.beginPath();
-        g.moveTo(P[i-1][0], P[i-1][1]);
-        g.lineTo(P[i][0], P[i][1]);
-        g.strokeStyle = COL[P[i][2]] || '#5BE49B';
-        g.stroke();
-      }
-      if (P.length === 1) {
-        g.fillStyle = COL[P[0][2]] || '#5BE49B';
-        g.beginPath(); g.arc(P[0][0], P[0][1], 5, 0, 7); g.fill();
-        return;
-      }
-      if (P.length < 2) return;
-      const st = P[0], en = P[P.length-1];
-      g.beginPath(); g.arc(st[0], st[1], 4, 0, 7);
-      g.fillStyle = '#11161D'; g.fill();
-      g.strokeStyle = '#8A96A6'; g.lineWidth = 2; g.stroke();
-      g.beginPath(); g.arc(en[0], en[1], 4.5, 0, 7); g.fillStyle = '#5BE49B'; g.fill();
-    } else if (!MAP) {
-      g.fillStyle = '#4C5663'; g.font = '13px sans-serif'; g.textAlign = 'center';
-      g.fillText('no map data', w/2, h/2);
-    }
-  }
-
-  // Verschieben und Zoomen
-  (() => {
-    const cv = $('map');
-    let drag = null, pinch = null;
-    const pos = e => e.touches ? [e.touches[0].clientX, e.touches[0].clientY] : [e.clientX, e.clientY];
-    const rectOf = () => cv.getBoundingClientRect();
-    /**
-     * Zoomt so, dass der Bildschirmpunkt (px,py) stehen bleibt.
-     * Tasten und Mausrad zoomten bisher nur view.k und liessen den Offset stehen — dadurch
-     * wanderte der Mittelpunkt beim Zoomen, waehrend die Finger ihn festhielten (Neo,
-     * 23.12.). Jetzt rechnen beide Wege gleich.
-     */
-    const zoomAt = (px, py, factor) => {
-      const nk = clampK(view.k * factor);
-      const f = nk / view.k;
-      view.k = nk;
-      view.ox = px - (px - view.ox) * f;
-      view.oy = py - (py - view.oy) * f;
-    };
-    const mitte = () => { const r = rectOf(); return [r.width / 2, r.height / 2]; };
-
-    const start = e => {
-      if (e.touches && e.touches.length === 2) {
-        const r = rectOf();
-        pinch = {
-          d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
-                        e.touches[0].clientY - e.touches[1].clientY),
-          mx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left,
-          my: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top
-        };
-        drag = null;   // ein zweiter Finger beendet das Ziehen, sonst laufen beide Zustände
-      } else if (!pinch) {
-        const [x, y] = pos(e);
-        drag = { x, y, ox: view.ox, oy: view.oy };
-      }
-    };
-    const move = e => {
-      if (e.touches && e.touches.length === 2) {
-        if (!pinch) return;
-        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
-                             e.touches[0].clientY - e.touches[1].clientY);
-        if (pinch.d > 0) {
-          // Schrittweise statt absolut: Der Abstand wird nach jedem Move nachgezogen.
-          // Vorher galt immer der Abstand vom Aufsetzen — um von k=1 auf 0.06 zu kommen,
-          // haette man die Finger in EINER Geste auf 6 % zusammenziehen muessen.
-          zoomAt(pinch.mx, pinch.my, d / pinch.d);
-          pinch.d = d;
-        }
-        // Gemeinsam verschobene Finger nehmen die Karte mit.
-        const r = rectOf();
-        const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
-        const my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
-        view.ox += mx - pinch.mx;
-        view.oy += my - pinch.my;
-        pinch.mx = mx; pinch.my = my;
-        drawMap(lastPath);
-        e.preventDefault(); return;
-      }
-      if (!drag) return;
-      const [x, y] = pos(e);
-      view.ox = drag.ox + (x - drag.x);
-      view.oy = drag.oy + (y - drag.y);
-      drawMap(lastPath);
-      e.preventDefault();
-    };
-    const end = e => {
-      const rest = e && e.touches ? e.touches.length : 0;
-      if (rest >= 2) return;                    // Geste laeuft weiter
-      const wasPinch = !!pinch, wasDrag = !!drag;
-      pinch = null;
-      if (rest === 1 && e.touches.length === 1) {
-        // Ein Finger bleibt liegen: weiterziehen, statt die Karte stehen zu lassen.
-        drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, ox: view.ox, oy: view.oy };
-        return;
-      }
-      drag = null;
-      // Nach jeder Bewegung nachladen — vorher fehlten beim Verschieben die Strassen,
-      // weil nur das Pinch-Ende refineView() rief.
-      if (wasPinch || wasDrag) refineView();
-    };
-    cv.addEventListener('touchstart', start, {passive: true});
-    cv.addEventListener('touchmove', move, {passive: false});
-    cv.addEventListener('touchend', end);
-    cv.addEventListener('touchcancel', () => { drag = null; pinch = null; });
-    cv.addEventListener('mousedown', start);
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', end);
-    cv.addEventListener('wheel', e => {
-      const r = rectOf();
-      zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.15 : 0.87);
-      drawMap(lastPath);
-      clearTimeout(cv.__refineT);
-      cv.__refineT = setTimeout(refineView, 180);   // nicht bei jedem Rasterschritt laden
-      e.preventDefault();
-    }, {passive: false});
-    cv.addEventListener('dblclick', () => { focusOn(lastPath); drawMap(lastPath); });
-  })();
-
 
   const nf = n => n.toLocaleString('en-US');
   const ICON_HOME = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4.6l8 6.6"/><path d="M6.6 9.9V19h10.8V9.9"/></svg>';
@@ -1535,15 +1201,10 @@
       const M = MODES[p.mode] || MODES.unknown;
       const edited = p.auto && p.auto !== p.mode;
       const isGap = !!p.gap;
-      // Wie sicher ist die Art? Der Profilvergleich liefert eine Konfidenz; unter 0,6
-      // schreiben wir die zweitbeste Art dazu, damit niemand eine Vermutung fuer eine
-      // Messung haelt.
+      // Die Konfidenz steht nur noch in Prozent. Zweifel werden im Log festgehalten, nicht angezeigt.
       const cf = (p.conf === undefined || p.conf === null) ? null : Number(p.conf);
-      const unsure = cf !== null && cf < 0.6;
       const confTag = (cf === null) ? ''
-        : `<span class="conf${unsure ? ' low' : ''}" title="Wie sicher die Art erkannt wurde">`
-          + (unsure && p.second ? `maybe ${(MODES[p.second]||MODES.unknown).label}` : `${Math.round(cf*100)}%`)
-          + `</span>`;
+        : `<span class="conf" title="Wie sicher die Art erkannt wurde">${Math.round(cf*100)}%</span>`;
       const gap = isGap ? '<span style="font-size:10px;color:#8A94A6">no GPS</span> ' : '';
       const linkBtn = linkButton(`window.__link('leg', ${it.start}, 0, 0, '${M.label}')`);
       // Flo, 21.12. (F4): Fahrzeugzeilen zeigen keinen Schrittswert mehr.
@@ -1584,7 +1245,6 @@
     for (const p of packInfo) if (p.id === id) return p.size || 0;
     return 0;
   };
-  const packJson = {};          // je Gebiet einmal gelesen, nicht bei jedem Aufbau
 
   let packSig = null;   // what the list was last built from
 
@@ -1620,126 +1280,56 @@
     fitMapToPath();
   }
 
-  // Karte laden: liegt für das Gebiet ein Kachelindex vor (große Pakete), kommen nur
-  // die Straßen des Ausschnitts in den Speicher. Kleine Pakete gehen weiter als Ganzes.
-  let tileCache = {};
-  function loadPack(id, lat, lon, span) {
-    let tiles = '0';
-    try { tiles = (A && A.packTiles) ? A.packTiles(id) : '0'; } catch (e) { tiles = '0'; }
-    // Grosse Pakete ohne Kachelindex zeichnen zu wollen, endet im Nichts ("refused
-    // inline load"). Statt den Nutzer auf einen Knopf zu verweisen, wird der Index
-    // hier im Hintergrund angestossen und die Karte danach nachgeladen. Das muss VOR
-    // der Abfrage stehen, sonst laeuft es nie — ohne Index wird der Block uebersprungen.
-    if (tiles !== '1' && p_size_of(id) > 2 * 1048576 && A && A.prepareTiles) {
-      if (!preparing[id]) {
-        preparing[id] = true;
-        A.prepareTiles(id);
-        linkHint('Preparing the map once — this takes a moment.');
-        const t = setInterval(() => {
-          let st = '0';
-          try { st = A.packTiles(id); } catch (e) { }
-          if (st === '1') {
-            clearInterval(t);
-            preparing[id] = false;
-            tileCache = {};
-            linkHint('');
-            refresh(true);
-          }
-        }, 2000);
-      }
-      return null;
-    }
-    if (tiles === '1' && A && A.packRoads) {
-      // Zwei Anläufe: erst der enge Ausschnitt um den Tag, bei leerem Ergebnis ein
-      // weiterer. Kommt beides leer, bleibt die bisherige Karte stehen und der Hinweis
-      // sagt, dass der Index zwar da ist, der Ausschnitt aber keine Straßen enthält.
-      // Der Ausschnitt richtet sich nach dem Tag, nicht nach einer festen Größe: ein
-      // 60-km-Fenster um einen 4-km-Tag enthält fast nur Straßen außerhalb des Bildes.
-      // Deshalb zuerst genau der Tagesausschnitt, als Rückfall das Dreifache.
-      // Ein Tag mit 150 km braucht mehr als 0,6 Grad Kantenlaenge, sonst laeuft die
-      // Route aus dem Kartenausschnitt heraus.
-      const sp = Math.min(1.4, Math.max(0.02, span || 0.35));
-      for (const s2 of [sp, Math.min(1.4, sp * 3)]) {
-        const lat0 = lat - s2, lat1 = lat + s2, lon0 = lon - s2, lon1 = lon + s2;
-        const key = id + '|' + lat0.toFixed(3) + '|' + lon0.toFixed(3);
-        if (tileCache[key]) return tileCache[key];
-        let roads = [];
-        try { roads = JSON.parse(A.packRoads(id, lat0, lon0, lat1, lon1) || '[]'); } catch (e) { roads = []; }
-        if (roads && roads.length) {
-          tileCache[key] = { name: id, bbox: [lat0, lon0, lat1, lon1], roads };
-          return tileCache[key];
-        }
-        tileCache[key] = null;               // leerer Versuch nicht als Karte merken
-      }
-      linkHint('Map index is ready, but no roads were found around this day.');
-      return null;
-    }
-    if (!packJson[id]) packJson[id] = A.packData(id);
-    try { return JSON.parse(packJson[id]); } catch (e) { return null; }
+  // Ein großes Paket ohne Kachelindex kann die Karte nicht lesen: den Bau hier
+  // anstoßen, statt den Nutzer auf einen Knopf zu verweisen.
+  function ensureIndex(id) {
+    if (p_size_of(id) <= 2 * 1048576 || !A.packTiles || !A.prepareTiles || preparing[id]) return;
+    let st = '0';
+    try { st = A.packTiles(id); } catch (e) { }
+    if (st === '1') return;
+    preparing[id] = true;
+    A.prepareTiles(id);
+    linkHint('Preparing the map once — this takes a moment.');
+    const t = setInterval(() => {
+      try { st = A.packTiles(id); } catch (e) { }
+      if (st !== '1') return;
+      clearInterval(t);
+      preparing[id] = false;
+      linkHint('');
+      mapSent = '';            // gleiche Daten noch einmal: jetzt gibt es Straßen
+      fitMapToPath();
+    }, 2000);
   }
 
-  // Das Gebiet zeigen, in dem der Tag beginnt
+  // Tagesweg und die passenden Kartenpakete an die native Karte geben.
+  let mapPacks = [], mapSent = '';
   function fitMapToPath() {
-    if (!A || !packInfo.length) return;
+    if (!A || !A.mapData) return;
     const path = lastPath || [];
-    if (!path.length) {
-      if (!MAP) { const d = loadPack(packInfo[0].id, 48.45, 12.35); if (d) setMap(d); }
-      return;
+    const covers = (p, at) => p.bbox && p.bbox.length >= 4
+      && at[0] >= p.bbox[0] && at[0] <= p.bbox[2] && at[1] >= p.bbox[1] && at[1] <= p.bbox[3];
+    let use = [];
+    if (path.length) {
+      // Passen mehrere (Vilsbiburg liegt in Niederbayern), führt das größte: das kleine
+      // Stadtpaket deckt nur wenige Straßen ab. Drei Pakete reichen für ein Tagesbild.
+      use = packInfo.filter(p => covers(p, path[0]))
+        .sort((a, b) => (b.size || 0) - (a.size || 0)).slice(0, 3);
     }
-    const [lat, lon] = path[0];
-    // Ausdehnung des Tages: daraus ergibt sich, welcher Kartenausschnitt sinnvoll ist.
-    let minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
-    for (const [la, lo] of path) {
-      if (la < minLa) minLa = la;
-      if (la > maxLa) maxLa = la;
-      if (lo < minLo) minLo = lo;
-      if (lo > maxLo) maxLo = lo;
+    if (!use.length) use = mapPacks.length ? mapPacks : packInfo.slice(0, 1);
+    mapPacks = use;
+    for (const p of use) ensureIndex(p.id);
+    const el = $('mapName');
+    if (el && use.length) el.textContent = use[0].name + (use.length > 1 ? ' +' + (use.length - 1) : '');
+    let home = null;
+    if (HOME && HOME.lat != null) home = [HOME.lat, HOME.lon];
+    else if (use.length && use[0].bbox) {
+      const b = use[0].bbox;
+      home = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
     }
-    const span = Math.min(1.4, Math.max(0.02, Math.max(maxLa - minLa, maxLo - minLo) * 0.9 + 0.02));
-    // Erst nach dem Ausschnitt im Kopf entscheiden, welches Paket passt — ohne ein Paket
-    // zu laden. Passen mehrere (Vilsbiburg liegt in Niederbayern), gewinnt das groesste:
-    // das kleine Stadtpaket deckt nur ein paar Strassen ab und liess die Karte leer
-    // aussehen, obwohl ein Bundeslandpaket daneben lag.
-    let pick = null;
-    for (const p of packInfo) {
-      const b = p.bbox;
-      if (!b || b.length < 4) continue;
-      if (!(lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3])) continue;
-      if (!pick || (p.size || 0) > (pick.size || 0)) pick = p;
-    }
-    // Alle passenden Pakete zusammen zeichnen: das Stadtpaket bringt die Feinheiten,
-    // das Landespaket die Flaeche. Vorher gewann immer das erste — lag Vilsbiburg vor
-    // Niederbayern, blieb die Karte beim kleinen Paket stehen.
-    const usable = [];
-    const order = pick ? [pick].concat(packInfo.filter(p => p !== pick)) : packInfo;
-    for (const p of order) {
-      const b0 = p.bbox;
-      if (b0 && b0.length >= 4 && !(lat >= b0[0] && lat <= b0[2] && lon >= b0[1] && lon <= b0[3])) continue;
-      try {
-        const d = loadPack(p.id, lat, lon, span);
-        // Die Kennung mitnehmen: der Name unten links ist eine Anzeige, zum Nachladen
-        // braucht es die Paketkennung. Vorher stand hier undefined, und beim Zoomen
-        // wurde nichts nachgeladen.
-        if (d && d.roads && d.roads.length && d.bbox) { d.id = p.id; usable.push(d); }
-      } catch (e) { }
-      if (usable.length >= 3) break;   // drei Pakete reichen fuer ein Tagesbild
-    }
-    if (usable.length) {
-      const roads = [];
-      for (const d of usable) for (const r of d.roads) roads.push(r);
-      const bb = usable[0].bbox.slice();
-      for (const d of usable) {
-        bb[0] = Math.min(bb[0], d.bbox[0]); bb[1] = Math.min(bb[1], d.bbox[1]);
-        bb[2] = Math.max(bb[2], d.bbox[2]); bb[3] = Math.max(bb[3], d.bbox[3]);
-      }
-      // Der Name unten links war bei drei Paketen laenger als das Feld ("bayer+nVils..").
-      // Deshalb: erstes Paket, bei mehreren mit Anzahl.
-      const key = usable.length === 1 ? usable[0].name
-        : usable[0].name + ' +' + (usable.length - 1);
-      if (!MAP || MAP.name !== key) setMap({ name: key, bbox: bb, roads, sources: usable.map(d => d.id) });
-      return;
-    }
-    if (!MAP) { const d = loadPack(packInfo[0].id, lat, lon, span); if (d) setMap(d); }
+    const data = JSON.stringify({ path, home, sources: use.map(p => p.id) });
+    if (data === mapSent) return;
+    mapSent = data;
+    A.mapData(data);
   }
 
   let catalogCache = '';
@@ -2233,7 +1823,6 @@
     }
 
     lastPath = cleanPath(d.path || []);
-    drawMap(lastPath);
 
     const bgCard = $('bgCard');
     bgCard.style.display = (d.bg === false) ? 'block' : 'none';
@@ -2619,16 +2208,30 @@
       report();
     }, true);
     report();
-    // The map's position, so Android never starts a pull on it.
+    // Where the native map goes, and which gestures there belong to it. A layer above
+    // the map (settings, calendar, dialogs) keeps its touches: probe what is on top.
     const mapRect = () => {
-      const cv = document.getElementById('map');
-      if (!cv || !A || !A.setMapRect) return;
-      const r = cv.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
-      try { A.setMapRect(r.left / w, r.top / h, r.right / w, r.bottom / h); } catch (e) { }
+      const el = document.getElementById('map');
+      if (!el || !A || !A.setMapRect) return;
+      const r = el.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
+      const frac = b => [b.left / w, b.top / h, b.right / w, b.bottom / h];
+      const card = el.closest('.mapCard');
+      const onTop = [[.5, .5], [.1, .1], [.1, .9], [.6, .1], [.6, .9]].every(([fx, fy]) => {
+        const x = r.left + r.width * fx, y = r.top + r.height * fy;
+        if (x < 0 || y < 0 || x >= w || y >= h) return true;
+        const hit = document.elementFromPoint(x, y);
+        return !!hit && card.contains(hit);
+      });
+      const buttons = [...card.querySelectorAll('.mapZoom button')]
+        .map(b => frac(b.getBoundingClientRect()).join(',')).join(';');
+      try { A.setMapRect(...frac(r), onTop, buttons); } catch (e) { }
     };
     document.addEventListener('scroll', mapRect, {capture: true, passive: true});
     window.addEventListener('resize', mapRect);
     document.addEventListener('touchend', mapRect, {passive: true});
+    document.addEventListener('click', () => setTimeout(mapRect, 0), true);
+    // Cards and banners above the map change its position without a scroll.
+    if (window.ResizeObserver) new ResizeObserver(mapRect).observe(document.body);
     setInterval(mapRect, 500);
     mapRect();
     // Auch ohne Scrollereignis nachschreiben: Schliessen einer Schicht oder das
@@ -2764,20 +2367,8 @@
   wire('btnPrev', prevDay);
   wire('btnNext', nextDay);
   wire('btnCalNav', calOpen);
-  wire('btnZoomIn', () => {
-    const cv = $('map'), r = cv.getBoundingClientRect();
-    const nk = clampK(view.k * 1.4), f = nk / view.k;
-    view.ox = r.width / 2 - (r.width / 2 - view.ox) * f;
-    view.oy = r.height / 2 - (r.height / 2 - view.oy) * f;
-    view.k = nk; drawMap(lastPath); refineView();
-  });
-  wire('btnZoomOut', () => {
-    const cv = $('map'), r = cv.getBoundingClientRect();
-    const nk = clampK(view.k / 1.4), f = nk / view.k;
-    view.ox = r.width / 2 - (r.width / 2 - view.ox) * f;
-    view.oy = r.height / 2 - (r.height / 2 - view.oy) * f;
-    view.k = nk; drawMap(lastPath); refineView();
-  });
+  wire('btnZoomIn', () => { if (A && A.mapZoom) A.mapZoom(1.4); });
+  wire('btnZoomOut', () => { if (A && A.mapZoom) A.mapZoom(1 / 1.4); });
   // Auf die eigene Position zoomen: letzter Punkt des Tages, sonst die letzte Ortung
   // des Geraets. Ohne beides bleibt die Karte, wie sie ist.
   wire('btnLocate', () => {
@@ -2788,9 +2379,8 @@
     else if (A && A.lastPoint) {
       try { const j = JSON.parse(A.lastPoint()); if (j.lat) { la = +j.lat; lo = +j.lon; } } catch (e) { }
     }
-    if (la == null || !MAP || !MAP.bbox) { linkHint('No position yet.'); return; }
-    centerOn(la, lo, 4);
-    refineView();
+    if (la == null) { linkHint('No position yet.'); return; }
+    if (A && A.mapCenter) A.mapCenter(la, lo);
   });
 
   function calDay(date) {

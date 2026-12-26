@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
     private Bridge bridge;
     private Journal journal;
     private SwipeRefreshLayout pullWrap;
+    private MapController map;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -51,29 +52,22 @@ public class MainActivity extends Activity {
         web.getSettings().setDomStorageEnabled(true);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient());
-        web.setBackgroundColor(0xFF0E1116);
+        web.setBackgroundColor(0);   // the map shows through the hole in the page
         web.addJavascriptInterface(bridge = new Bridge(this, db), "Android");
         web.addJavascriptInterface(journal = new Journal(this, web), "Journal");
         // Zug von oben (Flo 24.12.): Das WebView liegt im nativen SwipeRefreshLayout.
         // Ein abwärts gerichteter Zug am oberen Rand startet denselben Health-Abgleich
         // wie der Einstellungs-Knopf; der Spinner läuft, bis der Abgleich fertig ist.
-        // Map gestures belong to the map: a touch that starts on it, or uses a second
-        // finger, is never intercepted. The layout itself only follows one finger and
-        // would read a pinch as a pull.
+        // A second finger is never a pull: the layout only follows one finger and would
+        // read a pinch as one. Map gestures do not get here at all (MapStage).
         pullWrap = new SwipeRefreshLayout(this) {
             private boolean blocked;
 
             @Override
             public boolean onInterceptTouchEvent(MotionEvent ev) {
                 int action = ev.getActionMasked();
-                if (action == MotionEvent.ACTION_DOWN) {
-                    float[] m = bridge.mapRect;
-                    float x = ev.getX() / Math.max(1, getWidth());
-                    float y = ev.getY() / Math.max(1, getHeight());
-                    blocked = x >= m[0] && x <= m[2] && y >= m[1] && y <= m[3];
-                } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
-                    blocked = true;
-                }
+                if (action == MotionEvent.ACTION_DOWN) blocked = false;
+                else if (action == MotionEvent.ACTION_POINTER_DOWN) blocked = true;
                 return !blocked && super.onInterceptTouchEvent(ev);
             }
         };
@@ -85,7 +79,12 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         pullWrap.setOnChildScrollUpCallback((parent, child) -> !bridge.listTop || journal.overlayOpen);
         pullWrap.setOnRefreshListener(this::startPullSync);
-        setContentView(pullWrap);
+        map = new MapController(this);
+        MapStage stage = new MapStage(this, map.view, pullWrap, map::refit);
+        map.attach(stage);
+        map.onCreate();
+        bridge.map = map;
+        setContentView(stage);
         web.loadUrl("file:///android_asset/app.html");
 
         // Beim ersten Start führt die Oberfläche selbst durch die Berechtigungen.
@@ -156,6 +155,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        map.view.onResume();
         boolean wasRunning = getSharedPreferences("timeline", MODE_PRIVATE).getBoolean("running", false);
         if (wasRunning && !TrackService.isRunning()) {
             Log.w("APP", "recording was on, service missing, restarting it");
@@ -183,7 +183,32 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         if (journal != null) journal.onStop();
+        map.view.onStop();
         super.onStop();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        map.view.onStart();
+    }
+
+    @Override
+    protected void onPause() {
+        map.view.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        map.view.onDestroy();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        map.view.onLowMemory();
     }
 
     @Override

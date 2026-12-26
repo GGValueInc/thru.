@@ -2,7 +2,7 @@
 
 Was: Geofabrik-Regionalauszüge (*.osm.pbf) plus osm-hamburg.cache (osmium-Arbeitscache), geladen am 14.12.2026.
 
-Wofür: Roher Eingabestoff für `tools/gen_map_asset.py`, `tools/gen_places_asset.py`,
+Wofür: Roher Eingabestoff für `tools/gen_places_asset.py`,
 `tools/build_pack_pbf.py` und `tools/make_pack.py` — daraus entstehen die in der App
 verbauten Assets (`assets/map_<name>.js` mit MAPDATA und die Places-Stoffe). Die
 Werkzeuge nehmen die PBF-Datei als Argument (`--pbf …`); es gibt keinen Codepfad

@@ -51,12 +51,47 @@ public class Bridge {
      *  Blätter (Einstellungen, Einrichtung) am oberen Rand stehen. Nur dann darf
      *  Java den Zug von oben für sich entwenden (Pull-Aktualisierung, Flo 24.12.). */
     public volatile boolean listTop = true;
-    /** Map area as fractions of the viewport {left, top, right, bottom}; no pull starts there. */
-    public volatile float[] mapRect = new float[4];
+    /** The native map below the page; set by the activity. */
+    volatile MapPort map;
+
+    /**
+     * Where the page leaves room for the map, as fractions of the viewport. blockers holds
+     * more rectangles ("l,t,r,b;…") inside it that belong to the page, such as buttons.
+     */
+    @JavascriptInterface
+    public void setMapRect(float left, float top, float right, float bottom,
+                           boolean touchable, String blockers) {
+        MapPort m = map;
+        if (m == null) return;
+        String[] parts = blockers == null || blockers.isEmpty() ? new String[0] : blockers.split(";");
+        float[][] blocked = new float[parts.length][4];
+        for (int i = 0; i < parts.length; i++) {
+            String[] v = parts[i].split(",");
+            for (int j = 0; j < 4 && j < v.length; j++) blocked[i][j] = Float.parseFloat(v[j]);
+        }
+        m.place(new float[]{left, top, right, bottom}, touchable, blocked);
+    }
+
+    /** Track, road packages and home of the shown day. */
+    @JavascriptInterface
+    public void mapData(String json) {
+        MapPort m = map;
+        if (m != null) m.data(json);
+    }
+
+    /** Starts of legs whose mode doubt is already in the log; cleared on each app start. */
+    private static final java.util.Set<Long> LOGGED_UNSURE = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     @JavascriptInterface
-    public void setMapRect(float left, float top, float right, float bottom) {
-        mapRect = new float[]{left, top, right, bottom};
+    public void mapZoom(double factor) {
+        MapPort m = map;
+        if (m != null && factor > 0) m.zoomBy(factor);
+    }
+
+    @JavascriptInterface
+    public void mapCenter(double lat, double lon) {
+        MapPort m = map;
+        if (m != null) m.center(lat, lon);
     }
     /** Zeitpunkt des zuletzt übernommenen Aggregatswerts (Ausreißer-Schutz). */
     private static long stepsAggSeenAt = 0;
@@ -978,31 +1013,6 @@ public class Bridge {
         return Packs.list(ctx);
     }
 
-    /** Grobe Obergrenze, die sich als Text noch sicher in die Oberfläche laden lässt. */
-    private static final long MAX_INLINE_PACK = 80L * 1024 * 1024;
-
-    /** Der Inhalt eines Gebiets (Straßen und Orte). */
-    @JavascriptInterface
-    public String packData(String id) {
-        // Ein 250-MB-Paket als Text zu laden sprengt den Heap dreifach (Bytes, Java-Text,
-        // JS-Text) und beendet die App. Bis das Kachelformat greift, wird ein zu großes
-        // Paket mit einer klaren Meldung abgelehnt statt eines Absturzes (Flo 17.12.).
-        long size = Packs.size(ctx, id);
-        if (size > MAX_INLINE_PACK) {
-            Log.w("PACK", "refused inline load of " + id + " (" + (size / 1048576) + " MB)");
-            return "{\"error\":\"too_large\",\"id\":\"" + id + "\",\"mb\":" + (size / 1048576) + "}";
-        }
-        return Packs.read(ctx, id);
-    }
-
-    /** Straßen im sichtbaren Ausschnitt (Kachelindex), gleiches Format wie das Paket. */
-    @JavascriptInterface
-    public String packRoads(String id, double lat0, double lon0, double lat1, double lon1) {
-        // 2000 Strassen waren bei einem Tagesausschnitt zu wenig: die Kacheln enthalten
-        // mehr, und was fehlte, sah wie ein lueckenhaftes Netz aus.
-        return Tiles.roads(ctx, id, lat0, lon0, lat1, lon1, 6000);
-    }
-
     /** 1, wenn der Kachelindex des Pakets fertig ist, sonst 0. */
     @JavascriptInterface
     public String packTiles(String id) {
@@ -1135,24 +1145,24 @@ public class Bridge {
         if (!(ctx instanceof Activity)) return;
         final Activity act = (Activity) ctx;
         final String name = "thru-backup-"
-                + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date()) + ".db";
+                + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date()) + ".zip";
         try {
             // PRAGMA mit Ergebnis läuft über rawQuery; execSQL wirft dafür einen Fehler.
             android.database.Cursor ck = db.getWritableDatabase().rawQuery("PRAGMA wal_checkpoint(FULL)", null);
             ck.moveToFirst();
             ck.close();
-            java.io.File src = ctx.getDatabasePath("timeline.db");
+            JournalDb jdb = new JournalDb(ctx);
+            android.database.Cursor cj = jdb.getWritableDatabase().rawQuery("PRAGMA wal_checkpoint(FULL)", null);
+            cj.moveToFirst();
+            cj.close();
+            jdb.close();
+            // Notes are part of the full backup: both databases plus every note file.
+            java.util.List<String> notes = NotesBackup.notes(ctx.getFilesDir());
             java.io.File dst = new java.io.File(ctx.getCacheDir(), name);
-            java.io.FileInputStream in = new java.io.FileInputStream(src);
-            java.io.FileOutputStream out = new java.io.FileOutputStream(dst, false);
-            try {
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                out.getFD().sync();
-            } finally { in.close(); out.close(); }
+            NotesBackup.write(dst, ctx.getDatabasePath("timeline.db"), ctx.getDatabasePath("journal.db"),
+                    ctx.getFilesDir(), notes);
             shareFile(act, name, ShareFiles.mime(name), "Backup");
-            Log.w("BACKUP", "written " + name + " (" + dst.length() + " bytes)");
+            Log.w("BACKUP", "written " + name + " (" + dst.length() + " bytes, " + notes.size() + " notes)");
         } catch (Exception e) {
             Log.w("BACKUP", "failed: " + e);
         }
@@ -1781,6 +1791,11 @@ public class Bridge {
                     j.put("mode", mode);
                     // Wie sicher der Profilvergleich ist, und welche Art fast gleichauf lag.
                     j.put("conf", Math.round(it.leg.conf * 100) / 100.0);
+                    // Zweifel gehoeren ins Log, nicht in die Oberflaeche. Pro Abschnitt nur einmal je Start.
+                    if (it.leg.conf < 0.6 && LOGGED_UNSURE.add(it.leg.start)) {
+                        Log.w("MODE", "unsure " + mode + " conf=" + Math.round(it.leg.conf * 100) / 100.0
+                                + " second=" + it.leg.second + " start=" + it.leg.start);
+                    }
                     if (it.leg.second != null) j.put("second", it.leg.second);
                     j.put("start", it.leg.start);
                     j.put("end", it.leg.end);

@@ -1,0 +1,100 @@
+// The app build; android/build.sh calls it and checks the result.
+plugins {
+    id 'com.android.application' version '8.5.2'
+}
+
+// build.sh is the single source of the version numbers.
+def buildSh = file('build.sh').text
+def shValue = { String key -> (buildSh =~ /(?m)^${key}="?([^"\n]+?)"?$/)[0][1] }
+
+layout.buildDirectory = file('build-gradle')   // build.sh wipes build/
+def generated = file('build-gradle/thru-generated')
+def debugWeb = System.getenv('THRU_DEBUG_WEB') == '1'
+
+android {
+    namespace 'de.ggvalueinc.thru'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'de.ggvalueinc.thru'
+        minSdk 28
+        targetSdk 34
+        versionCode shValue('VERSION_CODE') as int
+        versionName shValue('VERSION_NAME')
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src', "$generated/java"]
+            res.srcDirs = ['res']
+            assets.srcDirs = ['assets', 'map-assets', "$generated/assets"]
+        }
+        release {
+            manifest.srcFile 'gradle/AndroidManifest.release.xml'
+            res.srcDirs = ["$generated/res"]
+        }
+    }
+
+    signingConfigs {
+        local {
+            storeFile file('debug.keystore')
+            storePassword 'timeline'
+            keyAlias 'app'
+            keyPassword 'timeline'
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing false
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.local
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    androidResources { noCompress 'pmtiles' }
+    lint { checkReleaseBuilds false }
+}
+
+configurations.configureEach {
+    exclude group: 'com.google.android.gms'
+    // SwipeRefreshLayout is vendored under src/androidx/.
+    exclude group: 'androidx.swiperefreshlayout'
+}
+
+dependencies {
+    implementation('org.maplibre.gl:android-sdk:11.13.5') {
+        exclude group: 'com.google.android.gms'
+    }
+    implementation 'androidx.core:core:1.1.0'
+    implementation 'androidx.interpolator:interpolator:1.0.0'
+}
+
+// Same generated inputs as build.sh, written to the build directory instead of the tree.
+def generateThruSources = tasks.register('generateThruSources') {
+    outputs.upToDateWhen { false }
+    doLast {
+        delete generated
+        def flag = new File(generated, 'java/de/ggvalueinc/thru/DebugFlag.java')
+        flag.parentFile.mkdirs()
+        flag.text = "package de.ggvalueinc.thru;\n\nfinal class DebugFlag {\n    static final boolean WEB = ${debugWeb};\n}\n"
+        new File(generated, 'assets').mkdirs()
+        new File(generated, 'res/xml').mkdirs()
+        def server = file('packs_server.local')
+        if (server.exists()) {
+            new File(generated, 'assets/packs_server.txt').bytes = server.bytes
+            def host = server.text.trim().replaceFirst(/https?:\/\/([^\/:]+).*/, '$1')
+            new File(generated, 'res/xml/pack_server_config.xml').text =
+                file('res/xml/pack_server_config.xml').text.replace(
+                    '<domain includeSubdomains="false">localhost</domain>',
+                    "<domain includeSubdomains=\"false\">${host}</domain>")
+        }
+    }
+}
+tasks.named('preBuild') { dependsOn generateThruSources }

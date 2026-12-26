@@ -43,7 +43,6 @@ window.Android = new Proxy({
   days: () => { __calls.push(['days']); return JSON.stringify(['2026-12-17', '2026-12-16']); },
   packs: () => { __calls.push(['packs']); return '[]'; },
   packTiles: (id) => { __calls.push(['packTiles', id]); return '0'; },
-  packData: (id) => { __calls.push(['packData', id]); return null; },
   monthSummary: (ym) => { __calls.push(['monthSummary', ym]); return JSON.stringify({ ym, days: [], km: 0, active: 0 }); },
   favoritesJson: () => { __calls.push(['favoritesJson']); return JSON.stringify([]); },
   diag: () => JSON.stringify({ recording: true, fine: true, coarse: true, fixAge: 30 }),

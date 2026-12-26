@@ -58,7 +58,7 @@ for (const [width, height] of [[360, 640], [420, 800]]) {
 
   await page.locator('#chain .node .plusBtn').click();
   const labels = await page.locator('#jBox button').allTextContents();
-  check('menu entries', labels.join('|') === 'Record audio|Take photo|Photo from gallery|Audio file|Cancel', labels.join('|'));
+  check('menu entries', labels.join('|') === 'Record audio|Take photo|Photo from gallery|Audio file|Write a note|Cancel', labels.join('|'));
   check('whole menu inside the screen', await page.evaluate(() => [...document.querySelectorAll('#jBox button')]
     .every(b => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height >= 40; })));
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/import-menu-${width}.png` });
@@ -79,9 +79,13 @@ for (const [width, height] of [[360, 640], [420, 800]]) {
     __items[1] = [{ id: 2, kind: 'audio', created: new Date(2019, 6, 4, 16, 45).getTime() }];
     __journal('saved', 'Photo added');
   });
-  check('photo shows its capture time', await page.locator('#chain .node .mWhen').isVisible()
-    && (await page.locator('#chain .node .mWhen').textContent()) === '4/7/2019 15:30');
-  check('audio shows its time', (await page.locator('#chain .link .mPlay').textContent()).includes('4/7/2019 16:45'));
+  await page.locator('#chain .node .mediaIcon[data-kind="image"]').click();
+  check('photo shows its capture time', await page.locator('#mediaOverlayList .mWhen').isVisible()
+    && (await page.locator('#mediaOverlayList .mWhen').textContent()) === '4/7/2019 15:30');
+  await page.locator('#mediaOverlayClose').click();
+  await page.locator('#chain .link .mediaIcon[data-kind="audio"]').click();
+  check('audio shows its time', (await page.locator('#mediaOverlayList .mPlay').textContent()).includes('4/7/2019 16:45'));
+  await page.locator('#mediaOverlayClose').click();
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check('no horizontal overflow', over <= 0, String(over));
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/import-media-${width}.png`, fullPage: true });

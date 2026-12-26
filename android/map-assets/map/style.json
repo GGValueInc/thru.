@@ -1,0 +1,45 @@
+{
+  "version": 8,
+  "sources": {
+    "base": {"type": "vector", "url": "pmtiles://__PMTILES__", "attribution": "© OpenStreetMap"},
+    "packs": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}},
+    "track": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}},
+    "ends": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}
+  },
+  "layers": [
+    {"id": "bg", "type": "background", "paint": {"background-color": "#11161D"}},
+
+    {"id": "pack-2", "type": "line", "source": "packs", "minzoom": 10.75,
+     "filter": ["==", ["get", "c"], 2],
+     "layout": {"line-cap": "round", "line-join": "round"},
+     "paint": {"line-color": "#6E8095", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.1, 14, 1.76]}},
+    {"id": "pack-1", "type": "line", "source": "packs", "minzoom": 8.75,
+     "filter": ["==", ["get", "c"], 1],
+     "layout": {"line-cap": "round", "line-join": "round"},
+     "paint": {"line-color": "#9DAFC2", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.8, 14, 2.88]}},
+    {"id": "pack-0", "type": "line", "source": "packs",
+     "filter": ["==", ["get", "c"], 0],
+     "layout": {"line-cap": "round", "line-join": "round"},
+     "paint": {"line-color": "#CBD7E3", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 2.6, 14, 4.16]}},
+
+    {"id": "base-2", "type": "line", "source": "base", "source-layer": "roads", "minzoom": 10.75,
+     "filter": ["match", ["get", "kind_detail"], ["tertiary", "tertiary_link", "residential", "unclassified", "living_street", "pedestrian"], true, false],
+     "layout": {"line-cap": "round", "line-join": "round"},
+     "paint": {"line-color": "#6E8095", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.1, 14, 1.76]}},
+    {"id": "base-1", "type": "line", "source": "base", "source-layer": "roads", "minzoom": 8.75,
+     "filter": ["match", ["get", "kind_detail"], ["primary", "primary_link", "secondary", "secondary_link"], true, false],
+     "layout": {"line-cap": "round", "line-join": "round"},
+     "paint": {"line-color": "#9DAFC2", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.8, 14, 2.88]}},
+    {"id": "base-0", "type": "line", "source": "base", "source-layer": "roads",
+     "filter": ["match", ["get", "kind_detail"], ["motorway", "motorway_link", "trunk", "trunk_link"], true, false],
+     "layout": {"line-cap": "round", "line-join": "round"},
+     "paint": {"line-color": "#CBD7E3", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 2.6, 14, 4.16]}},
+
+    {"id": "track", "type": "line", "source": "track",
+     "layout": {"line-cap": "round", "line-join": "round"},
+     "paint": {"line-color": ["get", "color"], "line-width": 3.2}},
+    {"id": "ends", "type": "circle", "source": "ends",
+     "paint": {"circle-radius": ["get", "r"], "circle-color": ["get", "fill"],
+               "circle-stroke-color": "#8A96A6", "circle-stroke-width": ["get", "stroke"]}}
+  ]
+}

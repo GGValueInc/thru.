@@ -78,8 +78,9 @@ The groups are the intended target responsibilities (direction of 24 Dec). "Call
 |---|---|---|
 | direct | `packs()` | list of known areas (built-in + downloaded, from `Packs`) |
 | direct | `catalog()` | catalog JSON from the `Fetcher` cache |
-| direct | `packData(id)` | package content; `{error:"too_large", id, mb}` when oversized |
-| direct | `packRoads(lat0, lon0, lat1, lon1)` | roads in the viewport via the tile index (`Tiles.roads`) |
+| direct | `setMapRect(l, t, r, b, touchable, blockers)` | none; place of the native map as fractions of the viewport |
+| direct | `mapData(json)` | none; `{path, home, sources}` for the native map |
+| direct | `mapZoom(factor)`, `mapCenter(lat, lon)` | none; camera of the native map |
 | direct | `packTiles(id)` | `"1"`/`"0"` (tile index ready?) |
 | direct | `prepareTiles(id)` | `"ready"`, `"busy:<id>"`, otherwise a build-start notice |
 | — | `tilesState()` | `"building:<id>"` or `"idle"` |
@@ -144,7 +145,7 @@ JVM core: `tests/java/LinkTest.java` compiles `Seg`, `Stays`, and `RoadParser` w
 The three requested cases from the review are not yet covered by probes and come with the first extraction:
 
 1. Invalid place data: `setPlaceName` with an empty name (revert), unparseable coordinates, and radius bounds; `suggest` without an installed package (only own names).
-2. Missing map package: `packTiles`/`packRoads`/`packData` for a not-installed ID, `downloadState` without a configured server (`noserver`), `deletePack` on a built-in package (`builtin`).
+2. Missing map package: `packTiles` for a not-installed ID, `downloadState` without a configured server (`noserver`), `deletePack` on a built-in package (`builtin`).
 3. Missing Health Connect access: `stepsState()` after denial, `syncHealthDays()` in the locked state, `syncProgress()` with the `done:-1` completion.
 
 The first two cases can be checked as a JVM replica against `Packs`/`Places`; the third needs a stub of the health query. They serve as the before/after comparison for the map-package extraction (step 3), not as their own project.
