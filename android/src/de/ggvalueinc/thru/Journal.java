@@ -257,6 +257,48 @@ public class Journal {
         });
     }
 
+    // Zustand des laufenden Players fuer die Steuerung in der Kalenderansicht.
+    @JavascriptInterface
+    public String status() {
+        try {
+            MediaPlayer p = player;
+            boolean on = p != null && playing >= 0;
+            JSONObject o = new JSONObject();
+            o.put("playing", playing);
+            o.put("on", on);
+            o.put("pos", on ? p.getCurrentPosition() : 0);
+            o.put("dur", on ? p.getDuration() : 0);
+            o.put("isPlaying", on && p.isPlaying());
+            return o.toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    // Spulen: Position in Millisekunden.
+    @JavascriptInterface
+    public void seek(long ms) {
+        act.runOnUiThread(() -> {
+            if (player != null) {
+                try { player.seekTo((int) Math.max(0, ms)); } catch (Exception e) { Log.w("JOURNAL", "seek failed"); }
+            }
+            emit("changed", "");
+        });
+    }
+
+    // Abspielgeschwindigkeit, z. B. 1.0 oder 2.0.
+    @JavascriptInterface
+    public void speed(double x) {
+        act.runOnUiThread(() -> {
+            if (player != null) {
+                try {
+                    player.setPlaybackParams(player.getPlaybackParams().setSpeed((float) x));
+                } catch (Exception e) { Log.w("JOURNAL", "speed failed"); }
+            }
+            emit("changed", "");
+        });
+    }
+
     @JavascriptInterface
     public void remove(String id) {
         act.runOnUiThread(() -> {
@@ -556,11 +598,26 @@ public class Journal {
         return r;
     }
 
-    private static JSONArray json(List<JournalPaths.Media> list) throws Exception {
+    // Laenge einer Aufnahme in Millisekunden (0, wenn sie sich nicht lesen laesst).
+    private long durationMs(JournalPaths.Media m) {
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(file(m).getPath());
+            String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return d == null ? 0 : Long.parseLong(d);
+        } catch (Exception e) {
+            return 0;
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+        }
+    }
+
+    private JSONArray json(List<JournalPaths.Media> list) throws Exception {
         JSONArray a = new JSONArray();
         for (JournalPaths.Media m : list) {
             JSONObject o = new JSONObject().put("id", m.id).put("kind", m.kind).put("created", m.created);
             if (m.text != null) o.put("text", m.text);
+            if ("audio".equals(m.kind)) o.put("dur", durationMs(m));
             a.put(o);
         }
         return a;
