@@ -9,6 +9,7 @@ import android.webkit.WebChromeClient;
 import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.MotionEvent;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 public class MainActivity extends Activity {
@@ -16,6 +17,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private Db db;
     private Bridge bridge;
+    private Journal journal;
     private SwipeRefreshLayout pullWrap;
 
     @Override
@@ -43,23 +45,45 @@ public class MainActivity extends Activity {
         db = new Db(this);
 
         web = new WebView(this);
+        // Nur die Prüf-Variante (THRU_DEBUG_WEB=1 beim Build) gibt die WebView für chrome://inspect frei.
+        if (DebugFlag.WEB) WebView.setWebContentsDebuggingEnabled(true);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient());
         web.setBackgroundColor(0xFF0E1116);
         web.addJavascriptInterface(bridge = new Bridge(this, db), "Android");
+        web.addJavascriptInterface(journal = new Journal(this, web), "Journal");
         // Zug von oben (Flo 24.12.): Das WebView liegt im nativen SwipeRefreshLayout.
         // Ein abwärts gerichteter Zug am oberen Rand startet denselben Health-Abgleich
         // wie der Einstellungs-Knopf; der Spinner läuft, bis der Abgleich fertig ist.
-        pullWrap = new SwipeRefreshLayout(this);
+        // Map gestures belong to the map: a touch that starts on it, or uses a second
+        // finger, is never intercepted. The layout itself only follows one finger and
+        // would read a pinch as a pull.
+        pullWrap = new SwipeRefreshLayout(this) {
+            private boolean blocked;
+
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                int action = ev.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    float[] m = bridge.mapRect;
+                    float x = ev.getX() / Math.max(1, getWidth());
+                    float y = ev.getY() / Math.max(1, getHeight());
+                    blocked = x >= m[0] && x <= m[2] && y >= m[1] && y <= m[3];
+                } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                    blocked = true;
+                }
+                return !blocked && super.onInterceptTouchEvent(ev);
+            }
+        };
         pullWrap.setColorSchemeColors(0xFF026EFF);
         // Volle Größe ist Pflicht: Ohne Parameter würde das WebView auf die
         // Kopfzeilenhöhe gedrückt (feste Elemente malen, der Fluss bleibt schwarz),
         // wie im Prüfstand 24.12. gegen 0.28.3 nachgewiesen.
         pullWrap.addView(web, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        pullWrap.setOnChildScrollUpCallback((parent, child) -> !bridge.listTop);
+        pullWrap.setOnChildScrollUpCallback((parent, child) -> !bridge.listTop || journal.overlayOpen);
         pullWrap.setOnRefreshListener(this::startPullSync);
         setContentView(pullWrap);
         web.loadUrl("file:///android_asset/app.html");
@@ -116,6 +140,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
+        if (code == Journal.RC_MIC) {
+            journal.onMicPermission(res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED);
+            return;
+        }
         for (int i = 0; i < perms.length && i < res.length; i++) {
             Log.w("PERM", perms[i].replace("android.permission.", "") + " -> "
                     + (res[i] == PackageManager.PERMISSION_GRANTED ? "granted" : "DENIED"));
@@ -144,8 +172,25 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int req, int res, android.content.Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == Journal.RC_PHOTO) journal.onPhotoResult(res);
+        if (req == Journal.RC_PICK_PHOTO || req == Journal.RC_PICK_AUDIO) {
+            journal.onImportResult(req, res, data);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (journal != null) journal.onStop();
+        super.onStop();
+    }
+
+    @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
+        if (journal != null && journal.overlayOpen) {
+            web.evaluateJavascript("window.__journalBack&&window.__journalBack()", null);
+        } else if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 }

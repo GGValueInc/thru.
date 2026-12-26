@@ -143,6 +143,7 @@ public class ImportActivity extends Activity {
         } finally {
             sql.endTransaction();
         }
+        Db.placesChanged();
         sql.close();
         db.close();
 
@@ -174,6 +175,7 @@ public class ImportActivity extends Activity {
                 n++;
             }
             c.close();
+            restorePlaces(sql, src);
             android.database.Cursor f = src.rawQuery("SELECT lat,lon,name FROM places", null);
             while (f.moveToNext()) {
                 android.content.ContentValues v = new android.content.ContentValues();
@@ -188,6 +190,44 @@ public class ImportActivity extends Activity {
         }
         tmp.delete();
         return n;
+    }
+
+    /**
+     * The places with name and radius, plus the marks of the old name table, so that a
+     * name deleted before the backup does not return. Older backups may lack both tables.
+     */
+    private void restorePlaces(SQLiteDatabase sql, SQLiteDatabase src) {
+        if (hasTable(src, "favorites")) {
+            // Backups without the column restore as NULL and are classified on the next read.
+            String source = Db.hasColumn(src, "favorites", "source") ? "source" : "NULL";
+            android.database.Cursor c = src.rawQuery(
+                    "SELECT name,lat,lon,radius," + source + " FROM favorites", null);
+            while (c.moveToNext()) {
+                Object[] row = {c.getString(0), c.getDouble(1), c.getDouble(2), c.getInt(3),
+                        c.getString(4)};
+                sql.execSQL("INSERT INTO favorites(name,lat,lon,radius,source) SELECT ?1,?2,?3,?4,?5 " +
+                        "WHERE NOT EXISTS (SELECT 1 FROM favorites WHERE name IS ?1 " +
+                        "AND abs(lat-?2)<0.0001 AND abs(lon-?3)<0.0001 " +
+                        "AND (?5 IS NULL OR source IS ?5))", row);
+            }
+            c.close();
+        }
+        if (hasTable(src, "places_taken")) {
+            android.database.Cursor c = src.rawQuery("SELECT lat,lon FROM places_taken", null);
+            while (c.moveToNext()) {
+                sql.execSQL("INSERT OR IGNORE INTO places_taken(lat,lon) VALUES(?,?)",
+                        new Object[]{c.getDouble(0), c.getDouble(1)});
+            }
+            c.close();
+        }
+    }
+
+    private static boolean hasTable(SQLiteDatabase db, String name) {
+        android.database.Cursor c = db.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", new String[]{name});
+        boolean found = c.moveToFirst();
+        c.close();
+        return found;
     }
 
     private byte[] readBytes(Uri u) throws Exception {

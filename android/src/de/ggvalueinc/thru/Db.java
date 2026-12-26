@@ -18,7 +18,7 @@ public class Db extends SQLiteOpenHelper {
      * bestehenden Geraet nie — dann fehlt die Tabelle und der Tagesaufbau scheitert mit
      * "no such table: stoplinks", also bleibt die Tagesliste leer.
      */
-    private static final int VERSION = 10;
+    private static final int VERSION = 12;
 
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
@@ -34,6 +34,7 @@ public class Db extends SQLiteOpenHelper {
         createFixes(db);
         createPlaces(db);
         createFavorites(db);
+        createPlacesTaken(db);
         createLegLinks(db);
         createLinkTables(db);
         createLabels(db);
@@ -48,7 +49,7 @@ public class Db extends SQLiteOpenHelper {
                 "start INTEGER, end INTEGER, mode TEXT, auto TEXT)");
     }
 
-    /** Eigene Namen für Orte: der Nutzer benennt einmal, die App merkt es sich. */
+    /** Old name table: no longer written; taken over once and still read as a fallback. */
     private static void createPlaces(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS places (" +
                 "lat REAL NOT NULL, lon REAL NOT NULL, name TEXT, ts INTEGER, " +
@@ -58,7 +59,8 @@ public class Db extends SQLiteOpenHelper {
     /** Lieblingsorte: benannter Punkt mit Radius, für Statistik und Verschleierung. */
     private static void createFavorites(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS favorites (" +
-                "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, lat REAL, lon REAL, radius INTEGER)");
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, lat REAL, lon REAL, radius INTEGER," +
+                " source TEXT)");
     }
 
     @Override
@@ -79,6 +81,30 @@ public class Db extends SQLiteOpenHelper {
         }
         if (oldV < 9) createHealthDays(db);
         if (oldV < 10) createHealthChunks(db);
+        if (oldV < 11) createPlacesTaken(db);
+        if (oldV < 12) addFavoriteSource(db);
+    }
+
+    /** Existing rows stay NULL until OwnPlaces.classify sorts them into manual and auto. */
+    private static void addFavoriteSource(SQLiteDatabase db) {
+        // A database older than version 4 has just created the table with the column.
+        if (!hasColumn(db, "favorites", "source")) {
+            db.execSQL("ALTER TABLE favorites ADD COLUMN source TEXT");
+        }
+    }
+
+    static boolean hasColumn(SQLiteDatabase db, String table, String column) {
+        Cursor c = db.rawQuery("PRAGMA table_info(" + table + ")", null);
+        boolean found = false;
+        while (c.moveToNext()) found |= column.equals(c.getString(1));
+        c.close();
+        return found;
+    }
+
+    /** Rows of the old name table that have already been taken over. */
+    private static void createPlacesTaken(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS places_taken (" +
+                "lat REAL NOT NULL, lon REAL NOT NULL, PRIMARY KEY(lat, lon))");
     }
 
     /** Von Hand verknüpfte Wege: je Paar die Startzeiten der beiden Stücke. */
@@ -402,38 +428,112 @@ public class Db extends SQLiteOpenHelper {
         return p;
     }
 
-    // ---- Eigene Ortsnamen ---------------------------------------------------
+    // ---- Eigene Orte --------------------------------------------------------
 
-    /** Rundet auf fünf Nachkommastellen, also gut einen Meter — der Schlüssel eines Ortes. */
-    private static double key(double v) {
-        return Math.round(v * 100000d) / 100000d;
-    }
-
-    /** Legt einen Namen ab; ein leerer Name löscht ihn wieder. */
-    public void putPlace(double lat, double lon, String name) {
-        double la = key(lat), lo = key(lon);
-        if (name == null || name.trim().isEmpty()) {
-            getWritableDatabase().delete("places", "lat=? AND lon=?",
-                    new String[]{String.valueOf(la), String.valueOf(lo)});
-            return;
+    private final OwnPlaces.Store placeStore = new OwnPlaces.Store() {
+        @Override public List<OwnPlaces.Entry> entries() {
+            return placeRows("SELECT id,name,lat,lon,radius,source FROM favorites");
         }
-        ContentValues v = new ContentValues();
-        v.put("lat", la);
-        v.put("lon", lo);
-        v.put("name", name.trim());
-        v.put("ts", System.currentTimeMillis());
-        getWritableDatabase().insertWithOnConflict("places", null, v, SQLiteDatabase.CONFLICT_REPLACE);
-    }
 
-    /** Alle eigenen Namen als {lat, lon, name}. */
-    public List<String[]> places() {
-        List<String[]> out = new ArrayList<>();
-        Cursor c = getReadableDatabase().rawQuery("SELECT lat,lon,name FROM places ORDER BY ts", null);
+        @Override public void insert(String name, double lat, double lon, int radius) {
+            putFavorite(name, lat, lon, radius, OwnPlaces.AUTO);
+        }
+
+        @Override public void setSource(long id, String source) {
+            ContentValues v = new ContentValues();
+            v.put("source", source);
+            getWritableDatabase().update("favorites", v, "id=?", new String[]{String.valueOf(id)});
+            // Runs once per old row, so the log shows how many left the list.
+            Log.w("FAV", "classified id=" + id + " as " + source);
+        }
+
+        @Override public List<OwnPlaces.Entry> legacy() {
+            return placeRows("SELECT 0,name,lat,lon,0,NULL FROM places ORDER BY ts DESC");
+        }
+
+        @Override public void rename(long id, String name) {
+            ContentValues v = new ContentValues();
+            v.put("name", name);
+            getWritableDatabase().update("favorites", v, "id=?", new String[]{String.valueOf(id)});
+        }
+
+        @Override public List<OwnPlaces.Entry> pendingLegacy() {
+            return placeRows("SELECT 0,name,lat,lon,0,NULL FROM places p WHERE NOT EXISTS " +
+                    "(SELECT 1 FROM places_taken t WHERE t.lat=p.lat AND t.lon=p.lon) " +
+                    "ORDER BY ts DESC");
+        }
+
+        @Override public void markLegacy(OwnPlaces.Entry row) {
+            ContentValues v = new ContentValues();
+            v.put("lat", row.lat);
+            v.put("lon", row.lon);
+            getWritableDatabase().insertWithOnConflict("places_taken", null, v,
+                    SQLiteDatabase.CONFLICT_IGNORE);
+        }
+    };
+
+    private List<OwnPlaces.Entry> placeRows(String sql) {
+        List<OwnPlaces.Entry> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery(sql, null);
         while (c.moveToNext()) {
-            out.add(new String[]{String.valueOf(c.getDouble(0)), String.valueOf(c.getDouble(1)), c.getString(2)});
+            out.add(new OwnPlaces.Entry(c.getLong(0), c.getString(1),
+                    c.getDouble(2), c.getDouble(3), c.getInt(4), c.getString(5)));
         }
         c.close();
         return out;
+    }
+
+    /** Bumped when rows arrive from outside (import); 1 at process start. */
+    private static volatile int placesGeneration = 1;
+    private static volatile int migratedGeneration = 0;
+
+    /** Call after writing to the place tables with plain SQL, so the next read migrates again. */
+    static synchronized void placesChanged() {
+        placesGeneration++;
+    }
+
+    /**
+     * Takes old names over, once per process and again after an import. In one
+     * transaction, because UI and provider may read at once.
+     */
+    private void migratePlaces() {
+        int generation = placesGeneration;
+        if (migratedGeneration == generation) return;
+        SQLiteDatabase w = getWritableDatabase();
+        w.beginTransaction();
+        try {
+            OwnPlaces.migrate(placeStore);
+            w.setTransactionSuccessful();
+        } finally {
+            w.endTransaction();
+        }
+        migratedGeneration = generation;
+    }
+
+    /** All places with name, coordinates and radius. */
+    public List<OwnPlaces.Entry> ownPlaces() {
+        migratePlaces();
+        return placeStore.entries();
+    }
+
+    /** Rows of the old name table, the fallback for spots without an entry. */
+    public List<OwnPlaces.Entry> oldPlaces() {
+        return placeStore.legacy();
+    }
+
+    /** Names the place at these coordinates, creating it if there is none. */
+    public void namePlace(double lat, double lon, String name) {
+        migratePlaces();
+        OwnPlaces.name(placeStore, lat, lon, name);
+    }
+
+    /** Number of points between two timestamps, without loading them. */
+    public int count(long fromMs, long toMs) {
+        Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM points WHERE ts>=? AND ts<?",
+                new String[]{String.valueOf(fromMs), String.valueOf(toMs)});
+        int n = c.moveToFirst() ? c.getInt(0) : 0;
+        c.close();
+        return n;
     }
 
     public int count() {
@@ -445,27 +545,26 @@ public class Db extends SQLiteOpenHelper {
 
     // ---- Lieblingsorte ------------------------------------------------------
 
-    /** Legt einen Lieblingsort an und liefert seine Kennung. */
-    public long putFavorite(String name, double lat, double lon, int radius) {
+    /** Stores a place and returns its id; source is OwnPlaces.MANUAL or AUTO. */
+    public long putFavorite(String name, double lat, double lon, int radius, String source) {
         ContentValues v = new ContentValues();
         v.put("name", name == null ? "" : name.trim());
         v.put("lat", lat);
         v.put("lon", lon);
         v.put("radius", Math.max(30, radius));
+        v.put("source", source);
         return getWritableDatabase().insert("favorites", null, v);
     }
 
-    /** Alle Lieblingsorte als {id, name, lat, lon, radius}. */
+    /** The manually added places ("Places I care about") as {id, name, lat, lon, radius}. */
     public List<String[]> favorites() {
+        List<OwnPlaces.Entry> mine = OwnPlaces.listed(ownPlaces());
+        java.util.Collections.sort(mine, (a, b) -> a.name.compareTo(b.name));
         List<String[]> out = new ArrayList<>();
-        Cursor c = getReadableDatabase().rawQuery(
-                "SELECT id,name,lat,lon,radius FROM favorites ORDER BY name", null);
-        while (c.moveToNext()) {
-            out.add(new String[]{String.valueOf(c.getLong(0)), c.getString(1),
-                    String.valueOf(c.getDouble(2)), String.valueOf(c.getDouble(3)),
-                    String.valueOf(c.getInt(4))});
+        for (OwnPlaces.Entry e : mine) {
+            out.add(new String[]{String.valueOf(e.id), e.name, String.valueOf(e.lat),
+                    String.valueOf(e.lon), String.valueOf(e.radius)});
         }
-        c.close();
         return out;
     }
 
@@ -519,18 +618,6 @@ public class Db extends SQLiteOpenHelper {
         return out;
     }
 
-    /** Koordinaten eines Lieblingsorts, oder null wenn es ihn nicht gibt. */
-    public double[] favoriteAt(long id) {
-        Cursor c = getReadableDatabase().rawQuery(
-                "SELECT lat,lon FROM favorites WHERE id=?", new String[]{String.valueOf(id)});
-        try {
-            if (!c.moveToFirst()) return null;
-            return new double[]{c.getDouble(0), c.getDouble(1)};
-        } finally {
-            c.close();
-        }
-    }
-
     public void delFavorite(long id) {
         getWritableDatabase().delete("favorites", "id=?", new String[]{String.valueOf(id)});
     }
@@ -544,11 +631,6 @@ public class Db extends SQLiteOpenHelper {
         while (c.moveToNext()) out.add(c.getString(0));
         c.close();
         return out;
-    }
-
-    public void purge(int keepDays) {
-        long cut = System.currentTimeMillis() - keepDays * 86400000L;
-        getWritableDatabase().delete("points", "ts < ?", new String[]{String.valueOf(cut)});
     }
 
     public void clear() {

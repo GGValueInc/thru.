@@ -91,6 +91,11 @@ public class Fetcher {
 
     /** Lädt ein Paket auf die Platte und baut daraus den Kachelindex. */
     public static void download(final Context ctx, final String id, final Callback cb) {
+        if (!PackIds.valid(id)) {
+            Log.w("PACK", "download refused: invalid package id");
+            cb.done(null, "badid");
+            return;
+        }
         if (!configured()) { cb.done(null, "noserver"); return; }
         if ("running".equals(state)) { cb.done(null, "busy"); return; }
         state = "running"; got = 0; total = 0; error = null; current = id;

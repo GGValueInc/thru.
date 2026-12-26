@@ -46,6 +46,7 @@ public class TrackService extends Service implements LocationListener, SensorEve
     public static volatile long lastFixMs = 0;
 
     private long lastStoredMs = 0;
+    private final FixFilter filter = new FixFilter();
     private long lastFixLogMs = 0;
     /** Letzter guter GPS-Fix (Güte <= 30 m) — Grundlage für die Netzfix-Sperre. */
     private long lastGpsGoodMs = 0;
@@ -93,7 +94,6 @@ public class TrackService extends Service implements LocationListener, SensorEve
         beatThread = new HandlerThread("thru-beat", Process.THREAD_PRIORITY_BACKGROUND);
         beatThread.start();
         beat = new Handler(beatThread.getLooper());
-        db.purge(60);
     }
 
     @Override
@@ -469,12 +469,25 @@ public class TrackService extends Service implements LocationListener, SensorEve
             gaps++;
             Log.w("GAP", "no fix for " + ((ts - lastStoredMs) / 1000) + " s, next fix from " + loc.getProvider());
         }
+        double spd = loc.hasSpeed() ? loc.getSpeed() : 0;
+        // Stillstandsfilter: Rauschen um den letzten Ort wird nicht zur Strecke.
+        int verdict = filter.offer(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(),
+                spd, cadence(ts), motion(), isGps);
+        if (verdict == FixFilter.REJECT) {
+            drops++;
+            Log.w("DROP", "coarse " + loc.getProvider() + " " + Math.round(loc.getAccuracy())
+                    + " m, off the last position without movement");
+            return;
+        }
         lastStoredMs = ts;
         lastFixMs = System.currentTimeMillis();
         gapOpen = false;
         fixes++;
-        double spd = loc.hasSpeed() ? loc.getSpeed() : 0;
-        store(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(), spd);
+        if (verdict == FixFilter.STORE) {
+            store(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(), spd);
+        } else if (verdict == FixFilter.HEARTBEAT) {
+            store(ts, filter.lat(), filter.lon(), filter.acc(), 0);
+        }
         // Bewegung merken: Grundlage für die GPS-Pause im Sparprofil.
         if (spd > 0.7 || motion() > 0.45 || cadence(ts) >= 55) lastMoveMs = System.currentTimeMillis();
         // Einzelfix nur alle 15 s protokollieren, sonst läuft das Protokoll voll

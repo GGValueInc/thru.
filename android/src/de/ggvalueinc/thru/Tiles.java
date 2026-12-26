@@ -3,6 +3,7 @@ package de.ggvalueinc.thru;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteStatement;
 
 import java.io.File;
 import java.util.Locale;
@@ -69,6 +70,7 @@ public final class Tiles {
 
     /** Ist der Kachelindex für dieses Paket vorhanden? */
     public static boolean ready(Context c, String id) {
+        if (!PackIds.valid(id)) return false;
         synchronized (READY) {
             Boolean known = READY.get(id);
             if (known != null) return known;
@@ -100,17 +102,18 @@ public final class Tiles {
      * Liefert die Zahl der übernommenen Straßen, -1 bei Fehler.
      */
     public static int build(Context c, String id, File src) {
+        if (!PackIds.valid(id)) return -1;
         SQLiteDatabase db = null;
         try {
             db = open(c);
             db.beginTransaction();
             db.delete("roads", "pack=?", new String[]{id});
             db.delete("packs", "pack=?", new String[]{id});
-            final SQLiteDatabase target = db;
             final String pack = id;
             final int[] seen = {0};
-            final StringBuilder batch = new StringBuilder(1 << 16);
-            final int[] pending = {0};
+            // One prepared statement, reused for every row: no SQL is built from values.
+            final SQLiteStatement insert = db.compileStatement(
+                    "INSERT INTO roads(pack,tile,cls,pts,tx,ty) VALUES(?,?,?,?,?,?)");
             int count = RoadParser.parse(src, new RoadParser.Sink() {
                 public void road(int cls, double[] coords) {
                     // Fortschritt alle 20.000 Straßen: daran sieht man im Protokoll, wie
@@ -141,21 +144,18 @@ public final class Tiles {
                     int ty0 = (int) Math.floor(minLon / STEP), ty1 = (int) Math.floor(maxLon / STEP);
                     for (int tx = tx0; tx <= tx1; tx++) {
                         for (int ty = ty0; ty <= ty1; ty++) {
-                            // Sammeln statt einzeln schreiben: bei einem Bundesland sind es
-                            // Millionen Zeilen, und ein eigener SQL-Aufruf je Kachel hätte
-                            // Stunden gebraucht (und die App vorher beendet).
-                            int ttx = tx, tty = ty;
-                            batch.append(batch.length() > 0 ? "," : "")
-                                 .append("('").append(pack).append("','")
-                                 .append(ttx).append('_').append(tty).append("',")
-                                 .append(cls).append(",'").append(body).append("',")
-                                 .append(ttx).append(',').append(tty).append(')');
-                            if (++pending[0] >= 400) flush(target, batch, pending);
+                            insert.bindString(1, pack);
+                            insert.bindString(2, tx + "_" + ty);
+                            insert.bindLong(3, cls);
+                            insert.bindString(4, body);
+                            insert.bindLong(5, tx);
+                            insert.bindLong(6, ty);
+                            insert.executeInsert();
                         }
                     }
                 }
             });
-            flush(db, batch, pending);
+            insert.close();
             db.execSQL("INSERT OR REPLACE INTO packs(pack,roads,built,schema) VALUES(?,?,?,?)",
                     new Object[]{id, count, System.currentTimeMillis(), SCHEMA});
             db.setTransactionSuccessful();
@@ -177,19 +177,9 @@ public final class Tiles {
         }
     }
 
-        /**
-     * Schreibt die gesammelten Zeilen in einem Aufruf. Die Werte bestehen nur aus Zahlen,
-     * Kachelschlüsseln und Koordinatentext, deshalb genügt das Zusammensetzen.
-     */
-    private static void flush(SQLiteDatabase db, StringBuilder batch, int[] pending) {
-        if (pending[0] == 0) return;
-        db.execSQL("INSERT INTO roads(pack,tile,cls,pts,tx,ty) VALUES " + batch);
-        batch.setLength(0);
-        pending[0] = 0;
-    }
-
     /** Kurzbericht über den Index eines Pakets: Zeilen, Kacheln, Straßen laut Kopf. */
     public static String stats(Context c, String id) {
+        if (!PackIds.valid(id)) return "invalid id";
         SQLiteDatabase db = null;
         try {
             db = open(c);
@@ -226,6 +216,7 @@ public final class Tiles {
      */
     public static String roads(Context c, String id, double lat0, double lon0,
                                double lat1, double lon1, int max) {
+        if (!PackIds.valid(id)) return "[]";
         SQLiteDatabase db = null;
         StringBuilder sb = new StringBuilder(65536);
         int cap = Math.max(1, max);

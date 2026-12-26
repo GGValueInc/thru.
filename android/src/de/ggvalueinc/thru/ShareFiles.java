@@ -14,8 +14,7 @@ import java.io.FileNotFoundException;
  * Minimaler Datei-Aussteller fuer Log-Export, Tagesexporte, Zeitraum-Exporte und
  * das Vollbackup.
  *
- * Warum kein FileProvider: der Build laeuft ohne Gradle, in libs/ liegt keine
- * AndroidX-Core. Dieser Provider liefert nur Dateien aus dem Cache aus, deren
+ * Warum kein FileProvider: der Build bindet keine AndroidX-Core ein. Dieser Provider liefert nur Dateien aus dem Cache aus, deren
  * Namen dem Muster entsprechen, alles andere wird abgewiesen — kein
  * Pfad-Durchgriff moeglich.
  */
@@ -23,6 +22,8 @@ public class ShareFiles extends ContentProvider {
 
     public static final String AUTHORITY = "de.ggvalueinc.thru.share";
     static final String NAME = "timeline-log.txt";
+    /** The only writable files: the camera puts a new journal photo here. */
+    static final String CAPTURE_PREFIX = "capture-";
 
     /** Erlaubte Dateiendungen im Ausgabeordner; Pfadtrenner sind verboten. */
     private static boolean allowed(String name) {
@@ -44,6 +45,7 @@ public class ShareFiles extends ContentProvider {
     }
 
     public static String mime(String name) {
+        if (name.endsWith(".jpg")) return "image/jpeg";
         if (name.endsWith(".gpx")) return "application/gpx+xml";
         if (name.endsWith(".json")) return "application/json";
         if (name.endsWith(".csv")) return "text/csv";
@@ -59,6 +61,11 @@ public class ShareFiles extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
+        if (name != null && name.matches(CAPTURE_PREFIX + "[0-9]+\\.jpg")) {
+            // Not exported: only the camera app holding the one-time URI grant gets here.
+            return ParcelFileDescriptor.open(new File(getContext().getCacheDir(), name),
+                    ParcelFileDescriptor.parseMode(mode) | ParcelFileDescriptor.MODE_CREATE);
+        }
         if (name == null || !allowed(name)) throw new FileNotFoundException("not allowed: " + uri);
         if (!"r".equals(mode)) throw new FileNotFoundException("read only");
         File f = new File(getContext().getCacheDir(), name);

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Timeline als WebView-APK: javac -> d8 -> aapt2 (mit -A assets) -> dex-Injektion
-# -> zipalign -> apksigner. Gradle-frei, keine Ressourcen ausser assets.
+# -> zipalign -> apksigner. Keine Ressourcen ausser assets.
 set -euo pipefail
 
-VERSION_CODE=113
-VERSION_NAME="0.28.6"
+VERSION_CODE=121
+VERSION_NAME="0.28.14"
 
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE_DIR"
@@ -18,10 +18,23 @@ export JAVA_HOME PATH
 
 BUILD_TOOLS="$ANDROID_SDK/android-14"
 ANDROID_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
-OUT="deploy/thru-v${VERSION_NAME}.apk"
+# THRU_DEBUG_WEB=1: Prüf-Variante mit WebView-Remote-Debugging, eigener Dateiname.
+THRU_DEBUG_WEB="${THRU_DEBUG_WEB:-0}"
+if [ "$THRU_DEBUG_WEB" = "1" ]; then VARIANT="debugweb-"; else VARIANT=""; fi
+OUT="deploy/thru-${VARIANT}v${VERSION_NAME}.apk"
 
 rm -rf build
 mkdir -p build/classes build/dex deploy
+
+# Serverdatei und Netzwerk-Richtlinie auch nach einem Abbruch wiederherstellen.
+CONFIG_BACKUP=""
+restore_server_files() {
+    rm -f assets/packs_server.txt
+    if [ -n "$CONFIG_BACKUP" ] && [ -f "$CONFIG_BACKUP" ]; then
+        mv "$CONFIG_BACKUP" res/xml/pack_server_config.xml
+    fi
+}
+trap restore_server_files EXIT
 
 # Paketserver-Adresse: die echte Adresse liegt in packs_server.local (privat, nie
 # im Repository) und kommt nur als Build-Asset ins Paket (Flo, 24.12.).
@@ -32,7 +45,6 @@ fi
 # Netzwerk-Richtlinie: Cleartext nur für den konfigurierten Paketserver-Host.
 # Der Host kommt aus packs_server.local, wird in die Ressource injiziert und
 # der eingecheckte Platzhalterstand danach wiederhergestellt (kein Repo-Abdruck).
-CONFIG_BACKUP=""
 if [ -f packs_server.local ] && [ -f res/xml/pack_server_config.xml ]; then
     PACK_HOST=$(sed -E 's#https?://([^/:]+).*#\1#' packs_server.local)
     cp res/xml/pack_server_config.xml build/pack_server_config.orig.xml
@@ -41,6 +53,13 @@ if [ -f packs_server.local ] && [ -f res/xml/pack_server_config.xml ]; then
 fi
 
 find src -name '*.java' > build/sources.txt
+# Prüf-Variante: THRU_DEBUG_WEB=1 schaltet das WebView-Remote-Debugging ein
+# (chrome://inspect). Die Release-APK bleibt ohne Debugging (Standard).
+THRU_DEBUG_WEB="${THRU_DEBUG_WEB:-0}"
+mkdir -p build/debugflag/de/ggvalueinc/thru
+printf 'package de.ggvalueinc.thru;\n\n/** Vom Build gesetzt; nicht von Hand ändern. */\nfinal class DebugFlag {\n    static final boolean WEB = %s;\n}\n' \
+    "$([ "$THRU_DEBUG_WEB" = "1" ] && echo true || echo false)" > build/debugflag/de/ggvalueinc/thru/DebugFlag.java
+echo "build/debugflag/de/ggvalueinc/thru/DebugFlag.java" >> build/sources.txt
 # Zug von oben (Flo 24.12.): Das native SwipeRefreshLayout kommt aus der
 # AndroidX-Bibliothek. Die Kleinklassen liegen als Jars in libs/, die R-
 # Tabelle und die Ressourcen der Kernbibliothek kommen aus ihrer AAR.
@@ -171,8 +190,4 @@ fi
 # targetSdk 30+ ein v2-Schema. v3-only endet dort als „Paket ungültig".
 "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT"
 $BUILD_TOOLS/aapt2 dump badging "$OUT"
-rm -f assets/packs_server.txt
-if [ -n "$CONFIG_BACKUP" ]; then
-    mv "$CONFIG_BACKUP" res/xml/pack_server_config.xml
-fi
 ls -lh "$OUT"
