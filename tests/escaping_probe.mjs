@@ -86,9 +86,9 @@ window.Android = new Proxy({ day: () => JSON.stringify(__day), today: () => JSON
   // Calendar day view and the saved places in Settings.
   await page.evaluate(() => { document.getElementById('btnCalendar').click(); window.__calPick('2026-12-17'); });
   await page.waitForTimeout(200);
-  check('calendar shows the name as text', await page.locator('#calDay .calRow b').first().textContent() === name);
-  check('no HTML in the calendar', await injected('#calDay .calRow b') === 0
-    && await page.locator('#calDay .calRow b *').count() === 0);
+  check('calendar shows the name as text', await page.locator('#calDay .dBub .n').first().textContent() === name);
+  check('no HTML in the calendar', await injected('#calDay .dBub .n') === 0
+    && await page.locator('#calDay .dBub .n *').count() === 0);
   check('settings list shows the name as text', await page.locator('#favList .fName').textContent() === name
     && await page.locator('#favList .fName *').count() === 0);
   check('nothing executed', !(await page.evaluate(() => window.__pwned)));

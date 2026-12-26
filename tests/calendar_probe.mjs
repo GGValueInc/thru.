@@ -100,6 +100,16 @@ for (const [name, w, h, dpr] of SIZES) {
   // 2) Tag waehlen: Auswahl gruen, kein inline-Hitze-Stil, Detail darunter
   await page.evaluate(() => { document.querySelectorAll('.mgrid .mcell:not(.empty)')[9].click(); });
   await page.waitForTimeout(300);
+  if (process.env.CAL_MEASURE) {
+    const m = await page.evaluate(() => ({
+      bubs: [...document.querySelectorAll('#calDay .dBub .c')].map(c => ({ txt: c.textContent, w: Math.round(c.getBoundingClientRect().width) })),
+      fills: [...document.querySelectorAll('#calDay .dBars .fill')].map(f => ({ style: f.style.width, px: Math.round(f.getBoundingClientRect().width) })),
+      vals: [...document.querySelectorAll('#calDay .dBars .v')].map(v => v.textContent),
+      monthSum: (document.body.innerText.match(/[0-9.,]+ km in [0-9]+ active day\(s\)/) || [''])[0],
+    }));
+    console.log('MEASURE ' + JSON.stringify(m));
+  }
+  if (process.env.CAL_SHOT) { const el = await page.$('#calDay'); if (el) await el.screenshot({ path: process.env.CAL_SHOT }); }
   const pick = await page.evaluate(() => {
     const sel = document.querySelector('.mgrid .msel');
     const detail = document.getElementById('calDay');
@@ -108,8 +118,8 @@ for (const [name, w, h, dpr] of SIZES) {
       selInline: sel ? (sel.getAttribute('style') || '') : 'no-sel',
       dayBtns: document.querySelectorAll('.calNav .calBtn').length,
       detail: (detail.textContent || '').trim().slice(0, 60),
-      detailCards: detail.querySelectorAll('.card').length,
-      rows: detail.querySelectorAll('.calRow').length,
+      detailCards: detail.querySelectorAll('.dSec').length,
+      rows: detail.querySelectorAll('.dBub').length + detail.querySelectorAll('.dBars .track').length,
       greens: [...document.querySelectorAll('.mgrid .mcell')].filter(e => (getComputedStyle(e).backgroundColor || '').includes('91, 228, 155')).length,
       blues: [...document.querySelectorAll('.mgrid .mcell')].filter(e => (getComputedStyle(e).backgroundColor || '').match(/2, 110, 255|255, 255, 255/)).length,
     };
@@ -118,7 +128,7 @@ for (const [name, w, h, dpr] of SIZES) {
   else fail('msel falsch: ' + pick.selDay);
   if (pick.selInline === '') ok('Auswahlzelletraegt keine Inline-Hitzefarbe');
   else fail('inline style ueberschreibt .msel: ' + pick.selInline);
-  if (pick.detailCards === 1 && pick.rows >= 1) ok('Detail unter dem Kalender: Summenkarte + ' + pick.rows + ' Eintragezeilen');
+  if (pick.detailCards === 3 && pick.rows >= 1) ok('Detail unter dem Kalender: Orte, Bewegung, Medien-Tabs (' + pick.rows + ' Balken/Kreise)');
   else fail('Detail fehlt/leer: ' + JSON.stringify(pick).slice(0, 120));
   if (pick.greens > 0 && pick.blues === 0) ok('Hitze in App-Gruen (' + pick.greens + ' Zellen), kein Blau/Weiss');
   else fail('Falsche Farben: gruen=' + pick.greens + ' blau=' + pick.blues);
