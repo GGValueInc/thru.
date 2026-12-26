@@ -23,11 +23,15 @@ public final class JournalPaths {
     public static final String MOVEMENT = "movement";
     public static final String IMAGE = "image";
     public static final String AUDIO = "audio";
+    /** A note is a plain UTF-8 text file in its own folder, next to images and audio. */
+    public static final String NOTE = "note";
 
     /** A stored medium, without its file. */
     public static class Media {
         public long id;
         public String ownerType, ownerId, kind, path;
+        /** Text of a note (kind "note"); the same text is also in its .txt file. */
+        public String text;
         public long created, anchorTs;
         public double lat, lon;
     }
@@ -47,7 +51,7 @@ public final class JournalPaths {
 
     /** {@code 20261225-134512.jpg}; further files of the same second get -2, -3. */
     public static String fileName(String kind, long ms, int attempt) {
-        return fileName(ms, attempt, AUDIO.equals(kind) ? "m4a" : "jpg");
+        return fileName(ms, attempt, AUDIO.equals(kind) ? "m4a" : NOTE.equals(kind) ? "txt" : "jpg");
     }
 
     /** Same pattern for imported files, which keep their own extension. */
@@ -61,7 +65,7 @@ public final class JournalPaths {
             throw new IllegalArgumentException("bad owner id");
         }
         return "journal/" + (PLACE.equals(ownerType) ? "places/" : "movements/") + ownerId
-                + (AUDIO.equals(kind) ? "/audio" : "/images");
+                + (AUDIO.equals(kind) ? "/audio" : NOTE.equals(kind) ? "/notes" : "/images");
     }
 
     /** ID of the nearest place anchor within {@link Places#SAME_PLACE_M}, or null. */

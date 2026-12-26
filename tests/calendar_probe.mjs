@@ -37,7 +37,7 @@ window.Android = new Proxy({
   today: () => JSON.stringify(__day),
   days: () => JSON.stringify(['2026-12-17']),
   monthSummary: (ym) => ym === '2026-12' ? JSON.stringify({ ym, days: __m31, km: 50.1, active: 21 }) : JSON.stringify({ ym, days: [], km: 0, active: 0 }),
-  packs: () => '[]', packTiles: () => '0', packData: () => '{}',
+  packs: () => '[]', packTiles: () => '0',
   setupState: () => JSON.stringify({ done: true, notif: true, loc: true, bg: true, act: true }),
   setupDone: () => 'ok', running: () => true, getProfile: () => 'normal', setProfile: () => {},
   favoritesJson: () => '[]', diag: () => '{}', stepsState: () => 'ok',

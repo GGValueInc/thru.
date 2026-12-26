@@ -112,6 +112,12 @@ public class ImportActivity extends Activity {
             for (Uri u : uris) {
                 try {
                     byte[] data = readBytes(u);
+                    if (NotesBackup.isZip(data)) {
+                        // Full backup: timeline tables, journal notes and note files.
+                        restored += restoreZip(sql, data);
+                        files++;
+                        continue;
+                    }
                     if (data.length > 16 && new String(data, 0, 15, "UTF-8").equals("SQLite format 3")) {
                         // Vollbackup: die Tabellen der Sicherung übernehmen, statt sie zu ersetzen.
                         int n = restore(sql, data);
@@ -159,6 +165,47 @@ public class ImportActivity extends Activity {
      * Vorhandene Punkte bleiben unangetastet: die Sicherung darf live Aufgezeichnetes
      * nicht überschreiben (Review N4), deshalb INSERT OR IGNORE statt REPLACE.
      */
+    /**
+     * Restores a full backup ZIP. Notes come back as rows of the journal database and as
+     * files. A row is only added when its path is not there yet, so a second import adds nothing.
+     */
+    private int restoreZip(SQLiteDatabase sql, byte[] data) throws Exception {
+        NotesBackup.Extracted x = NotesBackup.read(data, getCacheDir(), getFilesDir());
+        int n = 0;
+        if (x.timeline != null) n += restore(sql, NotesBackup.bytes(x.timeline));
+        if (x.journal != null) {
+            JournalDb jdb = new JournalDb(this);
+            SQLiteDatabase src = SQLiteDatabase.openDatabase(x.journal.getAbsolutePath(), null,
+                    SQLiteDatabase.OPEN_READONLY);
+            try {
+                android.database.Cursor c = src.rawQuery(
+                        "SELECT owner_type,owner_id,path,created_at,anchor_ts,anchor_lat,anchor_lon,text"
+                                + " FROM journal_media WHERE kind='note'", null);
+                while (c.moveToNext()) {
+                    String path = c.getString(2);
+                    if (path == null || jdb.hasPath(path)) continue;
+                    JournalPaths.Media m = new JournalPaths.Media();
+                    m.ownerType = c.getString(0);
+                    m.ownerId = c.getString(1);
+                    m.kind = JournalPaths.NOTE;
+                    m.path = path;
+                    m.created = c.getLong(3);
+                    m.anchorTs = c.getLong(4);
+                    m.lat = c.getDouble(5);
+                    m.lon = c.getDouble(6);
+                    m.text = c.isNull(7) ? null : c.getString(7);
+                    jdb.add(m);
+                    n++;
+                }
+                c.close();
+            } finally {
+                src.close();
+                jdb.close();
+            }
+        }
+        return n;
+    }
+
     private int restore(SQLiteDatabase sql, byte[] data) throws Exception {
         java.io.File tmp = new java.io.File(getCacheDir(), "restore-incoming.db");
         java.io.FileOutputStream out = new java.io.FileOutputStream(tmp, false);

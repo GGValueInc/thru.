@@ -31,7 +31,7 @@ public class ShareFiles extends ContentProvider {
         if (name.contains("/") || name.contains("\\") || name.contains("..")) return false;
         if (!name.matches("[A-Za-z0-9._-]+")) return false;
         return name.endsWith(".txt") || name.endsWith(".gpx") || name.endsWith(".json")
-                || name.endsWith(".csv") || name.endsWith(".db");
+                || name.endsWith(".csv") || name.endsWith(".db") || name.endsWith(".zip");
     }
 
     /** URI fuer die zuletzt geschriebene Log-Datei. */
@@ -50,6 +50,7 @@ public class ShareFiles extends ContentProvider {
         if (name.endsWith(".json")) return "application/json";
         if (name.endsWith(".csv")) return "text/csv";
         if (name.endsWith(".db")) return "application/octet-stream";
+        if (name.endsWith(".zip")) return "application/zip";
         return "text/plain";
     }
 

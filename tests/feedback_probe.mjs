@@ -34,7 +34,7 @@ window.Android = new Proxy({
   today: () => JSON.stringify(__day),
   monthSummary: (ym) => JSON.stringify({ ym, days: [], km: 0, active: 0 }),
   sendFeedback: (t, c) => { __fbCalls.push([String(t), String(c)]); return 'sent'; },
-  packs: () => '[]', packTiles: () => '0', packData: () => '{}',
+  packs: () => '[]', packTiles: () => '0',
   setupState: () => JSON.stringify({ done: true, notif: true, loc: true, bg: true, act: true }),
   setupDone: () => 'ok', running: () => true, getProfile: () => 'normal', setProfile: () => {},
   favoritesJson: () => '[]', diag: () => '{}', stepsState: () => 'ok',

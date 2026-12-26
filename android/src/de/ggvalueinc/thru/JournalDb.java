@@ -16,18 +16,40 @@ import java.util.List;
 class JournalDb extends SQLiteOpenHelper implements JournalImport.Index {
 
     JournalDb(Context ctx) {
-        super(ctx, "journal.db", null, 1);
+        super(ctx, "journal.db", null, 3);
     }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE journal_media (id INTEGER PRIMARY KEY AUTOINCREMENT,"
                 + " owner_type TEXT, owner_id TEXT, kind TEXT, path TEXT, created_at INTEGER,"
-                + " anchor_ts INTEGER, anchor_lat REAL, anchor_lon REAL)");
+                + " anchor_ts INTEGER, anchor_lat REAL, anchor_lon REAL, text TEXT)");
     }
 
     @Override
-    public void onUpgrade(SQLiteDatabase db, int oldV, int newV) { }
+    public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
+        // Notes keep their text in the row itself. The table is asked rather than oldV:
+        // a database marked v2 without this column could otherwise never get it.
+        if (!hasColumn(db, "text")) db.execSQL("ALTER TABLE journal_media ADD COLUMN text TEXT");
+    }
+
+    private static boolean hasColumn(SQLiteDatabase db, String name) {
+        try (Cursor c = db.rawQuery("PRAGMA table_info(journal_media)", null)) {
+            while (c.moveToNext()) {
+                if (name.equals(c.getString(1))) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when a row with this file path (or note text file) already exists. */
+    public boolean hasPath(String path) {
+        android.database.Cursor c = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM journal_media WHERE path=?", new String[]{path});
+        boolean found = c.moveToFirst();
+        c.close();
+        return found;
+    }
 
     public void add(JournalPaths.Media m) {
         ContentValues v = new ContentValues();
@@ -39,13 +61,14 @@ class JournalDb extends SQLiteOpenHelper implements JournalImport.Index {
         v.put("anchor_ts", m.anchorTs);
         v.put("anchor_lat", m.lat);
         v.put("anchor_lon", m.lon);
+        v.put("text", m.text);
         getWritableDatabase().insertOrThrow("journal_media", null, v);
     }
 
     public List<JournalPaths.Media> all() {
         List<JournalPaths.Media> out = new ArrayList<>();
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT id,owner_type,owner_id,kind,path,created_at,anchor_ts,anchor_lat,anchor_lon"
+                "SELECT id,owner_type,owner_id,kind,path,created_at,anchor_ts,anchor_lat,anchor_lon,text"
                         + " FROM journal_media ORDER BY created_at, id", null);
         while (c.moveToNext()) {
             JournalPaths.Media m = new JournalPaths.Media();
@@ -58,6 +81,7 @@ class JournalDb extends SQLiteOpenHelper implements JournalImport.Index {
             m.anchorTs = c.getLong(6);
             m.lat = c.getDouble(7);
             m.lon = c.getDouble(8);
+            m.text = c.isNull(9) ? null : c.getString(9);
             out.add(m);
         }
         c.close();

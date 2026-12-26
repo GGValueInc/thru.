@@ -25,7 +25,7 @@ const day = {
 const bridge = `window.__day = ${JSON.stringify(day)};
 window.Android = new Proxy({
   day: () => JSON.stringify(__day), today: () => JSON.stringify(__day), days: () => '[]',
-  packs: () => '[]', packTiles: () => '0', packData: () => null,
+  packs: () => '[]', packTiles: () => '0',
   setupState: () => JSON.stringify({ done: true, notif: true, loc: true, bg: true, act: true }),
   setupDone: () => 'ok', running: () => true, getProfile: () => 'normal',
   favoritesJson: () => JSON.stringify([{ id: '1', name: 'Home', radius: 120, visits: 16, seconds: 71880 },

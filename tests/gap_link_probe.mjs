@@ -24,7 +24,7 @@ const day = { date: '2026-12-17', running: true, bg: true, points: 700, segments
   path: [[48.6, 12.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };
 const mock = `window.__day = ${JSON.stringify(day)}; window.__calls = [];
 window.Android = new Proxy({ day: () => JSON.stringify(__day), today: () => JSON.stringify(__day),
-  days: () => '[]', packs: () => '[]', packTiles: () => '0', packData: () => null,
+  days: () => '[]', packs: () => '[]', packTiles: () => '0',
   setupState: () => JSON.stringify({ done: true, notif: true, loc: true, bg: true, act: true }),
   running: () => true, getProfile: () => 'normal', monthSummary: () => '{}', diag: () => '{}',
   stepsState: () => 'ok', lastPoint: () => '{}',
