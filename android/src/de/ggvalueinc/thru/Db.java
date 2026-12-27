@@ -18,7 +18,7 @@ public class Db extends SQLiteOpenHelper {
      * bestehenden Geraet nie — dann fehlt die Tabelle und der Tagesaufbau scheitert mit
      * "no such table: stoplinks", also bleibt die Tagesliste leer.
      */
-    private static final int VERSION = 12;
+    private static final int VERSION = 13;
 
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
@@ -37,6 +37,7 @@ public class Db extends SQLiteOpenHelper {
         createPlacesTaken(db);
         createLegLinks(db);
         createLinkTables(db);
+        createGapAttach(db);
         createLabels(db);
         createHealthDays(db);
         createHealthChunks(db);
@@ -70,6 +71,7 @@ public class Db extends SQLiteOpenHelper {
         if (oldV < 4) createFavorites(db);
         if (oldV < 5) createLegLinks(db);
         if (oldV < 6) createLinkTables(db);
+        if (oldV < 13) createGapAttach(db);
         if (oldV < 7) createLabels(db);
         if (oldV < 8) {
             // Messwerte fuer den Profilvergleich: Drehrate (Varianz, dominante Frequenz,
@@ -309,6 +311,28 @@ public class Db extends SQLiteOpenHelper {
     /** Von Hand verknüpfte Aufenthalte: je Paar die Startzeiten der beiden Besuche. */
     private static void createLinkTables(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS stoplinks (a INTEGER, b INTEGER, PRIMARY KEY(a,b))");
+    }
+
+    /** Lücken ohne GPS, die zu einem Aufenthalt gehören: Lückenstart -> Aufenthaltsstart. */
+    private static void createGapAttach(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS gapattach (gap INTEGER PRIMARY KEY, stop INTEGER)");
+    }
+
+    public void putGapAttach(long gapStart, long stopStart) {
+        ContentValues v = new ContentValues();
+        v.put("gap", gapStart);
+        v.put("stop", stopStart);
+        getWritableDatabase().insertWithOnConflict("gapattach", null, v,
+                SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /** Alle Lücken-Zuordnungen: Lückenstart -> Aufenthaltsstart. */
+    public java.util.Map<Long, Long> gapAttachments() {
+        java.util.Map<Long, Long> out = new java.util.HashMap<>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT gap,stop FROM gapattach", null);
+        while (c.moveToNext()) out.put(c.getLong(0), c.getLong(1));
+        c.close();
+        return out;
     }
 
     // ---- Handkorrekturen ----------------------------------------------------

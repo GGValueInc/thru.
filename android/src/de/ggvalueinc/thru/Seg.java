@@ -23,6 +23,8 @@ public class Seg {
 
     /** Ab dieser Genauigkeit ist ein Punkt zu grob für Strecke und Tempo. */
     public static final double COARSE_ACC = 80;
+    /** How well the centre of a stay is known when the track leaves it, in metres. */
+    private static final double STAY_ACC = 8;
     /** Aufenthalt: Radius und Mindestdauer stehen in {@link Stays}. */
     public static final long MIN_STAY_MS = Stays.MIN_STAY_MS;
     /** Lücke, über die hinweg zwei Wege derselben Art ein Zug bleiben (Funkloch). */
@@ -43,12 +45,15 @@ public class Seg {
         public double gax;       // Anteil der stärksten Achse an der Drehung (0..1)
         public double afr;       // dominante Frequenz der Beschleunigung in Hz
         public String mode;
+        /** {@link Seg#build} computed spd from the distance; the device reported none. */
+        public boolean spdComputed;
     }
 
     /** Ein Abschnitt des Tages. */
     public static class S {
         public long start, end;
         public String mode;
+        /** Metres along the smoothed line ({@link Seg#drawable}), not between recorded points. */
         public double dist;
         public int n;
         /** Wie sicher die Art ist (0..1) — aus dem Abstand zum zweitbesten Profil. */
@@ -83,37 +88,31 @@ public class Seg {
     }
 
     /**
-     * Abstand, der als Weg zählt: alles unter der Summe beider Genauigkeiten ist
-     * Rauschen der Ortung und keine Bewegung (Review N2). Ohne diese Regel hat ein
-     * stehendes Handy mit 40 Metern Zittern eine „Radfahrt" von 600 Metern erzeugt.
-     */
-    public static double moved(P a, P b) {
-        double d = dist(a.lat, a.lon, b.lat, b.lon);
-        double noise = Math.max(15, Math.max(0, a.acc) + Math.max(0, b.acc));
-        return d > noise ? d : 0;
-    }
-
-    /**
-     * Points for the map line: a stay collapses to its centre and coarse fixes
-     * outside a stay are left out, so location noise is not drawn as a route.
+     * Points for the map line: a stay collapses to its centre, everything else runs
+     * through {@link TrackSmoother}, so location noise is not drawn as a route. The
+     * recorded points are not changed.
      * Also cleans up days recorded before {@link FixFilter} existed.
      */
     public static List<P> drawable(List<P> pts) {
         List<Stays.Stay> stays = Stays.detect(pts);
         List<P> out = new ArrayList<>();
+        TrackSmoother smoother = new TrackSmoother();
         int si = 0, drawn = -1;
         for (P p : pts) {
             while (si < stays.size() && stays.get(si).end < p.ts) si++;
             if (si < stays.size() && stays.get(si).contains(p.ts)) {
+                Stays.Stay s = stays.get(si);
+                smoother.anchor(p.ts, s.lat, s.lon, STAY_ACC);
                 if (drawn == si) continue;
                 drawn = si;
                 P c = new P();
                 c.ts = p.ts;
-                c.lat = stays.get(si).lat;
-                c.lon = stays.get(si).lon;
+                c.lat = s.lat;
+                c.lon = s.lon;
                 out.add(c);
             } else if (p.acc <= COARSE_ACC) {
-                out.add(p);
+                P q = smoother.offer(p);
+                if (q != null) out.add(q);
             }
         }
         return out;
@@ -193,7 +192,11 @@ public class Seg {
         }
     }
 
-    /** Baut aus Rohpunkten die Abschnitte eines Tages. */
+    /**
+     * Baut aus Rohpunkten die Abschnitte eines Tages. Where a section starts and what kind
+     * it is comes from the recorded points; its distance is measured along the smoothed line,
+     * so the kilometres match what the map shows.
+     */
     public static List<S> build(List<P> raw) {
         bridged = 0;
         skipped = 0;
@@ -215,6 +218,7 @@ public class Seg {
         // 2. Aufenthalte über den Radius (Feature 1): was beieinander bleibt, steht —
         //    egal wie die Ortung zappelt und ob sie eine Geschwindigkeit liefert.
         List<Stays.Stay> stays = Stays.detect(base);
+        List<P> line = drawable(base);
 
         // 3. Punkte außerhalb der Aufenthalte nach Tempo/Schritten einordnen. Grobe
         //    Punkte unterwegs fliegen jetzt raus: für Strecke und Tempo taugen sie nicht.
@@ -235,6 +239,7 @@ public class Seg {
                     geo = prevKept.acc > COARSE_ACC ? 0 : speedBetween(prevKept, p);
                 }
                 double sp = p.spd > 0 && p.spd < 70 ? p.spd : geo;
+                p.spdComputed |= sp != p.spd;
                 p.spd = sp;
                 p.mode = classify(sp, p.cad, p.mot);
             }
@@ -266,7 +271,14 @@ public class Seg {
         S cur = null;
         P prev = null;        // Vorgänger innerhalb des Abschnitts
         P prevAny = null;     // Vorgänger über Abschnittsgrenzen hinweg
+        int li = 0;           // next point of the smoothed line
         for (P p : pts) {
+            double step = 0;  // how far the smoothed line moved on up to this point
+            for (; li < line.size() && line.get(li).ts <= p.ts; li++) {
+                if (li == 0) continue;
+                P a = line.get(li - 1), b = line.get(li);
+                step += dist(a.lat, a.lon, b.lat, b.lon);
+            }
             boolean join = cur != null && cur.mode.equals(p.mode) && (p.ts - cur.end) <= 240000;
             if (!join) {
                 cur = new S();
@@ -282,28 +294,24 @@ public class Seg {
                     double d = dist(prevAny.lat, prevAny.lon, p.lat, p.lon);
                     double dt = (p.ts - prevAny.ts) / 1000.0;
                     double v = dt > 0 ? d / dt : 0;
-                    if (dt > 60 && dt <= 900 && v <= 45) {
-                        // Echte Lücke: die Strecke dazwischen ist gefahren worden, nicht verloren.
-                        // Sie gehört zum vorigen Abschnitt, außer der war Stehen.
-                        S before = out.size() >= 2 ? out.get(out.size() - 2) : null;
-                        if (before != null && !STILL.equals(before.mode)) before.dist += d;
-                        else cur.dist += d;
-                        bridged += d;
-                    } else if (dt > 60) {
+                    if (dt > 60 && (dt > 900 || v > 45)) {
                         skipped += d;
                     } else {
-                        // Lückenloser Wechsel zwischen Aufenthalt und Weg: der Schritt aus dem
-                        // Aufenthalt heraus (oder in ihn hinein) gehört zum Weg — sonst fehlt an
-                        // jedem Wegende ein Stück. Zwischen zwei Wegarten bleibt er offen.
-                        S before = out.size() >= 2 ? out.get(out.size() - 2) : null;
-                        if (before != null && STILL.equals(before.mode) && !STILL.equals(cur.mode)) cur.dist += d;
-                        else if (before != null && !STILL.equals(before.mode) && STILL.equals(cur.mode)) before.dist += d;
+                        // Der Schritt gehört zum vorigen Abschnitt, außer der war Stehen —
+                        // sonst fehlt an jedem Wegende ein Stück. Das gilt auch über eine echte
+                        // Lücke: die Strecke dazwischen ist gefahren worden, nicht verloren.
+                        S before = out.get(out.size() - 2);
+                        if (!STILL.equals(before.mode)) before.dist += step;
+                        else cur.dist += step;
+                        if (dt > 60) bridged += step;
                     }
                 }
                 prev = null;      // kein Sprung aus dem vorigen Abschnitt übernehmen
             }
-            // Im Aufenthalt gibt es keine Strecke, nur Zittern der Ortung (Review N2).
-            if (prev != null && !STILL.equals(cur.mode)) cur.dist += dist(prev.lat, prev.lon, p.lat, p.lon);
+            // Im Aufenthalt gibt es keine Strecke, nur Zittern der Ortung (Review N2): dort
+            // steht die geglättete Linie. A short "still" on the way does count, or the walk
+            // would lose that part.
+            if (prev != null) cur.dist += step;
             cur.end = p.ts;
             cur.n++;
             prev = p;

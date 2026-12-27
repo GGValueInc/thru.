@@ -137,7 +137,7 @@ public class Places {
     /** Der Abschnitt, der die Art bestimmt: der mit der groessten Strecke. */
     private static Seg.S leadPart(List<Seg.S> parts) {
         Seg.S best = null;
-        for (Seg.S p : parts) if (best == null || p.dist > best.dist) best = p;
+        for (Seg.S p : parts) if (best == null || weight(p) > weight(best)) best = p;
         return best;
     }
 
@@ -145,9 +145,14 @@ public class Places {
         String best = Seg.UNKNOWN;
         double bestDist = -1;
         for (Seg.S p : parts) {
-            if (p.dist > bestDist) { bestDist = p.dist; best = p.mode; }
+            if (weight(p) > bestDist) { bestDist = weight(p); best = p.mode; }
         }
         return best;
+    }
+
+    /** A short halt adds its metres to the leg but never decides what kind of leg it is. */
+    static double weight(Seg.S p) {
+        return Seg.STILL.equals(p.mode) ? 0 : p.dist;
     }
 
     private static Stop makeStop(Seg.S s, List<Seg.P> pts) {
