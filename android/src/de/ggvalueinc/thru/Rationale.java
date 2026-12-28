@@ -23,7 +23,7 @@ import android.widget.TextView;
 public class Rationale extends Activity {
 
     private static final String TEXT =
-            "Timeline counts the steps of each stay and each trip.\n\n"
+            "thru. counts the steps of each stay and each trip.\n\n"
             + "The steps come from Health Connect, the place where Android collects what "
             + "your phone and your watch already counted. Reading them needs your permission "
             + "once. Nothing leaves this phone: the counts are stored in the app's own "

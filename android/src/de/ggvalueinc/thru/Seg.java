@@ -118,6 +118,29 @@ public class Seg {
         return out;
     }
 
+    /**
+     * Mode set by hand for the time without GPS between two drawn points, or null.
+     * Such a gap has no segment, so a correction never reaches it through the segments.
+     * It counts only if it covers at least half of the longest silence in the stretch.
+     *
+     * @param segs  segments of the day, sorted by time
+     * @param fixes corrections as {start, end, mode, …}
+     */
+    public static String gapMode(List<S> segs, List<String[]> fixes, long from, long to) {
+        if (fixes.isEmpty()) return null;
+        long lo = 0, hi = 0;
+        for (int i = 1; i < segs.size(); i++) {
+            long a = segs.get(i - 1).end, b = segs.get(i).start;
+            if (a >= from && b <= to && b - a > hi - lo) { lo = a; hi = b; }
+        }
+        if (hi <= lo) return null;
+        for (String[] f : fixes) {
+            long covered = Math.min(hi, Long.parseLong(f[1])) - Math.max(lo, Long.parseLong(f[0]));
+            if (covered * 2 >= hi - lo) return f[2];
+        }
+        return null;
+    }
+
     /** Ordnet einen einzelnen Punkt einer Fortbewegungsart zu. */
     public static String classify(double speed, int cad, double mot) {
         if (speed < 0.6 && cad < 25 && mot < 0.35) return STILL;

@@ -53,7 +53,40 @@ public class SegGapTest {
 
         int fails = 0;
         if (Math.abs(car - 6000) > 300) { System.out.println("FEHLER: Fahrstrecke " + Math.round(car) + " statt 6000 m"); fails++; }
+        fails += gapModes();
         System.out.println(fails == 0 ? "ERGEBNIS: Fahrstrecke stimmt" : "ERGEBNIS: " + fails + " Fehler");
         if (fails > 0) System.exit(1);
+    }
+
+    /** A mode set by hand on a "no GPS" row has to reach the map line across that gap. */
+    static int gapModes() {
+        List<Seg.S> segs = new ArrayList<>();
+        segs.add(seg(0, 1000, Seg.STILL));
+        segs.add(seg(5000, 6000, Seg.WALK));      // gap 1000-5000 before it
+        segs.add(seg(6010, 7000, Seg.STILL));     // ordinary change of mode, no gap row
+        List<String[]> gap = new ArrayList<>(), leg = new ArrayList<>();
+        gap.add(new String[]{"1000", "5000", Seg.DRIVE, Seg.UNKNOWN});
+        leg.add(new String[]{"5000", "6000", Seg.CYCLE, Seg.WALK});
+        return expect("across the gap", Seg.DRIVE, Seg.gapMode(segs, gap, 0, 5000))
+                + expect("end point thinned out", Seg.DRIVE, Seg.gapMode(segs, gap, 500, 5400))
+                + expect("behind the gap", null, Seg.gapMode(segs, gap, 5000, 5500))
+                + expect("next change of mode", null, Seg.gapMode(segs, gap, 6000, 6010))
+                + expect("fix on the leg, before it", null, Seg.gapMode(segs, leg, 0, 5000))
+                + expect("fix on the leg, after it", null, Seg.gapMode(segs, leg, 6000, 6010))
+                + expect("no fixes", null, Seg.gapMode(segs, new ArrayList<>(), 0, 5000));
+    }
+
+    static Seg.S seg(long start, long end, String mode) {
+        Seg.S s = new Seg.S();
+        s.start = start;
+        s.end = end;
+        s.mode = mode;
+        return s;
+    }
+
+    static int expect(String what, String want, String got) {
+        boolean ok = want == null ? got == null : want.equals(got);
+        System.out.println((ok ? "ok      " : "FEHLER  ") + "gap mode, " + what + ": " + got);
+        return ok ? 0 : 1;
     }
 }
