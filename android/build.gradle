@@ -1,6 +1,6 @@
 // The app build; android/build.sh calls it and checks the result.
 plugins {
-    id 'com.android.application' version '8.5.2'
+    id 'com.android.application' version '8.9.1'
 }
 
 // build.sh is the single source of the version numbers.
@@ -13,12 +13,12 @@ def debugWeb = System.getenv('THRU_DEBUG_WEB') == '1'
 
 android {
     namespace 'de.ggvalueinc.thru'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId 'de.ggvalueinc.thru'
         minSdk 28
-        targetSdk 34
+        targetSdk 36
         versionCode shValue('VERSION_CODE') as int
         versionName shValue('VERSION_NAME')
         ndk { abiFilters 'arm64-v8a' }
@@ -40,9 +40,20 @@ android {
     signingConfigs {
         local {
             storeFile file('debug.keystore')
-            storePassword 'timeline'
+            storePassword System.getenv('THRU_DEBUG_PASS')
             keyAlias 'app'
-            keyPassword 'timeline'
+            keyPassword System.getenv('THRU_DEBUG_PASS')
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing false
+        }
+        // Upload key for Play/F-Droid. Lives outside the repo; the path and
+        // password come from the environment, never from this file.
+        release {
+            storeFile file(System.getenv('THRU_UPLOAD_KEYSTORE') ?: 'debug.keystore')
+            storePassword System.getenv('THRU_UPLOAD_PASS') ?: System.getenv('THRU_DEBUG_PASS')
+            keyAlias System.getenv('THRU_UPLOAD_ALIAS') ?: 'app'
+            keyPassword System.getenv('THRU_UPLOAD_PASS') ?: System.getenv('THRU_DEBUG_PASS')
             enableV1Signing true
             enableV2Signing true
             enableV3Signing false
@@ -50,7 +61,7 @@ android {
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.local
+            signingConfig System.getenv('THRU_UPLOAD_KEYSTORE') ? signingConfigs.release : signingConfigs.local
             minifyEnabled false
         }
     }

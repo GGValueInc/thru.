@@ -3,8 +3,8 @@
 # pass before it is handed out. Settings live in build.gradle; versions live here.
 set -euo pipefail
 
-VERSION_CODE=127
-VERSION_NAME="0.28.20"
+VERSION_CODE=133
+VERSION_NAME="0.29.4"
 
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE_DIR"
@@ -17,13 +17,15 @@ GRADLE="${GRADLE:-$HOME/opt/gradle-8.7/bin/gradle}"
 BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
 
 # THRU_DEBUG_WEB=1: test variant with WebView remote debugging, own file name.
+# Build secrets live outside the repo (chmod 600), never in this file.
+[ -f "$HOME/.config/thru/build.env" ] && . "$HOME/.config/thru/build.env" && export THRU_DEBUG_PASS
 if [ "${THRU_DEBUG_WEB:-0}" = "1" ]; then VARIANT="debugweb-"; else VARIANT=""; fi
 OUT="deploy/thru-${VARIANT}v${VERSION_NAME}.apk"
 
 if [ ! -f debug.keystore ]; then
     "$JAVA_HOME/bin/keytool" -genkeypair -v -keystore debug.keystore -alias app \
         -keyalg RSA -keysize 2048 -validity 10000 \
-        -storepass timeline -keypass timeline \
+        -storepass "$THRU_DEBUG_PASS" -keypass "$THRU_DEBUG_PASS" \
         -dname "CN=thru., OU=Flo, O=privat"
 fi
 
