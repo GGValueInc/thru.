@@ -27,10 +27,6 @@ public class PlacesSourceTest {
         }
         public List<OwnPlaces.Entry> entries() { return new ArrayList<>(favs); }
         public void insert(String n, double lat, double lon, int r) { add(n, lat, r, OwnPlaces.AUTO); }
-        public void rename(long id, String n) {
-            favs.replaceAll(e -> e.id != id ? e
-                    : new OwnPlaces.Entry(id, n, e.lat, e.lon, e.radius, e.source));
-        }
         public void setSource(long id, String s) {
             favs.replaceAll(e -> e.id != id ? e
                     : new OwnPlaces.Entry(id, e.name, e.lat, e.lon, e.radius, s));
@@ -52,13 +48,9 @@ public class PlacesSourceTest {
         m.add("Work", 48.6, 120, OwnPlaces.MANUAL);
         check("form entry is listed and names the stay", m.listed() == 1 && m.name(48.6).equals("Work"));
 
-        OwnPlaces.name(m, 48.7, 12.3, "Oma");
-        check("pencil name is not listed but shows", m.listed() == 1 && m.name(48.7).equals("Oma"));
+        m.add("Oma", 48.7, 80, OwnPlaces.AUTO);
+        check("earlier pencil name is not listed but shows", m.listed() == 1 && m.name(48.7).equals("Oma"));
         check("unnamed spot has no name", m.name(48.8).isEmpty());
-
-        OwnPlaces.name(m, 48.6, 12.3, "Office");
-        check("pencil on a form entry keeps it listed", m.listed() == 1
-                && OwnPlaces.listed(m.favs).get(0).name.equals("Office"));
 
         m = new Mem();
         m.add("Auto", 48.6, 80, OwnPlaces.AUTO);
@@ -78,10 +70,8 @@ public class PlacesSourceTest {
         check("old table still names a spot without entry",
                 m.favs.isEmpty() && m.name(48.6).equals("Bakery"));
         check("old table does not reach beyond 80 m", m.name(48.601).isEmpty());
-        OwnPlaces.name(m, 48.6, 12.3, "");
-        check("cleared old name stays cleared, unlisted", m.name(48.6).isEmpty() && m.listed() == 0);
-        OwnPlaces.name(m, 48.9, 12.3, "");
-        check("clearing an unknown spot creates nothing", m.favs.size() == 1);
+        m.add("", 48.6, 80, OwnPlaces.AUTO);
+        check("a name cleared in an earlier version stays cleared", m.name(48.6).isEmpty() && m.listed() == 0);
 
         m = new Mem();
         m.add("Taken over", 48.6, 80, null);

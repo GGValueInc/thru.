@@ -1,5 +1,6 @@
-// One table for the pencil and "Places I care about"; the list shows only form entries. The real app.html talks to a mocked bridge whose place calls run the real
-// OwnPlaces.java (tests/java/PlaceHarness.java); only the SQLite storage is replaced.
+// The pencil names or clears one stay; "Places I care about" names every stay in its radius.
+// The real app.html talks to a mocked bridge whose place calls run the real OwnPlaces.java
+// and StayNames.java (tests/java/PlaceHarness.java); only the SQLite storage is replaced.
 //
 //   node tests/place_name_unified_probe.mjs      (JDK via JAVA_HOME or PATH)
 //
@@ -26,7 +27,8 @@ const java = (...args) => JSON.parse(execFileSync(jdk('java'),
 const places = () => java('all');
 
 const T = h => new Date(`2026-12-17T${String(h).padStart(2, '0')}:00:00`).getTime();
-const stops = [[48.6, 12.3, 9], [48.61, 12.31, 11], [48.62, 12.32, 13]];
+const stops = [[48.6, 12.3, 9], [48.61, 12.31, 11], [48.62, 12.32, 13],
+  [48.6, 12.3, 15]];                                // same spot as the first one
 
 const mock = `
 window.__alerts = []; window.alert = m => __alerts.push(m);
@@ -38,8 +40,8 @@ const call = (...a) => {
 };
 const day = () => JSON.stringify({ date: '2026-12-17', running: true, bg: true, points: 100, segments: [],
   chain: ${JSON.stringify(stops)}.map(([lat, lon, h]) => {
-    const name = JSON.parse(call('at', lat, lon)) || 'Unknown place';
     const start = new Date(2026, 11, 17, h).getTime();
+    const name = JSON.parse(call('at', lat, lon, start, start + 1800000)) || 'Unknown place';
     return { stop: 1, name, conf: name === 'Unknown place' ? 0 : 1, kind: name === 'Unknown place' ? '' : 'own',
       start, end: start + 1800000, lat, lon, steps: 10, visits: 1 };
   }),
@@ -51,7 +53,7 @@ window.Android = new Proxy({
   diag: () => '{}', calMonth: () => '{}', stepsState: () => 'ok', pointCount: () => 100,
   lastPoint: () => '{}', note: () => {},
   favoritesJson: () => call('list'),
-  setPlaceName: (lat, lon, name) => call('name', lat, lon, { b64: name }),
+  setStayName: (start, end, lat, lon, name) => call('name', start, end, lat, lon, { b64: name }),
   addFavorite: (name, lat, lon, radius) => call('add', { b64: name }, lat, lon, radius),
   delFavorite: id => call('del', id),
 }, { get: (t, k) => (k in t ? t[k] : () => '') });`;
@@ -108,10 +110,22 @@ await pencil(page, 0, 'Oma');
 check('name shows at the stay', await stayName(page, 0) === 'Oma');
 await openSettings(page);
 check('a pencil name is not listed', await rows(page).count() === 0
-  && places().length === 1 && places()[0].source === 'auto');
+  && places().length === 0);
+check('another stay at the same spot keeps its state', await stayName(page, 3) === 'Unknown place');
 await closeSettings(page);
 await pencil(page, 0, 'Grandma');
-check('renaming changes the same entry', places().length === 1 && places()[0].name === 'Grandma');
+await pencil(page, 3, 'Bakery');
+check('two stays at one spot carry two names', await stayName(page, 0) === 'Grandma' && await stayName(page, 3) === 'Bakery');
+await pencil(page, 3, 'Butcher');
+check('renaming one leaves the other', await stayName(page, 0) === 'Grandma' && await stayName(page, 3) === 'Butcher');
+await node(page, 3).locator('.editBtn').click();
+await node(page, 3).locator('.delname').click();
+await page.waitForTimeout(800);
+check('Delete name clears only this stay, without a reload', await stayName(page, 0) === 'Grandma'
+  && await stayName(page, 3) === 'Unknown place');
+await node(page, 3).locator('.editBtn').click();
+check('a stay without own name offers no Delete', await node(page, 3).locator('.delname').count() === 0);
+await node(page, 3).locator('.cancelname').click();
 
 console.log('--- form');
 await openSettings(page);
@@ -121,23 +135,24 @@ check('form entry is listed with name, latitude, longitude, radius', await rows(
   && ['Work', '48.61010', '12.31000', '200 m'].every(s => text.includes(s)), text.replace(/\n/g, ' | '));
 check('form name shows at the stay', await stayName(page, 1) === 'Work');
 await form(page, '', '48.62', '12.32', '120');
-check('empty name is refused as before', places().length === 2 && await page.evaluate(() => __alerts.length === 1));
+check('empty name is refused as before', places().length === 1 && await page.evaluate(() => __alerts.length === 1));
 await closeSettings(page);
 await pencil(page, 1, 'Office');
-let work = places().find(p => p.name === 'Office');
-check('pencil keeps coordinates and radius of the found place', places().length === 2 && !!work
-  && work.lat === 48.6101 && work.radius === 200, JSON.stringify(work));
+const work = places()[0];
+check('pencil over a form entry leaves the entry alone', await stayName(page, 1) === 'Office'
+  && places().length === 1 && work.name === 'Work' && work.radius === 200, JSON.stringify(work));
 await pencil(page, 1, '');
-check('empty name keeps the entry without a name', places().length === 2
-  && places().some(p => p.name === '' && p.radius === 200) && await stayName(page, 1) === 'Unknown place');
+check('empty name clears the stay, not the form entry', places()[0].name === 'Work'
+  && await stayName(page, 1) === 'Unknown place');
 await pencil(page, 2, '');
-check('empty name at an unknown place creates nothing', places().length === 2);
+check('empty name at an unnamed stay stores nothing',
+  fs.readFileSync(state, 'utf8').split('\n').filter(l => l.startsWith('S\t')).length === 3);
 
 console.log('--- delete');
 await openSettings(page);
 await rows(page).first().locator('.fDel').click();
 await page.waitForTimeout(800);
-check('✕ removes only the form entry', places().length === 1 && places()[0].name === 'Grandma'
+check('✕ removes only the form entry', places().length === 0
   && await stayName(page, 0) === 'Grandma' && await stayName(page, 1) === 'Unknown place');
 await page.close();
 
@@ -164,7 +179,8 @@ check('second start adds nothing', places().length === 3);
 await pencil(page, 0, '');
 await page.close();
 page = await open();
-check('cleared name does not come back', await stayName(page, 0) === 'Unknown place' && places().length === 3);
+check('cleared name does not come back, the area name stays on the other stay',
+  await stayName(page, 0) === 'Unknown place' && await stayName(page, 3) === 'Bakery' && places().length === 3);
 check('old table is unchanged', oldRows() === before);
 await page.close();
 

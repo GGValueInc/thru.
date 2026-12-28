@@ -10,8 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Journal index in its own database. Backup, exports and the content provider
- * only read timeline.db, so none of them can carry journal entries.
+ * Journal index in its own database. Exports and the content provider only read
+ * timeline.db, so neither can carry journal entries; the full backup takes both.
  */
 class JournalDb extends SQLiteOpenHelper implements JournalImport.Index {
 
@@ -49,6 +49,15 @@ class JournalDb extends SQLiteOpenHelper implements JournalImport.Index {
         boolean found = c.moveToFirst();
         c.close();
         return found;
+    }
+
+    /** True when a note with this text and time already exists; for notes without a file. */
+    boolean hasNote(long created, String text) {
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM journal_media WHERE kind='note' AND created_at=" + created
+                        + " AND text=?", new String[]{text})) {
+            return c.moveToFirst();
+        }
     }
 
     public void add(JournalPaths.Media m) {

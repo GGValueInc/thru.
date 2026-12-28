@@ -18,7 +18,7 @@ public class Db extends SQLiteOpenHelper {
      * bestehenden Geraet nie — dann fehlt die Tabelle und der Tagesaufbau scheitert mit
      * "no such table: stoplinks", also bleibt die Tagesliste leer.
      */
-    private static final int VERSION = 13;
+    private static final int VERSION = 14;
 
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
@@ -41,6 +41,7 @@ public class Db extends SQLiteOpenHelper {
         createLabels(db);
         createHealthDays(db);
         createHealthChunks(db);
+        createStayNames(db);
     }
 
     /** Handkorrekturen: Zeitraum, gewünschte Art und die automatisch erkannte Art. */
@@ -85,6 +86,14 @@ public class Db extends SQLiteOpenHelper {
         if (oldV < 10) createHealthChunks(db);
         if (oldV < 11) createPlacesTaken(db);
         if (oldV < 12) addFavoriteSource(db);
+        if (oldV < 14) createStayNames(db);
+    }
+
+    /** Names of single stays, each bound to the time span of its row; '' = deleted by the user. */
+    private static void createStayNames(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS stay_names (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, start INTEGER, end INTEGER," +
+                " lat REAL, lon REAL, name TEXT)");
     }
 
     /** Existing rows stay NULL until OwnPlaces.classify sorts them into manual and auto. */
@@ -475,12 +484,6 @@ public class Db extends SQLiteOpenHelper {
             return placeRows("SELECT 0,name,lat,lon,0,NULL FROM places ORDER BY ts DESC");
         }
 
-        @Override public void rename(long id, String name) {
-            ContentValues v = new ContentValues();
-            v.put("name", name);
-            getWritableDatabase().update("favorites", v, "id=?", new String[]{String.valueOf(id)});
-        }
-
         @Override public List<OwnPlaces.Entry> pendingLegacy() {
             return placeRows("SELECT 0,name,lat,lon,0,NULL FROM places p WHERE NOT EXISTS " +
                     "(SELECT 1 FROM places_taken t WHERE t.lat=p.lat AND t.lon=p.lon) " +
@@ -545,10 +548,60 @@ public class Db extends SQLiteOpenHelper {
         return placeStore.legacy();
     }
 
-    /** Names the place at these coordinates, creating it if there is none. */
-    public void namePlace(double lat, double lon, String name) {
-        migratePlaces();
-        OwnPlaces.name(placeStore, lat, lon, name);
+    // ---- Names of single stays ----------------------------------------------
+
+    private final StayNames.Store stayStore = new StayNames.Store() {
+        @Override public List<StayNames.Entry> touching(long start, long end) {
+            return stayRows("WHERE start<" + end + " AND end>" + start);
+        }
+
+        @Override public void insert(long start, long end, double lat, double lon, String name) {
+            ContentValues v = new ContentValues();
+            v.put("start", start);
+            v.put("end", end);
+            v.put("lat", lat);
+            v.put("lon", lon);
+            v.put("name", name);
+            getWritableDatabase().insertOrThrow("stay_names", null, v);
+        }
+
+        @Override public void delete(long id) {
+            getWritableDatabase().delete("stay_names", "id=?", new String[]{String.valueOf(id)});
+        }
+    };
+
+    private List<StayNames.Entry> stayRows(String where) {
+        List<StayNames.Entry> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT id,start,end,lat,lon,name FROM stay_names " + where + " ORDER BY id DESC", null);
+        while (c.moveToNext()) {
+            out.add(new StayNames.Entry(c.getLong(0), c.getLong(1), c.getLong(2),
+                    c.getDouble(3), c.getDouble(4), c.getString(5)));
+        }
+        c.close();
+        return out;
+    }
+
+    /** All names given to single stays, newest first. */
+    public List<StayNames.Entry> stayNames() {
+        return stayRows("");
+    }
+
+    /** Names of the stays that touch a span, newest first. */
+    public List<StayNames.Entry> stayNames(long from, long to) {
+        return stayStore.touching(from, to);
+    }
+
+    /** Names the one stay with this span; an empty name deletes its name. */
+    public void nameStay(long start, long end, double lat, double lon, String name) {
+        SQLiteDatabase w = getWritableDatabase();
+        w.beginTransaction();
+        try {
+            StayNames.set(stayStore, start, end, lat, lon, name);
+            w.setTransactionSuccessful();
+        } finally {
+            w.endTransaction();
+        }
     }
 
     /** Number of points between two timestamps, without loading them. */
@@ -660,5 +713,6 @@ public class Db extends SQLiteOpenHelper {
     public void clear() {
         getWritableDatabase().delete("points", null, null);
         getWritableDatabase().delete("fixes", null, null);
+        getWritableDatabase().delete("stay_names", null, null);
     }
 }

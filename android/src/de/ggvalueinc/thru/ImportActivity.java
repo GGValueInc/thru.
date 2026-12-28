@@ -35,6 +35,9 @@ import java.util.Set;
 public class ImportActivity extends Activity {
 
     private static final int RC_PICK = 4711;
+    /** An import outlives a screen rotation; a second one must not start next to it. */
+    private static final java.util.concurrent.atomic.AtomicBoolean importing =
+            new java.util.concurrent.atomic.AtomicBoolean();
     private TextView status;
 
     @Override
@@ -57,7 +60,8 @@ public class ImportActivity extends Activity {
 
         TextView note = new TextView(this);
         note.setText("Pick the JSON files the old Timeline app exported for each day. "
-                + "Several files at once is fine; existing points are kept.");
+                + "Several files at once is fine; existing points are kept. "
+                + "A full backup (thru-backup-\u2026.zip) brings back photos, audio and notes too.");
         note.setTextSize(13);
         note.setTextColor(0xFF5A6784);
         note.setPadding(0, (int) (8 * d), 0, (int) (18 * d));
@@ -98,26 +102,53 @@ public class ImportActivity extends Activity {
         } else if (data.getData() != null) {
             uris.add(data.getData());
         }
-        importUris(uris);
+        if (!importing.compareAndSet(false, true)) {
+            status.setText("An import is still running.");
+            return;
+        }
+        status.setText("Importing\u2026");
+        // A backup with photos takes a while; the screen must stay responsive.
+        new Thread(() -> {
+            String msg;
+            try {
+                msg = importUris(uris);
+            } catch (Exception e) {
+                msg = "The import failed.";
+                Log.w("IMPORT", "failed: " + e);
+            } finally {
+                importing.set(false);
+            }
+            final String text = msg;
+            runOnUiThread(() -> status.setText(text));
+        }, "import").start();
     }
 
-    private void importUris(java.util.List<Uri> uris) {
+    private String importUris(java.util.List<Uri> uris) {
         Db db = new Db(this);
         Set<Long> seen = new HashSet<>();
-        int points = 0, files = 0, failed = 0, restored = 0;
+        int points = 0, files = 0, failed = 0, restored = 0, missing = 0;
 
         SQLiteDatabase sql = db.getWritableDatabase();
+        // Full backups first and outside the transaction below: unpacking photos takes long,
+        // and an open transaction would keep the running recording from storing points.
+        java.util.List<Uri> single = new java.util.ArrayList<>();
+        for (Uri u : uris) {
+            try {
+                if (!isZip(u)) { single.add(u); continue; }
+                int[] n = restoreZip(sql, u);
+                restored += n[0];
+                missing += n[1];
+                files++;
+            } catch (Exception e) {
+                failed++;
+                Log.w("IMPORT", "backup failed: " + e);
+            }
+        }
         sql.beginTransaction();
         try {
-            for (Uri u : uris) {
+            for (Uri u : single) {
                 try {
                     byte[] data = readBytes(u);
-                    if (NotesBackup.isZip(data)) {
-                        // Full backup: timeline tables, journal notes and note files.
-                        restored += restoreZip(sql, data);
-                        files++;
-                        continue;
-                    }
                     if (data.length > 16 && new String(data, 0, 15, "UTF-8").equals("SQLite format 3")) {
                         // Vollbackup: die Tabellen der Sicherung übernehmen, statt sie zu ersetzen.
                         int n = restore(sql, data);
@@ -155,9 +186,97 @@ public class ImportActivity extends Activity {
 
         String msg = files + " file(s) read, " + points + " points taken"
                 + (restored > 0 ? ", " + restored + " from backup" : "")
+                + (missing > 0 ? ", " + missing + " photos or recordings not in the backup" : "")
                 + (failed > 0 ? ", " + failed + " failed" : "");
-        status.setText(msg);
         Log.w("IMPORT", msg);
+        return msg;
+    }
+
+    private boolean isZip(Uri u) throws Exception {
+        try (InputStream in = open(u)) {
+            byte[] head = new byte[5];
+            int n = 0;
+            for (int r; n < head.length && (r = in.read(head, n, head.length - n)) > 0; ) n += r;
+            return NotesBackup.isZip(head);
+        }
+    }
+
+    /**
+     * Restores a full backup ZIP: points and places, then photos, audio and notes as files
+     * under their old path and as rows of the journal database. A row is only added when it
+     * is not there yet, so a second import adds nothing. Returns the number of restored
+     * entries and of photo and audio rows skipped because their file is missing (backups
+     * written before photos and audio were part of it).
+     */
+    private int[] restoreZip(SQLiteDatabase sql, Uri u) throws Exception {
+        NotesBackup.Extracted x;
+        try (InputStream in = open(u)) {
+            x = NotesBackup.read(in, getCacheDir(), getFilesDir());
+        }
+        int n = 0, missing = 0;
+        try {
+            if (x.timeline == null || x.journal == null) {
+                throw new java.io.IOException("not a full backup");
+            }
+            sql.beginTransaction();
+            try {
+                n += restore(sql, x.timeline);
+                sql.setTransactionSuccessful();
+            } finally {
+                sql.endTransaction();
+            }
+            JournalDb jdb = new JournalDb(this);
+            SQLiteDatabase src = SQLiteDatabase.openDatabase(x.journal.getAbsolutePath(), null,
+                    SQLiteDatabase.OPEN_READONLY);
+            try (android.database.Cursor c = src.rawQuery(
+                    "SELECT owner_type,owner_id,kind,path,created_at,anchor_ts,anchor_lat,anchor_lon,text"
+                            + " FROM journal_media ORDER BY id", null)) {
+                while (c.moveToNext()) {
+                    JournalPaths.Media m = new JournalPaths.Media();
+                    m.ownerType = c.getString(0);
+                    m.ownerId = c.getString(1);
+                    m.kind = c.getString(2);
+                    m.path = c.getString(3);
+                    m.created = c.getLong(4);
+                    m.anchorTs = c.getLong(5);
+                    m.lat = c.getDouble(6);
+                    m.lon = c.getDouble(7);
+                    m.text = c.isNull(8) ? null : c.getString(8);
+                    boolean note = JournalPaths.NOTE.equals(m.kind);
+                    if (m.path == null) {
+                        // A note may live in its row alone.
+                        if (!note || m.text == null || jdb.hasNote(m.created, m.text)) continue;
+                    } else {
+                        // The path is later used to open and delete the file.
+                        if (!m.path.matches(NotesBackup.FILE_PATTERN) || jdb.hasPath(m.path)) continue;
+                        if (!note && !new java.io.File(getFilesDir(), m.path).isFile()) {
+                            missing++;
+                            continue;
+                        }
+                    }
+                    jdb.add(m);
+                    n++;
+                }
+            } finally {
+                src.close();
+                jdb.close();
+            }
+        } finally {
+            if (x.timeline != null) x.timeline.delete();
+            if (x.journal != null) x.journal.delete();
+        }
+        return new int[]{n, missing};
+    }
+
+    private int restore(SQLiteDatabase sql, byte[] data) throws Exception {
+        java.io.File tmp = new java.io.File(getCacheDir(), "restore-incoming.db");
+        java.io.FileOutputStream out = new java.io.FileOutputStream(tmp, false);
+        try { out.write(data); out.getFD().sync(); } finally { out.close(); }
+        try {
+            return restore(sql, tmp);
+        } finally {
+            tmp.delete();
+        }
     }
 
     /**
@@ -165,52 +284,8 @@ public class ImportActivity extends Activity {
      * Vorhandene Punkte bleiben unangetastet: die Sicherung darf live Aufgezeichnetes
      * nicht überschreiben (Review N4), deshalb INSERT OR IGNORE statt REPLACE.
      */
-    /**
-     * Restores a full backup ZIP. Notes come back as rows of the journal database and as
-     * files. A row is only added when its path is not there yet, so a second import adds nothing.
-     */
-    private int restoreZip(SQLiteDatabase sql, byte[] data) throws Exception {
-        NotesBackup.Extracted x = NotesBackup.read(data, getCacheDir(), getFilesDir());
-        int n = 0;
-        if (x.timeline != null) n += restore(sql, NotesBackup.bytes(x.timeline));
-        if (x.journal != null) {
-            JournalDb jdb = new JournalDb(this);
-            SQLiteDatabase src = SQLiteDatabase.openDatabase(x.journal.getAbsolutePath(), null,
-                    SQLiteDatabase.OPEN_READONLY);
-            try {
-                android.database.Cursor c = src.rawQuery(
-                        "SELECT owner_type,owner_id,path,created_at,anchor_ts,anchor_lat,anchor_lon,text"
-                                + " FROM journal_media WHERE kind='note'", null);
-                while (c.moveToNext()) {
-                    String path = c.getString(2);
-                    if (path == null || jdb.hasPath(path)) continue;
-                    JournalPaths.Media m = new JournalPaths.Media();
-                    m.ownerType = c.getString(0);
-                    m.ownerId = c.getString(1);
-                    m.kind = JournalPaths.NOTE;
-                    m.path = path;
-                    m.created = c.getLong(3);
-                    m.anchorTs = c.getLong(4);
-                    m.lat = c.getDouble(5);
-                    m.lon = c.getDouble(6);
-                    m.text = c.isNull(7) ? null : c.getString(7);
-                    jdb.add(m);
-                    n++;
-                }
-                c.close();
-            } finally {
-                src.close();
-                jdb.close();
-            }
-        }
-        return n;
-    }
-
-    private int restore(SQLiteDatabase sql, byte[] data) throws Exception {
-        java.io.File tmp = new java.io.File(getCacheDir(), "restore-incoming.db");
-        java.io.FileOutputStream out = new java.io.FileOutputStream(tmp, false);
-        try { out.write(data); out.getFD().sync(); } finally { out.close(); }
-        SQLiteDatabase src = SQLiteDatabase.openDatabase(tmp.getAbsolutePath(), null,
+    private int restore(SQLiteDatabase sql, java.io.File file) throws Exception {
+        SQLiteDatabase src = SQLiteDatabase.openDatabase(file.getAbsolutePath(), null,
                 SQLiteDatabase.OPEN_READONLY);
         int n = 0;
         try {
@@ -235,7 +310,6 @@ public class ImportActivity extends Activity {
         } finally {
             src.close();
         }
-        tmp.delete();
         return n;
     }
 
@@ -259,6 +333,22 @@ public class ImportActivity extends Activity {
             }
             c.close();
         }
+        if (hasTable(src, "stay_names")) {
+            // Names already on this device win; only entries from before the import count,
+            // because the backup itself may hold overlapping ones.
+            android.database.Cursor m = sql.rawQuery("SELECT IFNULL(MAX(id),0) FROM stay_names", null);
+            long last = m.moveToFirst() ? m.getLong(0) : 0;
+            m.close();
+            android.database.Cursor c = src.rawQuery(
+                    "SELECT start,end,lat,lon,name FROM stay_names ORDER BY id", null);
+            while (c.moveToNext()) {
+                sql.execSQL("INSERT INTO stay_names(start,end,lat,lon,name) SELECT ?1,?2,?3,?4,?5 " +
+                        "WHERE NOT EXISTS (SELECT 1 FROM stay_names WHERE id<=?6 " +
+                        "AND start<?2 AND end>?1)", new Object[]{c.getLong(0), c.getLong(1),
+                        c.getDouble(2), c.getDouble(3), c.getString(4), last});
+            }
+            c.close();
+        }
         if (hasTable(src, "places_taken")) {
             android.database.Cursor c = src.rawQuery("SELECT lat,lon FROM places_taken", null);
             while (c.moveToNext()) {
@@ -277,9 +367,14 @@ public class ImportActivity extends Activity {
         return found;
     }
 
-    private byte[] readBytes(Uri u) throws Exception {
+    private InputStream open(Uri u) throws Exception {
         InputStream in = getContentResolver().openInputStream(u);
         if (in == null) throw new IllegalStateException("kein InputStream");
+        return in;
+    }
+
+    private byte[] readBytes(Uri u) throws Exception {
+        InputStream in = open(u);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int n;

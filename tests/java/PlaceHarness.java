@@ -1,4 +1,5 @@
 import de.ggvalueinc.thru.OwnPlaces;
+import de.ggvalueinc.thru.StayNames;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -9,14 +10,16 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Runs the real {@link OwnPlaces} rules for the place probes, with a text file in place of
- * SQLite. Lines: F id name lat lon radius [source] (favorites), L name lat lon (old name
- * table, newest first), T lat lon (taken mark). Names are Base64.
+ * Runs the real {@link OwnPlaces} and {@link StayNames} rules for the place probes, with a
+ * text file in place of SQLite. Lines: F id name lat lon radius [source] (favorites), L name
+ * lat lon (old name table, newest first), T lat lon (taken mark), S start end lat lon name
+ * (names of single stays, newest first). Names are Base64.
  *
- * <p>"list" is what Settings shows (manual only), "all" every entry, "at" the name of a stay.
+ * <p>"list" is what Settings shows (manual only), "all" every area entry, "at" the name of
+ * a stay in the same order of precedence as Bridge.nameStops.
  *
- * <p>Usage: PlaceHarness state list | all | add name lat lon radius | name lat lon name |
- * del id | at lat lon
+ * <p>Usage: PlaceHarness state list | all | add name lat lon radius |
+ * name start end lat lon name | del id | at lat lon start end
  */
 public class PlaceHarness implements OwnPlaces.Store {
 
@@ -24,6 +27,19 @@ public class PlaceHarness implements OwnPlaces.Store {
     private final List<String> legacy = new ArrayList<>();
     private final List<String> marks = new ArrayList<>();
     private long nextId = 1;
+    private final List<StayNames.Entry> stays = new ArrayList<>();
+
+    private final StayNames.Store stayStore = new StayNames.Store() {
+        @Override public List<StayNames.Entry> touching(long start, long end) {
+            List<StayNames.Entry> out = new ArrayList<>(stays);
+            out.removeIf(e -> e.start >= end || e.end <= start);
+            return out;
+        }
+        @Override public void insert(long start, long end, double lat, double lon, String name) {
+            stays.add(0, new StayNames.Entry(-1, start, end, lat, lon, name));
+        }
+        @Override public void delete(long id) { stays.removeIf(e -> e.id == id); }
+    };
 
     private static String enc(String s) {
         return Base64.getEncoder().encodeToString(s.getBytes(StandardCharsets.UTF_8));
@@ -41,11 +57,6 @@ public class PlaceHarness implements OwnPlaces.Store {
 
     @Override public void insert(String name, double lat, double lon, int radius) {
         add(name, lat, lon, radius, OwnPlaces.AUTO);
-    }
-
-    @Override public void rename(long id, String name) {
-        favs.replaceAll(e -> e.id != id ? e
-                : new OwnPlaces.Entry(id, name, e.lat, e.lon, e.radius, e.source));
     }
 
     @Override public void setSource(long id, String source) {
@@ -89,6 +100,10 @@ public class PlaceHarness implements OwnPlaces.Store {
                     s.legacy.add(line);
                 } else if (f[0].equals("T")) {
                     s.marks.add(f[1] + "\t" + f[2]);
+                } else if (f[0].equals("S")) {
+                    s.stays.add(new StayNames.Entry(s.stays.size() + 1, Long.parseLong(f[1]),
+                            Long.parseLong(f[2]), Double.parseDouble(f[3]),
+                            Double.parseDouble(f[4]), dec(f[5])));
                 }
             }
         }
@@ -111,14 +126,16 @@ public class PlaceHarness implements OwnPlaces.Store {
             s.add(dec(args[2]), Double.parseDouble(args[3]), Double.parseDouble(args[4]),
                     Integer.parseInt(args[5]), OwnPlaces.MANUAL);
         } else if (args[1].equals("name")) {
-            OwnPlaces.name(s, Double.parseDouble(args[2]), Double.parseDouble(args[3]),
-                    args.length > 4 ? dec(args[4]) : "");
+            StayNames.set(s.stayStore, Long.parseLong(args[2]), Long.parseLong(args[3]),
+                    Double.parseDouble(args[4]), Double.parseDouble(args[5]),
+                    args.length > 6 ? dec(args[6]) : "");
         } else if (args[1].equals("del")) {
             long id = Long.parseLong(args[2]);
             s.favs.removeIf(e -> e.id == id);
         } else if (args[1].equals("at")) {
-            out = json(OwnPlaces.nameAt(s.favs, s.legacy(), Double.parseDouble(args[2]),
-                    Double.parseDouble(args[3])));
+            StayNames.Entry stay = StayNames.at(s.stays, Long.parseLong(args[4]), Long.parseLong(args[5]));
+            out = json(stay != null ? stay.name : OwnPlaces.nameAt(s.favs, s.legacy(),
+                    Double.parseDouble(args[2]), Double.parseDouble(args[3])));
         }
 
         List<String> lines = new ArrayList<>(s.legacy);
@@ -127,6 +144,9 @@ public class PlaceHarness implements OwnPlaces.Store {
                     + e.radius + "\t" + e.source);
         }
         for (String m : s.marks) lines.add("T\t" + m);
+        for (StayNames.Entry e : s.stays) {
+            lines.add("S\t" + e.start + "\t" + e.end + "\t" + e.lat + "\t" + e.lon + "\t" + enc(e.name));
+        }
         Files.write(file, lines, StandardCharsets.UTF_8);
         System.out.write(out.getBytes(StandardCharsets.UTF_8));
         System.out.flush();

@@ -1,5 +1,5 @@
 // "Places I care about" lists only form entries; names on day rows stay at the stay.
-// Real app.html, mocked bridge, real OwnPlaces.java (tests/java/PlaceHarness.java).
+// Real app.html, mocked bridge, real OwnPlaces.java and StayNames.java (tests/java/PlaceHarness.java).
 //
 //   node tests/places_source_probe.mjs      (JDK via JAVA_HOME or PATH)
 //
@@ -36,8 +36,8 @@ const call = (...a) => {
 };
 const day = () => JSON.stringify({ date: '2026-12-17', running: true, bg: true, points: 100, segments: [],
   chain: ${JSON.stringify(stops)}.map(([lat, lon, h]) => {
-    const name = JSON.parse(call('at', lat, lon)) || 'Unknown place';
     const start = new Date(2026, 11, 17, h).getTime();
+    const name = JSON.parse(call('at', lat, lon, start, start + 1800000)) || 'Unknown place';
     return { stop: 1, name, conf: name === 'Unknown place' ? 0 : 1, kind: name === 'Unknown place' ? '' : 'own',
       start, end: start + 1800000, lat, lon, steps: 10, visits: 1 };
   }),
@@ -49,7 +49,7 @@ window.Android = new Proxy({
   diag: () => '{}', calMonth: () => '{}', stepsState: () => 'ok', pointCount: () => 100,
   lastPoint: () => '{}', note: () => {},
   favoritesJson: () => call('list'),
-  setPlaceName: (lat, lon, name) => call('name', lat, lon, { b64: name }),
+  setStayName: (start, end, lat, lon, name) => call('name', start, end, lat, lon, { b64: name }),
   addFavorite: (name, lat, lon, radius) => call('add', { b64: name }, lat, lon, radius),
   delFavorite: id => call('del', id),
 }, { get: (t, k) => (k in t ? t[k] : () => '') });`;
@@ -121,12 +121,12 @@ check('(c) shows on the day as before', await page.locator('#chain .node').count
 
 console.log('--- (d) delete');
 await form(page, 'Grandma', '48.6', '12.3', '150');
-check('(d) form entry over a pencil name wins', await stayName(page, 0) === 'Grandma');
+check('(d) the name of the single stay wins over a form entry', await stayName(page, 0) === 'Oma');
 await rows(page).filter({ hasText: 'Grandma' }).locator('.fDel').click();
 await page.waitForTimeout(800);
 check('(d) ✕ removes only the form entry', await rows(page).count() === 1
-  && places().map(p => p.name).sort().join() === 'Oma,Work');
-check('(d) the automatic name is back at the stay', await stayName(page, 0) === 'Oma');
+  && places().map(p => p.name).join() === 'Work');
+check('(d) the stay keeps its own name', await stayName(page, 0) === 'Oma');
 await page.close();
 
 console.log('--- (e) migration');

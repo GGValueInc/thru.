@@ -38,7 +38,7 @@ window.Android = new Proxy({ day: () => JSON.stringify(__day), today: () => JSON
   monthSummary: () => JSON.stringify({ days: [], km: 0, active: 0 }), diag: () => '{}',
   suggest: () => JSON.stringify([{ name: NAME, dist: 12, own: true }]),
   favoritesJson: () => JSON.stringify([{ id: 1, name: NAME, radius: 120, visits: 1, secs: 60 }]),
-  setPlaceName: (...a) => { __calls.push(['setPlaceName', ...a]); return 'ok'; },
+  setStayName: (...a) => { __calls.push(['setStayName', ...a]); return 'ok'; },
   linkStops: (...a) => { __calls.push(['linkStops', ...a]); return 'ok'; } },
   { get: (t, k) => (k in t ? t[k] : (() => '')) });`;
   const page = await browser.newPage({ viewport: { width: 393, height: 852 } });
@@ -67,7 +67,7 @@ window.Android = new Proxy({ day: () => JSON.stringify(__day), today: () => JSON
   await page.locator('#chain .node .linkBtn').nth(1).click();
   await settle();
   let calls = await page.evaluate(() => __calls);
-  check('⛓ stores the exact name', calls.some(c => c[0] === 'setPlaceName' && c[3] === name)
+  check('⛓ stores the exact name', calls.some(c => c[0] === 'setStayName' && c[5] === name)
     && calls.some(c => c[0] === 'linkStops'), JSON.stringify(calls));
 
   // ✎ shows the name in the input and saves it unchanged.
@@ -81,7 +81,7 @@ window.Android = new Proxy({ day: () => JSON.stringify(__day), today: () => JSON
   await node.locator('.savename').click();
   await settle();
   calls = await page.evaluate(() => __calls);
-  check('✎ saves the exact name', calls.some(c => c[0] === 'setPlaceName' && c[3] === name), JSON.stringify(calls));
+  check('✎ saves the exact name', calls.some(c => c[0] === 'setStayName' && c[5] === name), JSON.stringify(calls));
 
   // Calendar day view and the saved places in Settings.
   await page.evaluate(() => { document.getElementById('btnCalendar').click(); window.__calPick('2026-12-17'); });

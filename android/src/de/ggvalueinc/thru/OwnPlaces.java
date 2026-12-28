@@ -6,20 +6,21 @@ import java.util.List;
 /**
  * The user's places: one entry has a name, coordinates and a radius, stored in the
  * favorites table. Only entries typed into the form ({@link #MANUAL}) appear in "Places I
- * care about"; names given on a day row ({@link #AUTO}) just label the stay. The old name
- * table still labels spots that no entry covers. No Android dependency, so the rules run
- * on the JVM.
+ * care about"; {@link #AUTO} ones come from earlier versions, where a name given on a day
+ * row applied to the whole area. The old name table still labels spots that no entry
+ * covers. Names of single stays are in {@link StayNames} and win over all of these. No
+ * Android dependency, so the rules run on the JVM.
  */
 public final class OwnPlaces {
 
     private OwnPlaces() { }
 
-    /** Radius of an entry created by the pencil or taken over from the old name table. */
+    /** Radius of an entry taken over from the old name table; the pencil used it as well. */
     public static final int DEFAULT_RADIUS_M = 80;
 
     /** Added through the form, listed in Settings. */
     public static final String MANUAL = "manual";
-    /** Created by naming a stay or taken over from the old name table; never listed. */
+    /** Named on a day row before {@link StayNames}, or from the old name table; never listed. */
     public static final String AUTO = "auto";
 
     public static final class Entry {
@@ -44,7 +45,6 @@ public final class OwnPlaces {
         List<Entry> entries();
         /** Adds an {@link #AUTO} entry. The form writes its {@link #MANUAL} ones directly. */
         void insert(String name, double lat, double lon, int radius);
-        void rename(long id, String name);
         void setSource(long id, String source);
         /** All rows of the old name table, looked at or not, newest first. */
         List<Entry> legacy();
@@ -70,7 +70,7 @@ public final class OwnPlaces {
     }
 
     /**
-     * The name of a stay, or "" if there is none. An entry covering the point decides,
+     * The name of the area at a point, or "" if there is none. An entry covering the point decides,
      * even without a name; otherwise the nearest row of the old table within the radius.
      */
     public static String nameAt(List<Entry> all, List<Entry> legacy, double lat, double lon) {
@@ -104,20 +104,6 @@ public final class OwnPlaces {
 
     private static int rank(Entry e) {
         return (e.name.isEmpty() ? 0 : 2) + (MANUAL.equals(e.source) ? 1 : 0);
-    }
-
-    /** The pencil: finds the place by its coordinates or creates it, then sets the name. */
-    public static void name(Store store, double lat, double lon, String name) {
-        migrate(store);
-        String clean = name == null ? "" : name.trim();
-        Entry e = at(store.entries(), lat, lon);
-        if (e != null) {
-            store.rename(e.id, clean);
-        } else if (!clean.isEmpty()
-                // Clearing a name that only the old table holds needs an empty entry to hide it.
-                || !nameAt(store.entries(), store.legacy(), lat, lon).isEmpty()) {
-            store.insert(clean, lat, lon, DEFAULT_RADIUS_M);
-        }
     }
 
     /** Gives rows without a source one. Rows that have one are left alone. */

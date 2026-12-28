@@ -52,7 +52,7 @@ window.Android = new Proxy({
   setProfile: (p) => { __calls.push(['setProfile', p]); },
   linkLegs: (a, b) => { __calls.push(['linkLegs', a, b]); return 'ok'; },
   unlinkLegs: (a, b) => { __calls.push(['unlinkLegs', a, b]); },
-  setPlaceName: (lat, lon, name) => { __calls.push(['setPlaceName', lat, lon, name]); return 'ok'; },
+  setStayName: (...a) => { __calls.push(['setStayName', ...a]); return 'ok'; },
   addFavorite: (n, lat, lon, r) => { __calls.push(['addFavorite', n, lat, lon, r]); return '1'; },
   delFavorite: (id) => { __calls.push(['delFavorite', id]); },
   exportRange: (f, d, n) => { __calls.push(['exportRange', f, d, n]); },
@@ -151,8 +151,8 @@ await stopLinks.nth(stopCount - 1).click();        // letzter Ort: Unknown place
 await page.waitForTimeout(300);
 await page.waitForTimeout(150);
 c = await page.evaluate(() => window.__calls);
-const named = c.filter(x => x[0] === 'setPlaceName');
-check('Ortsverknüpfung setzt den Namen', named.length === 1 && named[0][3] === 'Penny', JSON.stringify(named));
+const named = c.filter(x => x[0] === 'setStayName');
+check('Ortsverknüpfung setzt den Namen', named.length === 1 && named[0][5] === 'Penny', JSON.stringify(named));
 
 // 8) Stift am Ort öffnet den Namenseditor
 await page.locator('#chain .node .editBtn').first().click();
