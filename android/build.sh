@@ -13,7 +13,7 @@ cd "$BASE_DIR"
 export ANDROID_HOME="${ANDROID_SDK:-$HOME/opt/android-sdk}"
 export JAVA_HOME="${JDK:-$HOME/opt/jdk17}"
 export PATH="$JAVA_HOME/bin:$PATH"
-GRADLE="${GRADLE:-$HOME/opt/gradle-8.7/bin/gradle}"
+GRADLE="${GRADLE:-$HOME/opt/gradle-8.11.1/bin/gradle}"
 BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
 
 # THRU_DEBUG_WEB=1: test variant with WebView remote debugging, own file name.
