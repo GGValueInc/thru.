@@ -1,0 +1,106 @@
+{
+ "version": 1,
+ "updated": "2026-12-31",
+ "packages": [
+  {
+   "id": "franken",
+   "name": "Franken",
+   "level": "state",
+   "parent": "Bayern",
+   "size": 38983942,
+   "bbox": [
+    48.85,
+    8.95,
+    50.6,
+    12.35
+   ],
+   "points": 1700838,
+   "roads": 270283,
+   "places": 74497,
+   "stations": {
+    "version": "38b6ca63a2cd748c",
+    "size": 1862389
+   }
+  },
+  {
+   "id": "niederbayern",
+   "name": "Niederbayern",
+   "level": "state",
+   "parent": "Bayern",
+   "size": 17611814,
+   "bbox": [
+    48.0,
+    11.55,
+    49.2,
+    13.95
+   ],
+   "points": 815609,
+   "roads": 88330,
+   "places": 18092,
+   "stations": {
+    "version": "39862e3531ebdf30",
+    "size": 837987
+   }
+  },
+  {
+   "id": "oberbayern",
+   "name": "Oberbayern",
+   "level": "state",
+   "parent": "Bayern",
+   "size": 34880280,
+   "bbox": [
+    47.35,
+    10.65,
+    49.15,
+    13.15
+   ],
+   "points": 1500002,
+   "roads": 209417,
+   "places": 75055,
+   "stations": {
+    "version": "5a0b056ebc5bf9cc",
+    "size": 1250355
+   }
+  },
+  {
+   "id": "oberpfalz",
+   "name": "Oberpfalz",
+   "level": "state",
+   "parent": "Bayern",
+   "size": 14900719,
+   "bbox": [
+    48.7,
+    11.1,
+    50.15,
+    13.25
+   ],
+   "points": 683194,
+   "roads": 88732,
+   "places": 16236,
+   "stations": {
+    "version": "2ce6e961842559de",
+    "size": 820181
+   }
+  },
+  {
+   "id": "schwaben",
+   "name": "Schwaben",
+   "level": "state",
+   "parent": "Bayern",
+   "size": 18820537,
+   "bbox": [
+    47.25,
+    9.55,
+    49.05,
+    11.35
+   ],
+   "points": 832944,
+   "roads": 110531,
+   "places": 32578,
+   "stations": {
+    "version": "f7a7e9006bb46c47",
+    "size": 898767
+   }
+  }
+ ]
+}
