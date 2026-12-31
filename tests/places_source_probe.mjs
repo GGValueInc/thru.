@@ -24,7 +24,7 @@ const b64 = s => Buffer.from(s, 'utf8').toString('base64');
 const java = (...args) => JSON.parse(execFileSync(jdk('java'),
   ['-cp', tmp, 'PlaceHarness', state, ...args.map(String)], { encoding: 'utf8' }));
 const places = () => java('all');
-const stops = [[48.6, 12.3, 9], [48.61, 12.31, 11], [48.62, 12.32, 13]];
+const stops = [[48.6, 11.3, 9], [48.61, 11.31, 11], [48.62, 11.32, 13]];
 
 const mock = `
 window.alert = () => {};
@@ -104,7 +104,7 @@ async function form(page, name, lat, lon, radius) {
 console.log('--- (a) form entry');
 let page = await open();
 await openSettings(page);
-await form(page, 'Work', '48.61', '12.31', '120');
+await form(page, 'Work', '48.61', '11.31', '120');
 check('(a) form entry is listed', await rows(page).count() === 1 && (await listText(page)).includes('Work'));
 check('(a) and names the stay', await stayName(page, 1) === 'Work');
 await closeSettings(page);
@@ -120,7 +120,7 @@ check('(c) shows on the day as before', await page.locator('#chain .node').count
   && await stayName(page, 2) === 'Unknown place');
 
 console.log('--- (d) delete');
-await form(page, 'Grandma', '48.6', '12.3', '150');
+await form(page, 'Grandma', '48.6', '11.3', '150');
 check('(d) the name of the single stay wins over a form entry', await stayName(page, 0) === 'Oma');
 await rows(page).filter({ hasText: 'Grandma' }).locator('.fDel').click();
 await page.waitForTimeout(800);
@@ -130,8 +130,8 @@ check('(d) the stay keeps its own name', await stayName(page, 0) === 'Oma');
 await page.close();
 
 console.log('--- (e) migration');
-fs.writeFileSync(state, `L\t${b64('Bakery')}\t48.6\t12.3\n`
-  + `F\t1\t${b64('Taken before')}\t48.61\t12.31\t80\n`);
+fs.writeFileSync(state, `L\t${b64('Bakery')}\t48.6\t11.3\n`
+  + `F\t1\t${b64('Taken before')}\t48.61\t11.31\t80\n`);
 page = await open();
 await openSettings(page);
 check('(e) takeover and old 80 m rows are auto', places().length === 2 && places().every(p => p.source === 'auto'),
@@ -140,7 +140,7 @@ check('(e) none of them is listed', await rows(page).count() === 0 && (await lis
 check('(e) both name their stays', await stayName(page, 0) === 'Bakery' && await stayName(page, 1) === 'Taken before');
 await page.close();
 // An entry removed from the list earlier: only the old table still knows the name.
-fs.writeFileSync(state, `L\t${b64('Bakery')}\t48.6\t12.3\nT\t48.6\t12.3\n`);
+fs.writeFileSync(state, `L\t${b64('Bakery')}\t48.6\t11.3\nT\t48.6\t11.3\n`);
 page = await open();
 check('(e) old table names a spot without entry', await stayName(page, 0) === 'Bakery' && places().length === 0);
 await page.close();

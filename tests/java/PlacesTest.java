@@ -10,8 +10,8 @@ import java.util.List;
  */
 public class PlacesTest {
 
-    static final double HOME_LAT = 48.4500, HOME_LON = 12.3500;
-    static final double SHOP_LAT = 48.4600, SHOP_LON = 12.3600;
+    static final double HOME_LAT = 49.4500, HOME_LON = 11.0500;
+    static final double SHOP_LAT = 49.4600, SHOP_LON = 11.0600;
 
     static List<Seg.P> pts = new ArrayList<>();
     static long t = 1765360800000L;   // 10.12.2026, 08:00 UTC+1

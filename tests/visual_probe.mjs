@@ -12,7 +12,7 @@ const url = 'file://' + path.join(here, '..', 'android', 'assets', 'app.html');
 const T = (h, m) => new Date(`2026-12-17T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`).getTime();
 const leg = (mode, a, b, extra = {}) => ({ stop: 0, mode, start: a, end: b, dist: 700, steps: 900,
   parts: [{ mode, start: a, end: b, dist: 700, auto: mode, conf: 0.82 }], ...extra });
-const stop = (name, a, b) => ({ stop: 1, name, conf: 1, kind: 'shop', start: a, end: b, lat: 48.6, lon: 12.3, steps: 60, visits: 1 });
+const stop = (name, a, b) => ({ stop: 1, name, conf: 1, kind: 'shop', start: a, end: b, lat: 48.6, lon: 11.3, steps: 60, visits: 1 });
 const chain = [
   leg('walk', T(7, 0), T(7, 40)),                          // start of day: no place above
   stop('Kindergarten St. Martin', T(7, 46), T(9, 31)),
@@ -24,7 +24,7 @@ const chain = [
   leg('cycle', T(12, 0), T(12, 30)),                       // end of day: no place below
 ];
 const day = { date: '2026-12-17', running: true, bg: true, points: 700, segments: [], chain,
-  path: [[48.6, 12.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };
+  path: [[48.6, 11.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };
 const mock = `window.__day = ${JSON.stringify(day)};
 window.Android = new Proxy({ day: () => JSON.stringify(__day), today: () => JSON.stringify(__day),
   days: () => '[]', packs: () => '[]', packTiles: () => '0',

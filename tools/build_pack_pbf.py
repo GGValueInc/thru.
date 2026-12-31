@@ -5,9 +5,12 @@ Hintergrund (14.12.): Die Overpass-Spiegel liefern fuer grosse Gebiete nur noch
 504/502, deshalb der Weg ueber den regionalen PBF-Auszug und pyosmium.
 
 Aufruf:
-    /tmp/osm/bin/python build_pack_pbf.py \
+    .venv-tools/bin/python tools/build_pack_pbf.py \
         --pbf niederbayern.osm.pbf --id niederbayern --name Niederbayern \
-        --level state --parent Bayern --bbox 48.0,11.6,49.1,13.9 --out packs/
+        --level state --parent Bayern --bbox 48.0,11.55,49.2,13.95 --out packs/
+
+Liegt im Zielordner ein catalog.json, wird der Eintrag des Gebiets darin erneuert. Die
+Stationsliste kommt danach von build_stations.py; vorher ist das Gebiet nicht fertig.
 
 Ausgabeformat identisch zu tools/make_pack.py:
     {"id","name","level","parent","bbox","generated","roads":[[stufe,[[lat,lon],...]],...],
@@ -91,6 +94,25 @@ class Builder(osmium.SimpleHandler):
         self.nodes += 1
 
 
+def update_catalog(out, pack, size):
+    path = os.path.join(out, "catalog.json")
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as f:
+        cat = json.load(f)
+    entry = {k: pack[k] for k in ("id", "name", "level", "parent")}
+    entry.update(size=size, bbox=pack["bbox"], points=sum(len(r[1]) for r in pack["roads"]),
+                 roads=len(pack["roads"]), places=len(pack["places"]))
+    for p in cat["packages"]:
+        if p["id"] == pack["id"] and "stations" in p:
+            entry["stations"] = p["stations"]
+    cat["packages"] = sorted([p for p in cat["packages"] if p["id"] != pack["id"]] + [entry],
+                             key=lambda p: p["name"])
+    cat["updated"] = datetime.date.today().isoformat()
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(cat, f, indent=1, ensure_ascii=False)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pbf", required=True,
@@ -128,6 +150,7 @@ def main():
     with open(path, "w", encoding="utf-8") as f:
         json.dump(pack, f, separators=(",", ":"), ensure_ascii=False)
     size = os.path.getsize(path)
+    update_catalog(args.out, pack, size)
     print(f"{path}: {size/1048576:.1f} MB, {len(roads)} Strassen, "
           f"{len(b.places)} Orte, Stufen " + str({k: len(v) for k, v in b.roads.items()}))
 

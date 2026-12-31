@@ -101,7 +101,7 @@ public final class Tiles {
      * Baut den Kachelindex aus einer Paketdatei, streamend ohne das JSON zu halten.
      * Liefert die Zahl der übernommenen Straßen, -1 bei Fehler.
      */
-    public static int build(Context c, String id, File src) {
+    public static synchronized int build(Context c, String id, File src) {
         if (!PackIds.valid(id)) return -1;
         SQLiteDatabase db = null;
         try {
@@ -177,6 +177,56 @@ public final class Tiles {
         }
     }
 
+    /**
+     * Removes the roads of packages that are no longer installed and gives the space back.
+     * Waits for a running {@link #build}, so call it in the background.
+     *
+     * @param installed gives the ids of the packages, asked after the wait
+     */
+    static synchronized void sweep(Context c, java.util.concurrent.Callable<java.util.List<String>> installed) {
+        File f = c.getDatabasePath(DB);
+        if (!f.exists()) return;
+        SQLiteDatabase db = null;
+        java.util.List<String> gone = new java.util.ArrayList<>();
+        try {
+            db = open(c);
+            Cursor cur = db.rawQuery("SELECT pack FROM packs", null);
+            while (cur.moveToNext()) gone.add(cur.getString(0));
+            cur.close();
+            gone.removeAll(installed.call());
+            if (gone.isEmpty()) return;
+            for (String id : gone) {
+                db.beginTransaction();
+                try {
+                    db.delete("roads", "pack=?", new String[]{id});
+                    db.delete("packs", "pack=?", new String[]{id});
+                    db.setTransactionSuccessful();
+                } finally {
+                    db.endTransaction();
+                }
+                forget(id);
+            }
+        } catch (Exception e) {
+            Log.w("TILES", "sweep failed: " + e);
+            gone.clear();
+        } finally {
+            if (db != null) db.close();
+        }
+        if (gone.isEmpty()) return;
+        // Deleted rows leave the file as large as it was. Without room for the copy that
+        // VACUUM makes it stays so, and the next package fills the space.
+        long before = f.length();
+        try {
+            db = open(c);
+            db.execSQL("VACUUM");
+        } catch (Exception e) {
+            Log.w("TILES", "vacuum failed: " + e);
+        } finally {
+            db.close();
+        }
+        Log.w("TILES", "roads of " + gone + " removed, " + (before - f.length()) / 1048576 + " MB freed");
+    }
+
     /** Kurzbericht über den Index eines Pakets: Zeilen, Kacheln, Straßen laut Kopf. */
     public static String stats(Context c, String id) {
         if (!PackIds.valid(id)) return "invalid id";
@@ -216,7 +266,23 @@ public final class Tiles {
      */
     public static String roads(Context c, String id, double lat0, double lon0,
                                double lat1, double lon1, int max) {
-        if (!PackIds.valid(id)) return "[]";
+        return roads(c, java.util.Collections.singletonList(id), lat0, lon0, lat1, lon1, max, null);
+    }
+
+    /** Another package takes a tile over only with this many times the roads in it. */
+    private static final double MUCH_MORE = 1.1;
+
+    /**
+     * The same for several packages, the preferred one first. Each tile is drawn from one
+     * package only, or roads that two packages share would be drawn twice: the first package
+     * that has the tile, unless another has clearly more roads there. That is the case at the
+     * border of an area, where a package has only its own side.
+     *
+     * @param covered takes the tiles drawn, may be null
+     */
+    static String roads(Context c, java.util.List<String> ids, double lat0, double lon0,
+                        double lat1, double lon1, int max, java.util.Set<String> covered) {
+        for (String id : ids) if (!PackIds.valid(id)) return "[]";
         SQLiteDatabase db = null;
         StringBuilder sb = new StringBuilder(65536);
         int cap = Math.max(1, max);
@@ -236,37 +302,48 @@ public final class Tiles {
             // Hauptstraßen — sonst wäre das Bild bei dieser Fläche ein schwarzer Filz.
             boolean coarse = txCount * tyCount > 400;
             int tileCount = Math.max(1, Math.min(144, txCount * tyCount));
-            String[] args = new String[]{id,
-                    String.valueOf(tx0), String.valueOf(tx1),
-                    String.valueOf(ty0), String.valueOf(ty1)};
-
             // Ein Durchlauf über alle Zeilen des Fensters; je Kachel höchstens so viele
             // Kandidaten, dass die räumliche Streuung erhalten bleibt. Danach wird
             // reihum aus den Kacheln entnommen, Mittelpunkt zuerst.
             int perTile = Math.max(1, (cap + tileCount - 1) / tileCount);
             java.util.LinkedHashMap<String, java.util.List<String[]>> byTile =
                     new java.util.LinkedHashMap<>();
+            java.util.Map<String, Integer> roadsIn = new java.util.HashMap<>();
             // Bei grossem Ausschnitt nur die Fernstrassen abfragen. Vorher wurde `coarse`
             // berechnet, aber nie verwendet: Der Index lieferte alle Klassen, und die
             // Obergrenze war mit Ortstrassen gefuellt, die beim weiten Zoom gar nicht
             // gezeichnet werden.
-            Cursor cur = db.rawQuery(
-                    "SELECT tile,cls,pts FROM roads WHERE pack=? AND tx BETWEEN ? AND ?"
-                            + " AND ty BETWEEN ? AND ?"
-                            + (coarse ? " AND cls IN (0,1)" : ""),
-                    args);
-            while (cur.moveToNext()) {
-                String tile = cur.getString(0);
-                java.util.List<String[]> rows = byTile.get(tile);
-                if (rows == null) {
-                    rows = new java.util.ArrayList<>();
-                    byTile.put(tile, rows);
+            for (String id : ids) {
+                java.util.LinkedHashMap<String, java.util.List<String[]>> own = new java.util.LinkedHashMap<>();
+                java.util.Map<String, Integer> count = new java.util.HashMap<>();
+                Cursor cur = db.rawQuery(
+                        "SELECT tile,cls,pts FROM roads WHERE pack=? AND tx BETWEEN ? AND ?"
+                                + " AND ty BETWEEN ? AND ?"
+                                + (coarse ? " AND cls IN (0,1)" : ""),
+                        new String[]{id, String.valueOf(tx0), String.valueOf(tx1),
+                                String.valueOf(ty0), String.valueOf(ty1)});
+                while (cur.moveToNext()) {
+                    String tile = cur.getString(0);
+                    java.util.List<String[]> rows = own.get(tile);
+                    if (rows == null) {
+                        rows = new java.util.ArrayList<>();
+                        own.put(tile, rows);
+                    }
+                    Integer n = count.get(tile);
+                    count.put(tile, n == null ? 1 : n + 1);
+                    if (rows.size() < perTile) {
+                        rows.add(new String[]{String.valueOf(cur.getInt(1)), cur.getString(2)});
+                    }
                 }
-                if (rows.size() < perTile) {
-                    rows.add(new String[]{String.valueOf(cur.getInt(1)), cur.getString(2)});
+                cur.close();
+                for (String tile : own.keySet()) {
+                    Integer before = roadsIn.get(tile);
+                    if (before != null && count.get(tile) <= before * MUCH_MORE) continue;
+                    byTile.put(tile, own.get(tile));
+                    roadsIn.put(tile, count.get(tile));
                 }
             }
-            cur.close();
+            if (covered != null) covered.addAll(byTile.keySet());
 
             java.util.List<String> present = new java.util.ArrayList<>(byTile.keySet());
             final int fcx = (int) Math.floor(((lat0 + lat1) / 2) / STEP);
@@ -310,10 +387,10 @@ public final class Tiles {
                 }
             }
             sb.append(']');
-            Log.w("TILES", "roads " + id + ": " + got + " in tiles " + tx0 + ".." + tx1 + "/" + ty0 + ".." + ty1);
+            Log.w("TILES", "roads " + ids + ": " + got + " in tiles " + tx0 + ".." + tx1 + "/" + ty0 + ".." + ty1);
             return sb.toString();
         } catch (Exception e) {
-            Log.w("TILES", "roads " + id + " failed: " + e);
+            Log.w("TILES", "roads " + ids + " failed: " + e);
             return "[]";
         } finally {
             if (db != null) db.close();

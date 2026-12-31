@@ -25,8 +25,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 for (const name of NAMES) {
   console.log('-- name ' + name);
   const chain = [
-    { stop: 1, name, conf: 1, kind: 'shop', start: T(8), end: T(9), lat: 48.6, lon: 12.3, steps: 5, visits: 1 },
-    { stop: 1, name: 'Unknown place', conf: 0, kind: '', start: T(10), end: T(11), lat: 48.7, lon: 12.4, steps: 5, visits: 1 },
+    { stop: 1, name, conf: 1, kind: 'shop', start: T(8), end: T(9), lat: 48.6, lon: 11.3, steps: 5, visits: 1 },
+    { stop: 1, name: 'Unknown place', conf: 0, kind: '', start: T(10), end: T(11), lat: 48.7, lon: 11.4, steps: 5, visits: 1 },
   ];
   const day = { date: '2026-12-17', running: true, bg: true, points: 10, segments: [], chain, path: [],
     totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };

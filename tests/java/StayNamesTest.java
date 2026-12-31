@@ -29,7 +29,7 @@ public class StayNamesTest {
         public void delete(long id) { rows.removeIf(e -> e.id == id); }
 
         void name(long from, long to, String name) {
-            StayNames.set(this, from * MIN, to * MIN, 48.45, 12.35, name);
+            StayNames.set(this, from * MIN, to * MIN, 49.45, 11.05, name);
         }
         /** Name of the stay, null if nothing was ever set for it. */
         String at(long from, long to) {

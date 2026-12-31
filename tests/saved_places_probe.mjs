@@ -22,7 +22,7 @@ window.Android = new Proxy({
     return String(nextId++);
   },
   delFavorite: id => { __calls.push(['del', id]); __favs = __favs.filter(f => String(f.id) !== String(id)); },
-  lastPoint: () => JSON.stringify({ lat: '48.6', lon: '12.3' }),
+  lastPoint: () => JSON.stringify({ lat: '48.6', lon: '11.3' }),
 }, { get: (t, k) => (k in t ? t[k] : () => '') });`;
 
 let failed = 0;
@@ -57,15 +57,15 @@ for (const width of [360, 393, 420]) {
   };
 
   check('card visible', await page.locator('#favCard').isVisible());
-  await fill('Grandma', '48,4512', '-12.35', '200');   // decimal comma and negative value
+  await fill('Grandma', '49,4512', '-11.35', '200');   // decimal comma and negative value
   let c = await calls();
-  check('typed place reaches the bridge', JSON.stringify(c.at(-1)) === '["add","Grandma","48.4512","-12.35",200]', JSON.stringify(c.at(-1)));
+  check('typed place reaches the bridge', JSON.stringify(c.at(-1)) === '["add","Grandma","49.4512","-11.35",200]', JSON.stringify(c.at(-1)));
   check('typed place is listed', await rows().count() === 1 && (await rows().first().innerText()).includes('Grandma'));
   check('fields cleared', await page.evaluate(() => ['favName', 'favLat', 'favLon'].every(id => !document.getElementById(id).value)));
 
   await fill('Here', '', '');
   c = await calls();
-  check('empty coordinates use last position', JSON.stringify(c.at(-1)) === '["add","Here","48.6","12.3",120]', JSON.stringify(c.at(-1)));
+  check('empty coordinates use last position', JSON.stringify(c.at(-1)) === '["add","Here","48.6","11.3",120]', JSON.stringify(c.at(-1)));
 
   for (const [lat, lon] of [['48.1', ''], ['99', '12'], ['abc', '12'], ['48', '181']]) await fill('Bad', lat, lon);
   check('invalid coordinates rejected', (await calls()).length === 2 && await page.evaluate(() => __alerts.length === 4));

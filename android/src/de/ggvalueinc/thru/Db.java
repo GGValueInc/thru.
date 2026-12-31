@@ -20,6 +20,15 @@ public class Db extends SQLiteOpenHelper {
      */
     private static final int VERSION = 14;
 
+    /** Counts writes of the user's own changes: names, corrections, links, places. */
+    private static final java.util.concurrent.atomic.AtomicLong EDITS = new java.util.concurrent.atomic.AtomicLong();
+    /** Counts changed step data. Both are shared by all instances, for the caches in Bridge. */
+    private static final java.util.concurrent.atomic.AtomicLong HEALTH = new java.util.concurrent.atomic.AtomicLong();
+
+    static long edits() { return EDITS.get(); }
+
+    static long healthEdits() { return HEALTH.get(); }
+
     public Db(Context ctx) {
         super(ctx, NAME, null, VERSION);
     }
@@ -166,6 +175,7 @@ public class Db extends SQLiteOpenHelper {
 
     /** Records eines Tages ersetzen (der Tag wird komplett neu geschrieben). */
     public void putHealthChunks(long day, java.util.List<long[]> chunks) {
+        java.util.List<long[]> before = healthChunks(day);
         SQLiteDatabase w = getWritableDatabase();
         w.beginTransaction();
         try {
@@ -182,6 +192,8 @@ public class Db extends SQLiteOpenHelper {
         } finally {
             w.endTransaction();
         }
+        // Every sync writes the day again; only other numbers count as a change.
+        if (!java.util.Arrays.deepEquals(before.toArray(), healthChunks(day).toArray())) HEALTH.incrementAndGet();
     }
 
     /** Records eines Tages als {start, end, count}. */
@@ -198,6 +210,7 @@ public class Db extends SQLiteOpenHelper {
     /** Einen Tageswert schreiben oder ersetzen. */
     public void putHealthDay(long day, long steps, double distM, double kcal,
                              double hrAvg, double hrMin, double hrMax, int sleepMin, String source) {
+        double[] before = healthDay(day);
         ContentValues v = new ContentValues();
         v.put("day", day);
         if (steps >= 0) v.put("steps", steps);
@@ -227,6 +240,7 @@ public class Db extends SQLiteOpenHelper {
         args.add(source == null ? "" : source);
         args.add(String.valueOf(day));
         getWritableDatabase().execSQL("UPDATE health_days SET " + set + " WHERE day=?", args.toArray());
+        if (!java.util.Arrays.equals(before, healthDay(day))) HEALTH.incrementAndGet();
     }
 
     /** Tageswert als Feld: {steps, dist_m, kcal, hr_avg, hr_min, hr_max, sleep_min}, sonst null. */
@@ -281,6 +295,7 @@ public class Db extends SQLiteOpenHelper {
     /** Beurteilung ablegen oder überschreiben. */
     public void putLabel(long start, long end, String kind, String verdict, String note,
                          double lat, double lon) {
+        EDITS.incrementAndGet();
         ContentValues v = new ContentValues();
         v.put("start", start);
         v.put("end", end);
@@ -295,6 +310,7 @@ public class Db extends SQLiteOpenHelper {
     }
 
     public void delLabel(long start) {
+        EDITS.incrementAndGet();
         getWritableDatabase().delete("labels", "start=?", new String[]{String.valueOf(start)});
     }
 
@@ -328,6 +344,7 @@ public class Db extends SQLiteOpenHelper {
     }
 
     public void putGapAttach(long gapStart, long stopStart) {
+        EDITS.incrementAndGet();
         ContentValues v = new ContentValues();
         v.put("gap", gapStart);
         v.put("stop", stopStart);
@@ -348,6 +365,7 @@ public class Db extends SQLiteOpenHelper {
 
     /** Legt eine Korrektur für einen Zeitraum ab; die alte automatische Art wird mitgespeichert. */
     public void putFix(long start, long end, String mode, String auto) {
+        EDITS.incrementAndGet();
         ContentValues v = new ContentValues();
         v.put("start", start);
         v.put("end", end);
@@ -358,6 +376,7 @@ public class Db extends SQLiteOpenHelper {
 
     /** Löscht Korrekturen, die diesen Zeitraum berühren. */
     public void clearFix(long start, long end) {
+        EDITS.incrementAndGet();
         getWritableDatabase().delete("fixes", "start < ? AND end > ?",
                 new String[]{String.valueOf(end), String.valueOf(start)});
     }
@@ -517,6 +536,7 @@ public class Db extends SQLiteOpenHelper {
     /** Call after writing to the place tables with plain SQL, so the next read migrates again. */
     static synchronized void placesChanged() {
         placesGeneration++;
+        EDITS.incrementAndGet();
     }
 
     /**
@@ -594,6 +614,7 @@ public class Db extends SQLiteOpenHelper {
 
     /** Names the one stay with this span; an empty name deletes its name. */
     public void nameStay(long start, long end, double lat, double lon, String name) {
+        EDITS.incrementAndGet();
         SQLiteDatabase w = getWritableDatabase();
         w.beginTransaction();
         try {
@@ -624,6 +645,7 @@ public class Db extends SQLiteOpenHelper {
 
     /** Stores a place and returns its id; source is OwnPlaces.MANUAL or AUTO. */
     public long putFavorite(String name, double lat, double lon, int radius, String source) {
+        EDITS.incrementAndGet();
         ContentValues v = new ContentValues();
         v.put("name", name == null ? "" : name.trim());
         v.put("lat", lat);
@@ -648,6 +670,7 @@ public class Db extends SQLiteOpenHelper {
     // ---- Verknüpfte Wege ----------------------------------------------------
 
     public void putLegLink(long a, long b) {
+        EDITS.incrementAndGet();
         long lo = Math.min(a, b), hi = Math.max(a, b);
         ContentValues v = new ContentValues();
         v.put("a", lo);
@@ -657,6 +680,7 @@ public class Db extends SQLiteOpenHelper {
     }
 
     public void delLegLink(long a, long b) {
+        EDITS.incrementAndGet();
         long lo = Math.min(a, b), hi = Math.max(a, b);
         getWritableDatabase().delete("leglinks", "a=? AND b=?", new String[]{
                 String.valueOf(lo), String.valueOf(hi)});
@@ -664,6 +688,7 @@ public class Db extends SQLiteOpenHelper {
 
     /** Zwei Aufenthalte als einen Besuch markieren. */
     public void putStopLink(long a, long b) {
+        EDITS.incrementAndGet();
         ContentValues v = new ContentValues();
         v.put("a", Math.min(a, b));
         v.put("b", Math.max(a, b));
@@ -672,6 +697,7 @@ public class Db extends SQLiteOpenHelper {
     }
 
     public void delStopLink(long a, long b) {
+        EDITS.incrementAndGet();
         long lo = Math.min(a, b), hi = Math.max(a, b);
         getWritableDatabase().delete("stoplinks", "a=? AND b=?", new String[]{
                 String.valueOf(lo), String.valueOf(hi)});
@@ -696,6 +722,7 @@ public class Db extends SQLiteOpenHelper {
     }
 
     public void delFavorite(long id) {
+        EDITS.incrementAndGet();
         getWritableDatabase().delete("favorites", "id=?", new String[]{String.valueOf(id)});
     }
 
@@ -711,6 +738,7 @@ public class Db extends SQLiteOpenHelper {
     }
 
     public void clear() {
+        EDITS.incrementAndGet();
         getWritableDatabase().delete("points", null, null);
         getWritableDatabase().delete("fixes", null, null);
         getWritableDatabase().delete("stay_names", null, null);

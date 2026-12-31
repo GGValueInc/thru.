@@ -16,21 +16,21 @@ const T = (h, m) => new Date(`2026-12-17T${String(h).padStart(2,'0')}:${String(m
 // Kette wie im Screenshot vom 17.12.: sechs Fahrstücke zwischen Penny und Work,
 // drei Work-Einträge, ein unbekannter Ort.
 const chain = [
-  { stop: 1, name: 'Penny',  conf: 1, kind: 'shop',      start: T(8,5),  end: T(8,15), lat: 48.60, lon: 12.30, steps: 121, visits: 1, fav: 0 },
+  { stop: 1, name: 'Penny',  conf: 1, kind: 'shop',      start: T(8,5),  end: T(8,15), lat: 48.60, lon: 11.30, steps: 121, visits: 1, fav: 0 },
   { stop: 0, mode: 'drive', start: T(8,17), end: T(8,19), dist: 1300, steps: 0, parts: [{ mode: 'drive', start: T(8,17), end: T(8,19), dist: 1300, auto: 'drive' }] },
   { stop: 0, mode: 'drive', start: T(8,27), end: T(8,45), dist: 21200, steps: 0, parts: [{ mode: 'drive', start: T(8,27), end: T(8,45), dist: 21200, auto: 'drive' }] },
   { stop: 0, mode: 'drive', start: T(8,53), end: T(8,56), dist: 820, steps: 0, parts: [{ mode: 'drive', start: T(8,53), end: T(8,56), dist: 820, auto: 'drive' }] },
   { stop: 0, mode: 'drive', start: T(9,4),  end: T(9,18), dist: 16700, steps: 0, parts: [{ mode: 'drive', start: T(9,4), end: T(9,18), dist: 16700, auto: 'drive' }] },
-  { stop: 1, name: 'Work', conf: 0, kind: '', start: T(9,24), end: T(11,55), lat: 48.70, lon: 12.50, steps: 1039, visits: 2, fav: 1 },
-  { stop: 1, name: 'Work', conf: 0, kind: '', start: T(12,0), end: T(12,3), lat: 48.7001, lon: 12.5001, steps: 222, visits: 1, fav: 1 },
+  { stop: 1, name: 'Work', conf: 0, kind: '', start: T(9,24), end: T(11,55), lat: 48.70, lon: 11.50, steps: 1039, visits: 2, fav: 1 },
+  { stop: 1, name: 'Work', conf: 0, kind: '', start: T(12,0), end: T(12,3), lat: 48.7001, lon: 11.5001, steps: 222, visits: 1, fav: 1 },
   { stop: 0, mode: 'drive', start: T(12,20), end: T(12,54), dist: 48300, steps: 0, parts: [{ mode: 'drive', start: T(12,20), end: T(12,54), dist: 48300, auto: 'drive' }] },
-  { stop: 1, name: 'Unknown place', conf: 0, kind: '', start: T(12,49), end: T(12,58), lat: 48.90, lon: 12.20, steps: 27, visits: 1, fav: 0 },
+  { stop: 1, name: 'Unknown place', conf: 0, kind: '', start: T(12,49), end: T(12,58), lat: 48.90, lon: 11.20, steps: 27, visits: 1, fav: 0 },
 ];
 
 const calls = [];
 const day = {
   date: '2026-12-17', running: true, bg: true, points: 3971,
-  segments: [], chain, path: [[48.6, 12.3], [48.7, 12.5]],
+  segments: [], chain, path: [[48.6, 11.3], [48.7, 11.5]],
   totals: { walk: 0, run: 0, cycle: 0, drive: 0, still: 0, unknown: 0 },
   stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null,
 };
@@ -58,7 +58,7 @@ window.Android = new Proxy({
   exportRange: (f, d, n) => { __calls.push(['exportRange', f, d, n]); },
   exportDay: (f, d) => { __calls.push(['exportDay', f, d]); },
   backup: () => { __calls.push(['backup']); },
-  lastPoint: () => JSON.stringify({ lat: '48.6', lon: '12.3' }),
+  lastPoint: () => JSON.stringify({ lat: '48.6', lon: '11.3' }),
   pointCount: () => 3971, logTail: () => '', note: () => {},
 }, { get: (t, k) => (k in t ? t[k] : (() => '')) });
 `;

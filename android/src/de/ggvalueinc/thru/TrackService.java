@@ -84,6 +84,7 @@ public class TrackService extends Service implements LocationListener, SensorEve
     public void onCreate() {
         super.onCreate();
         Log.init(this);
+        RawLog.init(this);
         Crash.install(this);
         Log.w("SVC", "created, android " + Build.VERSION.RELEASE + " (api " + Build.VERSION.SDK_INT + ")");
         db = new Db(this);
@@ -433,7 +434,16 @@ public class TrackService extends Service implements LocationListener, SensorEve
     @Override
     public void onLocationChanged(Location loc) {
         long ts = loc.getTime() == 0 ? System.currentTimeMillis() : loc.getTime();
-        if (!loc.hasAccuracy()) { drops++; Log.w("DROP", "no accuracy, " + loc.getProvider()); return; }
+        double spd = loc.hasSpeed() ? loc.getSpeed() : 0;
+        double alt = loc.hasAltitude() ? loc.getAltitude() : Double.NaN;
+        String prov = loc.getProvider();
+        if (!loc.hasAccuracy()) {
+            drops++;
+            RawLog.drop(ts, loc.getLatitude(), loc.getLongitude(), Double.NaN, spd, prov, alt, "no_accuracy",
+                cadence(ts), motion(), sats(loc), battPct(), charging());
+            Log.w("DROP", "no accuracy, " + prov);
+            return;
+        }
         // Netzfix-Sperre (14.12.): solange GPS mit guter Güte liefert, wird kein
         // grober Netzfunk dazwischen gespeichert. Sonst zieht ein 100-m-Punkt die
         // Route zwischen zwei 4-m-Fixen zur Seite.
@@ -444,6 +454,8 @@ public class TrackService extends Service implements LocationListener, SensorEve
         } else if (isNet && lastGpsGoodMs > 0 && ts - lastGpsGoodMs < 60000
                 && loc.getAccuracy() > 40) {
             drops++;
+            RawLog.drop(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(), spd, prov, alt, "network_blocked",
+                cadence(ts), motion(), sats(loc), battPct(), charging());
             Log.w("DROP", "network " + Math.round(loc.getAccuracy()) + " m, GPS war "
                     + ((ts - lastGpsGoodMs) / 1000) + " s alt und besser");
             return;
@@ -461,6 +473,8 @@ public class TrackService extends Service implements LocationListener, SensorEve
         else if (sinceStore > 180000) limit = 350;
         if (loc.getAccuracy() > limit) {
             drops++;
+            RawLog.drop(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(), spd, prov, alt, "over_limit",
+                cadence(ts), motion(), sats(loc), battPct(), charging());
             Log.w("DROP", "accuracy " + Math.round(loc.getAccuracy()) + " m, " + loc.getProvider()
                     + " (limit " + Math.round(limit) + ")");
             return;
@@ -469,12 +483,13 @@ public class TrackService extends Service implements LocationListener, SensorEve
             gaps++;
             Log.w("GAP", "no fix for " + ((ts - lastStoredMs) / 1000) + " s, next fix from " + loc.getProvider());
         }
-        double spd = loc.hasSpeed() ? loc.getSpeed() : 0;
         // Stillstandsfilter: Rauschen um den letzten Ort wird nicht zur Strecke.
         int verdict = filter.offer(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(),
                 spd, cadence(ts), motion(), isGps);
         if (verdict == FixFilter.REJECT) {
             drops++;
+            RawLog.drop(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(), spd, prov, alt, "filter_reject",
+                cadence(ts), motion(), sats(loc), battPct(), charging());
             Log.w("DROP", "coarse " + loc.getProvider() + " " + Math.round(loc.getAccuracy())
                     + " m, off the last position without movement");
             return;
@@ -485,8 +500,12 @@ public class TrackService extends Service implements LocationListener, SensorEve
         fixes++;
         if (verdict == FixFilter.STORE) {
             store(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(), spd);
+            RawLog.fix(ts, loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(), spd, prov, alt, "store",
+                cadence(ts), motion(), sats(loc), battPct(), charging());
         } else if (verdict == FixFilter.HEARTBEAT) {
             store(ts, filter.lat(), filter.lon(), filter.acc(), 0);
+            RawLog.fix(ts, filter.lat(), filter.lon(), filter.acc(), 0, prov, alt, "heartbeat",
+                cadence(ts), motion(), sats(loc), battPct(), charging());
         }
         // Bewegung merken: Grundlage für die GPS-Pause im Sparprofil.
         if (spd > 0.7 || motion() > 0.45 || cadence(ts) >= 55) lastMoveMs = System.currentTimeMillis();
@@ -512,6 +531,41 @@ public class TrackService extends Service implements LocationListener, SensorEve
     }
 
     private static double round3(double v) { return Math.round(v * 1000.0) / 1000.0; }
+
+    // ---- Kontext der Erhebung (Akku, Satelliten) -------------------------
+
+    /** Satellitenzahl des Fix, wie sie der LocationManager meldet; -1 = unbekannt. */
+    private static int sats(android.location.Location loc) {
+        if (loc == null || loc.getExtras() == null) return -1;
+        return loc.getExtras().getInt("satellites", -1);
+    }
+
+    /** Akkustand in Prozent aus dem sticky Akku-Intent; -1 = unbekannt. */
+    private int battPct() {
+        try {
+            android.content.Intent i = registerReceiver(null,
+                    new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            if (i == null) return -1;
+            int level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
+            if (level < 0 || scale <= 0) return -1;
+            return (int) Math.round(100.0 * level / scale);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Laedt das Geraet gerade (Netzteil oder USB). */
+    private boolean charging() {
+        try {
+            android.content.Intent i = registerReceiver(null,
+                    new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            if (i == null) return false;
+            return i.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
 
     // ---- Sensoren -----------------------------------------------------------
 

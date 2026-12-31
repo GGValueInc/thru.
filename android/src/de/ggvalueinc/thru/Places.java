@@ -49,6 +49,8 @@ public class Places {
     public static final long MIN_STAY_MS = 3 * 60 * 1000L;
     /** Zwei Aufenthalte näher als das gelten als derselbe Ort. */
     public static final double SAME_PLACE_M = 50;
+    /** Points further apart than this give no usable centre to look up a name. */
+    static final double MAX_SPREAD_M = 120;
 
     /**
      * @param segs Abschnitte aus {@link Seg#build}
@@ -128,6 +130,50 @@ public class Places {
                 break;
             }
         }
+    }
+
+    /** Name of a stay nobody and nothing has named. */
+    static final String UNKNOWN = "Unknown place";
+    /** Kind of a stay named after a station; the name is worked out each time, never stored. */
+    static final String STATION = "station";
+
+    /**
+     * Longest stay that takes the name of a station. Whoever lives or works next to a stop
+     * stays for hours and is not at the stop; waiting for a bus or train seldom takes longer.
+     */
+    static final long STATION_STAY_MS = 30 * 60_000L;
+
+    /**
+     * Gives stays without a name the name of the closest station within
+     * {@link #SAME_PLACE_M}, up to {@link #STATION_STAY_MS}. Whoever got on or off a transit
+     * ride there was at the station, so its name then goes before one from the map package,
+     * but never before one from the user. Runs last: the name must not decide which stays are merged.
+     * Changes between two rides are part of the way and no stay, so they get none.
+     */
+    static void nameAtStations(List<Item> chain, Stations stations) {
+        for (int i = 0; i < chain.size(); i++) {
+            Item it = chain.get(i);
+            if (!it.stop || "own".equals(it.at.kind) || it.at.spread > MAX_SPREAD_M
+                    || it.at.durMs() > STATION_STAY_MS) continue;
+            Stations.Hit best = null;
+            for (Stations.Hit h : stations.near(it.at.lat, it.at.lon, SAME_PLACE_M).values()) {
+                if (best == null || h.dist < best.dist) best = h;
+            }
+            if (best == null || best.place.name.isEmpty()) continue;
+            if (!UNKNOWN.equals(it.at.name) && !(i > 0 && rides(chain.get(i - 1), best.place))
+                    && !(i + 1 < chain.size() && rides(chain.get(i + 1), best.place))) continue;
+            it.at.name = best.place.name;
+            it.at.kind = STATION;
+        }
+    }
+
+    /** Whether a transit ride of this leg starts or ends at the station. */
+    private static boolean rides(Item it, Stations.Place at) {
+        if (it.stop) return false;
+        for (Seg.S s : it.leg.parts) {
+            if (Seg.TRANSIT.equals(s.mode) && (s.from != null && s.from.place == at || s.to != null && s.to.place == at)) return true;
+        }
+        return false;
     }
 
     private static Item item(Stop s) { Item i = new Item(); i.stop = true; i.at = s; return i; }

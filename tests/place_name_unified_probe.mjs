@@ -27,8 +27,8 @@ const java = (...args) => JSON.parse(execFileSync(jdk('java'),
 const places = () => java('all');
 
 const T = h => new Date(`2026-12-17T${String(h).padStart(2, '0')}:00:00`).getTime();
-const stops = [[48.6, 12.3, 9], [48.61, 12.31, 11], [48.62, 12.32, 13],
-  [48.6, 12.3, 15]];                                // same spot as the first one
+const stops = [[48.6, 11.3, 9], [48.61, 11.31, 11], [48.62, 11.32, 13],
+  [48.6, 11.3, 15]];                                // same spot as the first one
 
 const mock = `
 window.__alerts = []; window.alert = m => __alerts.push(m);
@@ -129,12 +129,12 @@ await node(page, 3).locator('.cancelname').click();
 
 console.log('--- form');
 await openSettings(page);
-await form(page, 'Work', '48.6101', '12.31', '200');     // about 11 m from the second stay
+await form(page, 'Work', '48.6101', '11.31', '200');     // about 11 m from the second stay
 let text = await rows(page).first().innerText();
 check('form entry is listed with name, latitude, longitude, radius', await rows(page).count() === 1
-  && ['Work', '48.61010', '12.31000', '200 m'].every(s => text.includes(s)), text.replace(/\n/g, ' | '));
+  && ['Work', '48.61010', '11.31000', '200 m'].every(s => text.includes(s)), text.replace(/\n/g, ' | '));
 check('form name shows at the stay', await stayName(page, 1) === 'Work');
-await form(page, '', '48.62', '12.32', '120');
+await form(page, '', '48.62', '11.32', '120');
 check('empty name is refused as before', places().length === 1 && await page.evaluate(() => __alerts.length === 1));
 await closeSettings(page);
 await pencil(page, 1, 'Office');
@@ -158,13 +158,13 @@ await page.close();
 
 console.log('--- migration');
 const legacy = [                                    // newest first, like ORDER BY ts DESC
-  ['Bakery', 48.6, 12.3],
-  ['Bakry', 48.60027, 12.3],                        // 30 m away: older spelling of the same place
-  ['Outdated', 48.61, 12.31],                       // covered by an existing entry
-  ['Club', 48.62, 12.32],
+  ['Bakery', 48.6, 11.3],
+  ['Bakry', 48.60027, 11.3],                        // 30 m away: older spelling of the same place
+  ['Outdated', 48.61, 11.31],                       // covered by an existing entry
+  ['Club', 48.62, 11.32],
 ];
 fs.writeFileSync(state, legacy.map(([n, a, o]) => `L\t${b64(n)}\t${a}\t${o}\n`).join('')
-  + `F\t7\t${b64('Current')}\t48.6101\t12.31\t200\n`);
+  + `F\t7\t${b64('Current')}\t48.6101\t11.31\t200\n`);
 const oldRows = () => fs.readFileSync(state, 'utf8').split('\n').filter(l => l.startsWith('L\t')).join('\n');
 const before = oldRows();
 page = await open();
@@ -190,8 +190,8 @@ const evil = '<img src=x onerror=__x=1>';
 page = await open();
 await pencil(page, 0, evil);
 await openSettings(page);
-await form(page, evil, '48.6', '12.3', '120');
-await form(page, '"><b>bold</b>', '48.61', '12.31', '120');
+await form(page, evil, '48.6', '11.3', '120');
+await form(page, '"><b>bold</b>', '48.61', '11.31', '120');
 check('HTML stays text at the stays', await stayName(page, 0) === evil && await stayName(page, 1) === '"><b>bold</b>');
 check('HTML stays text in the list', await rows(page).filter({ hasText: evil }).count() === 1
   && await page.locator('#favList img, #favList b, #chain img, #chain .nmTxt b').count() === 0

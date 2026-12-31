@@ -41,15 +41,15 @@ public class JournalTest {
 
         List<JournalPaths.Media> all = new ArrayList<>();
         // 0.0001 degrees of latitude are about 11 m.
-        JournalPaths.Media home = add(all, row("place", t, t + 600000, 48.4500, 12.3500));
-        JournalPaths.Media again = add(all, row("place", t + 9000000, t + 9600000, 48.4503, 12.3500));
+        JournalPaths.Media home = add(all, row("place", t, t + 600000, 49.4500, 11.0500));
+        JournalPaths.Media again = add(all, row("place", t + 9000000, t + 9600000, 49.4503, 11.0500));
         check("revisit 33 m off is the same place", again.ownerId.equals(home.ownerId));
         check("anchor does not creep", again.lat == home.lat);
-        check("row 44 m off, same day, shows both", JournalPaths.of(all, row("place", t + 1, t + 2, 48.4504, 12.3500)).size() == 2);
-        check("row 89 m off shows none", JournalPaths.of(all, row("place", 0, 1, 48.4508, 12.3500)).isEmpty());
-        JournalPaths.Media other = add(all, row("place", t, t + 1, 48.4508, 12.3500));
+        check("row 44 m off, same day, shows both", JournalPaths.of(all, row("place", t + 1, t + 2, 49.4504, 11.0500)).size() == 2);
+        check("row 89 m off shows none", JournalPaths.of(all, row("place", 0, 1, 49.4508, 11.0500)).isEmpty());
+        JournalPaths.Media other = add(all, row("place", t, t + 1, 49.4508, 11.0500));
         check("89 m off becomes its own place", !other.ownerId.equals(home.ownerId));
-        check("nearest anchor wins", other.ownerId.equals(JournalPaths.placeAt(all, 48.4505, 12.3500)));
+        check("nearest anchor wins", other.ownerId.equals(JournalPaths.placeAt(all, 49.4505, 11.0500)));
 
         all.clear();
         JournalPaths.Row leg = row("movement", t + 1000000, t + 2000000, 0, 0);

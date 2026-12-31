@@ -18,7 +18,7 @@ import java.util.Locale;
 public class Log {
 
     private static final String NAME = "timeline.log";
-    private static final int MAX_BYTES = 262144;      // 256 KB, dann wird die ältere Hälfte verworfen
+    private static final int MAX_BYTES = 1048576;     // 1 MB, dann wird die ältere Hälfte verworfen
     private static final SimpleDateFormat FMT =
             new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
 

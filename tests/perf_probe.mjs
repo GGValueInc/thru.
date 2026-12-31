@@ -24,10 +24,10 @@ const T0 = new Date(); T0.setHours(0, 0, 0, 0);
 const chain = Array.from({ length: 200 }, (_, i) => ({
   stop: i % 2 ? 0 : 1, name: 'Place ' + i, conf: 1, kind: 'shop', mode: 'walk', dist: 120,
   start: T0.getTime() + i * 400000, end: T0.getTime() + i * 400000 + 300000,
-  lat: 48.6 + i * 1e-4, lon: 12.3 + i * 1e-4, steps: 5, visits: 1,
+  lat: 48.6 + i * 1e-4, lon: 11.3 + i * 1e-4, steps: 5, visits: 1,
 }));
 const day = { date: '2026-12-25', running: true, bg: true, points: 4000, segments: [], chain,
-  path: Array.from({ length: 4000 }, (_, i) => [48.6 + i * 5e-6, 12.3 + i * 5e-6]),
+  path: Array.from({ length: 4000 }, (_, i) => [48.6 + i * 5e-6, 11.3 + i * 5e-6]),
   totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };
 
 const mock = `window.__day = ${JSON.stringify(day)};

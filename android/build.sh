@@ -3,8 +3,8 @@
 # pass before it is handed out. Settings live in build.gradle; versions live here.
 set -euo pipefail
 
-VERSION_CODE=134
-VERSION_NAME="0.29.5"
+VERSION_CODE=136
+VERSION_NAME="0.30"
 
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE_DIR"
@@ -29,7 +29,10 @@ if [ ! -f debug.keystore ]; then
         -dname "CN=thru., OU=Flo, O=privat"
 fi
 
+# Always from scratch: nothing of an earlier build can end up in the APK.
+rm -rf build-gradle
 "$GRADLE" --console=plain -q assembleRelease
+bash check_assets.sh build-gradle/outputs/apk/release/thru-release.apk
 mkdir -p deploy
 cp build-gradle/outputs/apk/release/thru-release.apk "$OUT"
 

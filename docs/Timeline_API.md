@@ -37,7 +37,7 @@ Zeitraum über zwei Abfrageparameter, beide als Millisekunden seit 1970: `?from=
 
 `days`: `_id`, `date` (JJJJ-MM-TT), `distance_m`, `steps`, `stops`, `trips`, `first_ms`, `last_ms`
 
-`mode` ist eine von `walk`, `run`, `bike`, `vehicle`, `still`, `unknown`. `steps` ist `-1`, solange die App die Schritte nicht aus Health Connect im Zwischenspeicher hat; ein zweiter Aufruf kurz danach liefert dann Zahlen. `name` ist der Name, den die App zeigt — aus dem Kartenpaket, aus der Home-Regel oder vom Nutzer selbst vergeben.
+`mode` ist eine von `walk`, `run`, `cycle`, `drive`, `transit` (öffentlicher Verkehr: Start und Ende an zwei Stationen mit gemeinsamer Linie; alle Haltestellen eines Bahnhofs zählen als eine Station; der Hinweis nennt höchstens zwei Linien je Fahrt), `still`, `unknown`. `steps` ist `-1`, solange die App die Schritte nicht aus Health Connect im Zwischenspeicher hat; ein zweiter Aufruf kurz danach liefert dann Zahlen. `name` ist der Name, den die App zeigt — aus dem Kartenpaket, vom Nutzer selbst vergeben oder, bei einem sonst unbenannten Aufenthalt, von der nächsten Station im Umkreis von 50 m (`kind` ist dann `station`).
 
 ## Beispiel
 

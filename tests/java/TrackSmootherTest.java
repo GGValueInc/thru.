@@ -8,7 +8,7 @@ import java.util.Random;
 /** The drawn line: noise out, real movement in, recorded points untouched. */
 public class TrackSmootherTest {
 
-    static final double LAT = 48.45, LON = 12.35, M = 111320.0;
+    static final double LAT = 49.45, LON = 11.05, M = 111320.0;
     static final double COS = Math.cos(Math.toRadians(LAT));
     static final long T0 = 1700000000000L;
     static boolean failed = false;

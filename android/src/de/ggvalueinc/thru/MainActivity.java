@@ -191,6 +191,10 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         map.view.onStart();
+        Packs.setListener(() -> runOnUiThread(() -> {
+            if (web != null) web.evaluateJavascript("window.__refresh&&window.__refresh()", null);
+        }));
+        if (Setup.isDone(this)) Fetcher.checkCatalog(this, System.currentTimeMillis());
     }
 
     @Override
@@ -201,6 +205,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Packs.setListener(null);
         map.view.onDestroy();
         super.onDestroy();
     }

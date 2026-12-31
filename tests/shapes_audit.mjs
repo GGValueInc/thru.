@@ -12,11 +12,11 @@ const T = (h, m) => new Date(`2026-12-17T${String(h).padStart(2, '0')}:${String(
 const day = {
   date: '2026-12-17', running: true, bg: true, points: 700, segments: [],
   chain: [
-    { stop: 1, name: 'Büro', conf: 1, kind: 'office', start: T(9, 0), end: T(9, 30), lat: 48.6, lon: 12.3, steps: 40, visits: 1, fav: 1 },
+    { stop: 1, name: 'Büro', conf: 1, kind: 'office', start: T(9, 0), end: T(9, 30), lat: 48.6, lon: 11.3, steps: 40, visits: 1, fav: 1 },
     { stop: 0, mode: 'walk', conf: 0.82, start: T(9, 32), end: T(9, 40), dist: 700, steps: 900,
       parts: [{ mode: 'walk', start: T(9, 32), end: T(9, 40), dist: 700, auto: 'walk', conf: 0.82 }] },
   ],
-  path: [[48.6, 12.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null,
+  path: [[48.6, 11.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null,
 };
 
 const bridge = `window.__day = ${JSON.stringify(day)};
@@ -25,7 +25,7 @@ window.Android = new Proxy({
   packs: () => '[]', packTiles: () => '0',
   setupState: () => JSON.stringify({ done: true, notif: true, loc: true, bg: true, act: true }),
   setupDone: () => 'ok', running: () => true, getProfile: () => 'normal',
-  favoritesJson: () => JSON.stringify([{id:1,name:'Bäckerei Huber',lat:48.6,lon:12.3,radius:120,visits:3,dur:25}]),
+  favoritesJson: () => JSON.stringify([{id:1,name:'Bäckerei Huber',lat:48.6,lon:11.3,radius:120,visits:3,dur:25}]),
   monthSummary: () => JSON.stringify({}), diag: () => JSON.stringify({}), stepsState: () => 'ok',
   pointCount: () => 700, lastPoint: () => '{}', logTail: () => '', note: () => {},
   calMonth: () => JSON.stringify({})

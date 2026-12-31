@@ -14,13 +14,13 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const T = (h, m) => new Date(`2026-12-17T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`).getTime();
 const chain = [
-  { stop: 1, name: 'Penny', conf: 0, kind: 'shop', start: T(8, 5), end: T(8, 15), lat: 48.61, lon: 12.31, steps: 96, visits: 1, fav: 0 },
+  { stop: 1, name: 'Penny', conf: 0, kind: 'shop', start: T(8, 5), end: T(8, 15), lat: 48.61, lon: 11.31, steps: 96, visits: 1, fav: 0 },
   { stop: 0, mode: 'drive', start: T(8, 17), end: T(9, 26), dist: 72500, steps: 0,
     parts: [{ mode: 'drive', start: T(8, 17), end: T(9, 26), dist: 72500, auto: 'drive' }] },
 ];
 const day = {
   date: '2026-12-17', running: true, bg: true, points: 3971, segments: [], chain,
-  path: [[48.6, 12.3], [48.7, 12.5]],
+  path: [[48.6, 11.3], [48.7, 11.5]],
   totals: { walk: 0, run: 0, cycle: 0, drive: 0, still: 0, unknown: 0 },
   stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null,
 };
@@ -180,6 +180,35 @@ for (const [name, w, h, dpr] of SIZES) {
   });
   if (scan.bad.length === 0 && scan.navW <= scan.docW + 1) ok('Kein seitlicher Ueberlauf im Kalender');
   else fail('Ueberlauf: ' + JSON.stringify(scan));
+
+  // 6) Each place once: total time, visits, longest first; the chain stays as it is
+  const sums = await page.evaluate(() => {
+    const H = 3600e3, t0 = new Date('2026-12-17T06:00:00').getTime();
+    const s = (name, kind, from, h, lat, lon, visits) => ({ stop: 1, name, kind, conf: 0, start: t0 + from * H, end: t0 + (from + h) * H, lat, lon, steps: 0, visits: visits || 1 });
+    __day.chain = [
+      s('Home', 'own', 0, 2, 48.6000, 11.3000),
+      s('Penny', 'shop', 2, 0.25, 48.6100, 11.3100),
+      s('Unknown place', '', 3, 0.5, 48.6200, 11.3200),
+      s('Home', 'own', 4, 1, 48.6010, 11.3000, 2),          // 111 m off, inside a large own area
+      s('Unknown place', '', 6, 0.5, 48.6203, 11.3200),     // 33 m off: the same place
+      s('Unknown place', '', 7, 0.75, 48.6300, 11.3300),    // another place
+      s('Penny', 'shop', 8, 0.5, 48.7000, 11.4000),         // another branch
+      s('Unknown place', '', 9, 0.1, 48.6101, 11.3100),     // 11 m from the first Penny
+      s('Market', 'station', 10, 0.2, 48.6500, 11.3500),
+      s('Market', 'station', 11, 0.1, 48.6530, 11.3500),    // 334 m off, another platform
+      s('Market', 'station', 12, 0.05, 48.9000, 11.3500),   // a station of that name elsewhere
+      s('Mill', 'station', 13, 0.15, 48.6102, 11.3100),     // 22 m from the first Penny
+      s('Unknown place', '', 14, 0.1, 48.6504, 11.3500),    // 44 m from the first Market
+    ];
+    const before = JSON.stringify(__day.chain);
+    window.__calPick('2026-12-17');
+    return { same: JSON.stringify(__day.chain) === before,
+      got: [...document.querySelectorAll('#calDay .dBub')].map(b => [...b.children].map(e => e.textContent).join('|')) };
+  });
+  // Home is listed twice: the raw stays in `visits` (1 + 2) are not what the day shows.
+  const want = ['2×|Home|3 h 00 min', '2×|Unbekannt|1 h 00 min', '1×|Unbekannt|45 min', '1×|Penny|30 min', '3×|Penny|30 min', '3×|Market|24 min', '1×|Market|3 min'];
+  if (sums.same && JSON.stringify(sums.got) === JSON.stringify(want)) ok('Orte je Tag einmal, mit Gesamtdauer und Besuchen');
+  else fail('Orte falsch summiert: ' + JSON.stringify(sums));
 
   await page.screenshot({ path: path.join(outDir, name + '.png'), fullPage: false });
   await ctx.close();

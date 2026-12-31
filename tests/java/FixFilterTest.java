@@ -8,7 +8,7 @@ import java.util.Random;
 /** A day at home must not become a route; walks, drives and train rides must survive. */
 public class FixFilterTest {
 
-    static final double LAT = 48.45, LON = 12.35, M = 111320.0;
+    static final double LAT = 49.45, LON = 11.05, M = 111320.0;
     static final long T0 = 1700000000000L;
 
     static class Run {

@@ -17,11 +17,11 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const T = (h, m) => new Date(`2026-12-17T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`).getTime();
 const chain = [
-  { stop: 1, name: 'Penny', conf: 0, kind: 'shop', start: T(8, 5), end: T(8, 15), lat: 48.61, lon: 12.31, steps: 96, visits: 1, fav: 0 },
+  { stop: 1, name: 'Penny', conf: 0, kind: 'shop', start: T(8, 5), end: T(8, 15), lat: 48.61, lon: 11.31, steps: 96, visits: 1, fav: 0 },
 ];
 const day = {
   date: '2026-12-17', running: true, bg: true, points: 3971, segments: [], chain,
-  path: [[48.6, 12.3], [48.7, 12.5]],
+  path: [[48.6, 11.3], [48.7, 11.5]],
   totals: { walk: 0, run: 0, cycle: 0, drive: 0, still: 0, unknown: 0 },
   stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null,
 };

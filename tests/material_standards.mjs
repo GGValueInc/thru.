@@ -14,12 +14,12 @@ const T = (h, m) => new Date(`2026-12-17T${String(h).padStart(2, '0')}:${String(
 const day = {
   date: '2026-12-17', running: true, bg: true, points: 900, segments: [],
   chain: [
-    { stop: 1, name: 'Kindergarten St. Martin', conf: 1, kind: 'school', start: T(7, 46), end: T(7, 56), lat: 48.6, lon: 12.3, steps: 72, visits: 1, fav: 1 },
+    { stop: 1, name: 'Kindergarten St. Martin', conf: 1, kind: 'school', start: T(7, 46), end: T(7, 56), lat: 48.6, lon: 11.3, steps: 72, visits: 1, fav: 1 },
     { stop: 0, mode: 'walk', start: T(7, 58), end: T(8, 6), dist: 750, steps: 0,
       parts: [{ mode: 'walk', start: T(7, 58), end: T(8, 6), dist: 750, auto: 'walk' }] },
-    { stop: 1, name: 'Penny', conf: 0, kind: 'shop', start: T(8, 5), end: T(8, 15), lat: 48.61, lon: 12.31, steps: 96, visits: 1, fav: 0 },
+    { stop: 1, name: 'Penny', conf: 0, kind: 'shop', start: T(8, 5), end: T(8, 15), lat: 48.61, lon: 11.31, steps: 96, visits: 1, fav: 0 },
   ],
-  path: [[48.6, 12.3], [48.7, 12.5]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null,
+  path: [[48.6, 11.3], [48.7, 11.5]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null,
 };
 
 const bridge = `window.__day = ${JSON.stringify(day)};

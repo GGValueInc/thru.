@@ -7,7 +7,7 @@ plugins {
 def buildSh = file('build.sh').text
 def shValue = { String key -> (buildSh =~ /(?m)^${key}="?([^"\n]+?)"?$/)[0][1] }
 
-layout.buildDirectory = file('build-gradle')   // build.sh wipes build/
+layout.buildDirectory = file('build-gradle')   // wiped by build.sh
 def generated = file('build-gradle/thru-generated')
 def debugWeb = System.getenv('THRU_DEBUG_WEB') == '1'
 
@@ -97,14 +97,32 @@ def generateThruSources = tasks.register('generateThruSources') {
         flag.text = "package de.ggvalueinc.thru;\n\nfinal class DebugFlag {\n    static final boolean WEB = ${debugWeb};\n}\n"
         new File(generated, 'assets').mkdirs()
         new File(generated, 'res/xml').mkdirs()
+        // Both folders are packed as a whole, so nothing else may lie there: no map and no
+        // place list of a small area. check_assets.sh looks at the result.
+        def expected = ['app.html', 'map/style.json', 'map/style-offline.json',
+                        'map/style-online.json', 'map/world.pmtiles'] as Set
+        def present = [] as Set
+        ['assets', 'map-assets'].each { dir -> fileTree(dir).visit { if (!it.directory) present << it.path } }
+        if (present != expected) throw new GradleException(
+            "assets not allowed: ${present - expected}, missing: ${expected - present}")
+        // Station lists of all areas: transit has to work without any download.
+        def lists = fileTree('../packs') { include '*.stations.txt' }
+        def areas = new groovy.json.JsonSlurper().parse(file('../packs/catalog.json')).packages*.id as Set
+        def listed = lists.files.collect { it.name - '.stations.txt' } as Set
+        if (listed != areas) throw new GradleException("station lists $listed, areas of the catalog $areas")
+        copy {
+            from lists
+            into new File(generated, 'assets/stations')
+        }
         def server = file('packs_server.local')
         if (server.exists()) {
             new File(generated, 'assets/packs_server.txt').bytes = server.bytes
-            def host = server.text.trim().replaceFirst(/https?:\/\/([^\/:]+).*/, '$1')
-            new File(generated, 'res/xml/pack_server_config.xml').text =
+            // Cleartext only for a plain http address; an https one needs no exception.
+            def plain = server.text.trim() =~ /^http:\/\/([^\/:]+)/
+            if (plain) new File(generated, 'res/xml/pack_server_config.xml').text =
                 file('res/xml/pack_server_config.xml').text.replace(
                     '<domain includeSubdomains="false">localhost</domain>',
-                    "<domain includeSubdomains=\"false\">${host}</domain>")
+                    "<domain includeSubdomains=\"false\">${plain[0][1]}</domain>")
         }
     }
 }

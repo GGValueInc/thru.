@@ -46,6 +46,11 @@ final class NotesBackup {
     /** Relative paths (from the files directory) of all photo, audio and note files. */
     static List<String> files(File filesDir) {
         List<String> out = new ArrayList<>();
+        // Rohdatenprotokoll (fixes.csv, drops.csv) und App-Log liegen direkt im
+        // Dateiordner, nicht unter journal/; sie gehoeren in ein vollstaendiges Backup.
+        for (String top : new String[]{"timeline.log", "fixes.csv", "drops.csv"}) {
+            if (new File(filesDir, top).isFile()) out.add(top);
+        }
         collect(new File(filesDir, "journal"), "journal", out);
         return out;
     }

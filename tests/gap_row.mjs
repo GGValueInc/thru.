@@ -13,7 +13,7 @@ const T = (h, m) => new Date(`2026-12-17T${String(h).padStart(2, '0')}:${String(
 const day = {
   date: '2026-12-17', running: true, bg: true, points: 700, segments: [],
   chain: [
-    { stop: 1, name: 'Büro', conf: 1, kind: 'office', start: T(9, 0), end: T(9, 30), lat: 48.6, lon: 12.3, steps: 40, visits: 1, fav: 0 },
+    { stop: 1, name: 'Büro', conf: 1, kind: 'office', start: T(9, 0), end: T(9, 30), lat: 48.6, lon: 11.3, steps: 40, visits: 1, fav: 0 },
     // echte Fahrt mit Auswahlfeld
     { stop: 0, mode: 'drive', start: T(9, 32), end: T(9, 40), dist: 4200, steps: 0,
       parts: [{ mode: 'drive', start: T(9, 32), end: T(9, 40), dist: 4200, auto: 'drive' }] },
@@ -21,7 +21,7 @@ const day = {
     { stop: 0, mode: 'unknown', auto: 'unknown', start: T(9, 40), end: T(9, 52), dist: 0,
       steps: 0, gap: 1, parts: [] },
   ],
-  path: [[48.6, 12.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null,
+  path: [[48.6, 11.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null,
 };
 
 const bridge = `window.__day = ${JSON.stringify(day)};

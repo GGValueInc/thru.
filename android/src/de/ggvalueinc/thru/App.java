@@ -19,5 +19,6 @@ public final class App extends Application {
         // Paketserver-Adresse: Build-Asset einmalig laden (Flo, 24.12.), sonst
         // bleibt der neutrale Platzhalter aus Fetcher.DEFAULT_BASE wirksam.
         Fetcher.loadServerFile(this);
+        Stations.setSource(() -> Packs.stationLists(this));
     }
 }

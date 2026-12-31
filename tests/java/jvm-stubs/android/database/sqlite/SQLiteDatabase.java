@@ -67,7 +67,7 @@ public class SQLiteDatabase {
         String s = sql.trim();
         String upper = s.toUpperCase(Locale.ROOT);
         if (upper.startsWith("CREATE TABLE") || upper.startsWith("CREATE INDEX")
-                || upper.startsWith("BEGIN") || upper.startsWith("COMMIT")) return;
+                || upper.equals("VACUUM") || upper.startsWith("BEGIN") || upper.startsWith("COMMIT")) return;
         if (upper.startsWith("INSERT INTO ROADS")) {
             int at = upper.indexOf(" VALUES ");
             if (at < 0) return;
@@ -162,6 +162,11 @@ public class SQLiteDatabase {
             List<Object[]> out = new ArrayList<>();
             Integer n = store.packs.get(args[0]);
             if (n != null) out.add(new Object[]{n, store.schemas.getOrDefault(args[0], 0)});
+            return new FakeCursor(out);
+        }
+        if (upper.equals("SELECT PACK FROM PACKS")) {
+            List<Object[]> out = new ArrayList<>();
+            for (String p : store.packs.keySet()) out.add(new Object[]{p});
             return new FakeCursor(out);
         }
         if (upper.startsWith("SELECT ROADS FROM PACKS")) {

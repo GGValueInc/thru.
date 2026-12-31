@@ -20,7 +20,7 @@ const make = date => {
   const T = h => new Date(date + 'T' + String(h).padStart(2, '0') + ':00:00').getTime();
   return JSON.stringify({ date, running: true, bg: true, points: 10, segments: [], path: [], totals: {},
     stepsState: 'ok', chain: [
-      { stop: 1, name: 'Penny', conf: 0, kind: 'shop', start: T(8), end: T(9), lat: 48.6, lon: 12.3, steps: 5, visits: 1 },
+      { stop: 1, name: 'Penny', conf: 0, kind: 'shop', start: T(8), end: T(9), lat: 48.6, lon: 11.3, steps: 5, visits: 1 },
       { stop: 0, mode: 'drive', start: T(9), end: T(10), dist: 1300, steps: 0, parts: [] }] });
 };
 window.Android = new Proxy({ today: () => make(iso(new Date())), day: d => make(d),

@@ -19,6 +19,8 @@ public class Seg {
     public static final String RUN = "run";
     public static final String CYCLE = "cycle";
     public static final String DRIVE = "drive";
+    /** A ride between two stations with a common line, see {@link Rides}. */
+    public static final String TRANSIT = "transit";
     public static final String UNKNOWN = "unknown";
 
     /** Ab dieser Genauigkeit ist ein Punkt zu grob für Strecke und Tempo. */
@@ -60,6 +62,12 @@ public class Seg {
         public double conf;
         /** Zweitbeste Art, damit die Oberflaeche "Rad oder Fahrzeug" zeigen kann. */
         public String second;
+        /** Means of transport and line of a transit ride, "Subway U3", or null. Never stored. */
+        public String line;
+        /** Where that ride starts and ends, or null. Never stored. */
+        public Stations.Hit from, to;
+        /** Found by {@link Rides}: one piece, never folded into a neighbour. */
+        boolean ride;
 
         public long durMs() { return end - start; }
     }
@@ -170,6 +178,7 @@ public class Seg {
         if (segs.isEmpty() || pts.isEmpty()) return;
         int i = 0;
         for (S s : segs) {
+            if (s.ride) continue;       // already rated on its own points
             while (i < pts.size() && pts.get(i).ts < s.start) i++;
             int from = i;
             while (i < pts.size() && pts.get(i).ts <= s.end) i++;
@@ -193,6 +202,31 @@ public class Seg {
             s.second = r.second;
             if (r.mode == null) s.mode = UNKNOWN;
         }
+    }
+
+    /** One section for a whole ride. The point it departs from still belongs to the stay. */
+    private static S rideSection(Rides.Ride r, List<P> pts) {
+        S s = new S();
+        s.ride = true;
+        s.start = pts.get(r.first - 1).ts;
+        s.end = pts.get(r.last).ts;
+        s.n = r.last - r.first + 1;
+        Profiles.R p = Profiles.rate(Profiles.features(pts.subList(r.first, r.last + 1)), true);
+        s.mode = p.mode;
+        s.conf = p.conf;
+        s.second = p.second;
+        // A bike ride may well start and end at a bus stop; a clear one stays a bike ride.
+        if (r.line != null && !(CYCLE.equals(p.mode) && p.conf >= 0.5)) {
+            s.second = p.mode;
+            s.mode = TRANSIT;
+            // Rule of thumb, not a measured rate: 0.9 at both platforms, 0.5 at the limit.
+            // Never close to 1, because a car can stop at a station as well.
+            s.conf = 0.9 - 0.2 * r.off;
+            s.line = r.line;
+            s.from = r.stations[0];
+            s.to = r.stations[1];
+        }
+        return s;
     }
 
     private static void refineModes(List<S> segs, List<P> pts) {
@@ -221,6 +255,10 @@ public class Seg {
      * so the kilometres match what the map shows.
      */
     public static List<S> build(List<P> raw) {
+        return build(raw, Stations.current());
+    }
+
+    static List<S> build(List<P> raw, Stations stations) {
         bridged = 0;
         skipped = 0;
         // 1. Dubletten und Sprünge raus. Grobe Punkte bleiben vorerst: drinnen sind sie
@@ -272,13 +310,20 @@ public class Seg {
         }
         if (pts.size() < 2) return new ArrayList<>();
 
+        // Rides first: they are one section each, whatever the single points look like.
+        S[] rideOf = new S[pts.size()];
+        for (Rides.Ride r : Rides.find(pts, inStay, stations)) {
+            S s = rideSection(r, pts);
+            for (int i = r.first; i <= r.last; i++) rideOf[i] = s;
+        }
+
         // Mehrheitsfilter über fünf Punkte gegen Flackern an Schwellen
         String[] smooth = new String[pts.size()];
         for (int i = 0; i < pts.size(); i++) {
             if (inStay.get(i)) { smooth[i] = STILL; continue; }
             int from = Math.max(0, i - 2), to = Math.min(pts.size() - 1, i + 2);
-            while (from < i && inStay.get(from)) from++;
-            while (to > i && inStay.get(to)) to--;
+            while (from < i && (inStay.get(from) || rideOf[from] != null)) from++;
+            while (to > i && (inStay.get(to) || rideOf[to] != null)) to--;
             String best = pts.get(i).mode;
             int bestCount = -1;
             for (int j = from; j <= to; j++) {
@@ -295,14 +340,25 @@ public class Seg {
         P prev = null;        // Vorgänger innerhalb des Abschnitts
         P prevAny = null;     // Vorgänger über Abschnittsgrenzen hinweg
         int li = 0;           // next point of the smoothed line
-        for (P p : pts) {
+        for (int pi = 0; pi < pts.size(); pi++) {
+            P p = pts.get(pi);
             double step = 0;  // how far the smoothed line moved on up to this point
             for (; li < line.size() && line.get(li).ts <= p.ts; li++) {
                 if (li == 0) continue;
                 P a = line.get(li - 1), b = line.get(li);
                 step += dist(a.lat, a.lon, b.lat, b.lon);
             }
-            boolean join = cur != null && cur.mode.equals(p.mode) && (p.ts - cur.end) <= 240000;
+            S ride = rideOf[pi];
+            if (ride != null) {
+                if (cur != ride) out.add(ride);
+                ride.dist += step;
+                cur = ride;
+                prev = null;
+                prevAny = p;
+                if (!inStay.get(pi)) continue;
+                step = 0;            // arrived: the stay begins with this very point
+            }
+            boolean join = cur != null && !cur.ride && cur.mode.equals(p.mode) && (p.ts - cur.end) <= 240000;
             if (!join) {
                 cur = new S();
                 cur.start = p.ts;
@@ -324,7 +380,7 @@ public class Seg {
                         // sonst fehlt an jedem Wegende ein Stück. Das gilt auch über eine echte
                         // Lücke: die Strecke dazwischen ist gefahren worden, nicht verloren.
                         S before = out.get(out.size() - 2);
-                        if (!STILL.equals(before.mode)) before.dist += step;
+                        if (!STILL.equals(before.mode) && !before.ride) before.dist += step;
                         else cur.dist += step;
                         if (dt > 60) bridged += step;
                     }
@@ -347,11 +403,22 @@ public class Seg {
         // entscheidet, wo ein Abschnitt beginnt und endet.
         applyProfiles(out, pts);
 
-        // Kurze Abschnitte (< 90 s) gehen im vorherigen auf, sie sind meist Fehlgriffe
+        // Kurze Abschnitte (< 90 s) gehen im vorherigen auf, sie sind meist Fehlgriffe.
+        // Rides are exempt: a hop of one stop is short and still a ride.
         List<S> merged = new ArrayList<>();
-        for (S s : out) {
-            if (!merged.isEmpty() && s.durMs() < 90000) {
+        for (int i = 0; i < out.size(); i++) {
+            S s = out.get(i);
+            if (!merged.isEmpty() && !s.ride && s.durMs() < 90000) {
                 S last = merged.get(merged.size() - 1);
+                S next = i + 1 < out.size() ? out.get(i + 1) : null;
+                // Getting off is the start of the walk, not the end of the ride.
+                if (last.ride && next != null && !next.ride && !STILL.equals(next.mode)
+                        && next.start - s.end <= 240000) {
+                    next.start = s.start;
+                    next.dist += s.dist;
+                    next.n += s.n;
+                    continue;
+                }
                 last.end = s.end;
                 last.dist += s.dist;
                 last.n += s.n;
@@ -359,7 +426,30 @@ public class Seg {
                 merged.add(s);
             }
         }
-        return joinRuns(merged);
+        // Rate the ways again with everything they absorbed; until here the mode and its
+        // confidence came from a fragment. Stays keep theirs.
+        List<S> ways = new ArrayList<>();
+        for (S s : merged) if (!STILL.equals(s.mode)) ways.add(s);
+        applyProfiles(ways, pts);
+        return stillWithoutDistance(joinRuns(merged));
+    }
+
+    /**
+     * Standing still covers no distance. What short pieces brought along goes to the way
+     * before or after; between two stays it was location noise.
+     */
+    private static List<S> stillWithoutDistance(List<S> segs) {
+        for (int i = 0; i < segs.size(); i++) {
+            S s = segs.get(i);
+            if (!STILL.equals(s.mode) || s.dist <= 0) continue;
+            S before = i > 0 ? segs.get(i - 1) : null;
+            S after = i + 1 < segs.size() ? segs.get(i + 1) : null;
+            if (before != null && !STILL.equals(before.mode)) before.dist += s.dist;
+            else if (after != null && !STILL.equals(after.mode)) after.dist += s.dist;
+            else skipped += s.dist;
+            s.dist = 0;
+        }
+        return segs;
     }
 
     /**
@@ -374,10 +464,10 @@ public class Seg {
         List<S> kept = new ArrayList<>();
         for (S s : in) {
             // Kurzer Nicht-Aufenthalt zwischen zwei gleichartigen Wegen: Brücke.
-            if (kept.size() >= 2 && !STILL.equals(s.mode) && s.durMs() < BRIDGE_MS) {
+            if (kept.size() >= 2 && !s.ride && !STILL.equals(s.mode) && s.durMs() < BRIDGE_MS) {
                 S before = kept.get(kept.size() - 1);
                 S before2 = kept.get(kept.size() - 2);
-                if (!STILL.equals(before.mode) && before.mode.equals(before2.mode)
+                if (!STILL.equals(before.mode) && !before.ride && before.mode.equals(before2.mode)
                         && (s.start - before.end) <= JOIN_GAP_MS) {
                     S last = kept.get(kept.size() - 1);
                     last.end = s.end;
@@ -390,7 +480,16 @@ public class Seg {
                 S last = kept.get(kept.size() - 1);
                 boolean sameMode = last.mode.equals(s.mode);
                 boolean noStay = !STILL.equals(s.mode) && !STILL.equals(last.mode);
-                if (sameMode && noStay && (s.start - last.end) <= JOIN_GAP_MS) {
+                // Another line is another ride.
+                boolean sameLine = last.line == null ? s.line == null : last.line.equals(s.line);
+                if (sameMode && noStay && sameLine
+                        && (s.start - last.end) <= JOIN_GAP_MS) {
+                    if (s.dist > last.dist) {       // the longer piece knows best
+                        last.conf = s.conf;
+                        last.second = s.second;
+                    }
+                    last.ride |= s.ride;
+                    last.to = s.to;
                     last.end = s.end;
                     last.dist += s.dist;
                     last.n += s.n;

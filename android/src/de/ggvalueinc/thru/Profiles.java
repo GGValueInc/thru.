@@ -92,6 +92,20 @@ public final class Profiles {
         {1.6, 1.4, 0.8, 0.1, 0.1, 0.6, 1.4, 0.7, 0.8, 0.4, 0.3},
     };
 
+    /**
+     * Highest believable frequency in Hz. Steps stay below 5 Hz, and the service asks for a
+     * reading every 60 ms, which cannot show more than 8.3 Hz. Anything above comes from
+     * readings delivered in one batch and stamped on arrival: the measuring window shrinks,
+     * down to a millisecond, and the frequency grows, up to 39,500 Hz.
+     */
+    static final double MAX_HZ = 8.5;
+
+    /**
+     * Below this median speed (6.5 km/h) nobody runs; people change from walking to running
+     * at about 2 m/s. Without it a brisk walk with the phone in a pocket passes for a run.
+     */
+    static final double MIN_RUN_SPD = 1.8;
+
     private static double[] norm(F f) {
         return new double[]{
             f.vMed / SPAN[0], f.vP95 / SPAN[1], f.stillShare / SPAN[2],
@@ -109,13 +123,20 @@ public final class Profiles {
      * fällt die Konfidenz und die Oberfläche kann das ehrlich anzeigen.
      */
     public static R rate(F f) {
+        return rate(f, false);
+    }
+
+    /** @param ridden no steps carried this section ({@link Rides}): only bike or vehicle */
+    static R rate(F f, boolean ridden) {
         double[] x = norm(f);
         double best = Double.MAX_VALUE, second = Double.MAX_VALUE;
         int bestI = -1, secondI = -1;
         for (int p = 0; p < NAMES.length; p++) {
+            if (ridden && !Seg.CYCLE.equals(NAMES[p]) && !Seg.DRIVE.equals(NAMES[p])) continue;
+            if (Seg.RUN.equals(NAMES[p]) && f.vMed < MIN_RUN_SPD) continue;
             double d = 0;
             for (int i = 0; i < x.length; i++) {
-                if (WEIGHT[p][i] <= 0) continue;
+                if (WEIGHT[p][i] <= 0 || Double.isNaN(x[i])) continue;   // NaN: not measured
                 double z = (x[i] - MEAN[p][i] / SPAN[i]) / (SD[p][i] / SPAN[i]);
                 d += WEIGHT[p][i] * z * z;
             }
@@ -153,7 +174,7 @@ public final class Profiles {
         int n = ps.size();
         if (n == 0) return f;
         double[] v = new double[n];
-        int still = 0, steps = 0, cadN = 0, gyroN = 0, accN = 0;
+        int still = 0, steps = 0, cadN = 0, gyroN = 0, accN = 0, gyroFreqN = 0, accFreqN = 0;
         double cadSum = 0, gyroSum = 0, accSum = 0, accFreqSum = 0, gyroFreqSum = 0, axisSum = 0;
         long first = ps.get(0).ts, last = ps.get(ps.size() - 1).ts;
         for (int i = 0; i < n; i++) {
@@ -161,21 +182,33 @@ public final class Profiles {
             v[i] = p.spd;
             if (p.spd < 0.8) still++;
             if (p.cad > 0) { cadSum += p.cad; cadN++; }
-            if (p.gyr > 0) { gyroSum += p.gyr; gyroFreqSum += p.gfr; axisSum += p.gax; gyroN++; }
-            if (p.mot > 0) { accSum += p.mot; accFreqSum += p.afr; accN++; }
+            // Both windows are stamped on arrival, so one broken frequency discredits both.
+            boolean hz = p.gfr <= MAX_HZ && p.afr <= MAX_HZ;
+            if (p.gyr > 0) {
+                gyroSum += p.gyr; axisSum += p.gax; gyroN++;
+                if (hz) { gyroFreqSum += p.gfr; gyroFreqN++; }
+            }
+            if (p.mot > 0) {
+                accSum += p.mot; accN++;
+                if (hz) { accFreqSum += p.afr; accFreqN++; }
+            }
         }
         java.util.Arrays.sort(v);
         f.vMed = v[n / 2];
         f.vP95 = v[Math.max(0, (int) Math.min(n - 1, Math.round(n * 0.95) - 1))];
         f.stillShare = (double) still / n;
-        f.cadMean = cadN == 0 ? 0 : cadSum / cadN;
+        // A rate of 0 is a measurement too: without the zeros the last steps before
+        // boarding stood for the whole ride.
+        f.cadMean = cadSum / n;
         f.accVar = accN == 0 ? 0 : accSum / accN;
-        f.accFreq = accN == 0 ? 0 : accFreqSum / accN;
+        // Readings, but no believable frequency among them: unknown, which is not 0 Hz.
+        f.accFreq = accN == 0 ? 0 : accFreqN == 0 ? Double.NaN : accFreqSum / accFreqN;
         f.gyrVar = gyroN == 0 ? 0 : gyroSum / gyroN;
-        f.gyrFreq = gyroN == 0 ? 0 : gyroFreqSum / gyroN;
+        f.gyrFreq = gyroN == 0 ? 0 : gyroFreqN == 0 ? Double.NaN : gyroFreqSum / gyroFreqN;
         f.gyrAxis = gyroN == 0 ? 0 : axisSum / gyroN;
         f.durMin = Math.max(0, last - first) / 60000.0;
-        f.cadReg = regularity(ps, cadN);
+        // Too few points with steps to judge the beat: unknown, not irregular.
+        f.cadReg = cadN > 0 && cadN < 8 ? Double.NaN : regularity(ps, cadN);
         return f;
     }
 

@@ -14,14 +14,14 @@ const T = (h, m) => new Date(2026, 11, 17, h, m).getTime();
 const gap = (a, b) => ({ stop: 0, mode: 'unknown', auto: 'unknown', gap: 1, start: a, end: b, dist: 0, steps: 400, parts: [] });
 const G1 = T(9, 31), G2 = T(11, 10), LEG = T(10, 0);
 const chain = [
-  { stop: 1, name: 'Penny', conf: 1, kind: 'shop', start: T(9, 0), end: G1, lat: 48.6, lon: 12.3, steps: 60, visits: 1 },
+  { stop: 1, name: 'Penny', conf: 1, kind: 'shop', start: T(9, 0), end: G1, lat: 48.6, lon: 11.3, steps: 60, visits: 1 },
   gap(G1, T(9, 59)),
   { stop: 0, mode: 'drive', start: LEG, end: G2, dist: 40000, steps: 0,
     parts: [{ mode: 'drive', auto: 'drive', start: LEG, end: G2, dist: 40000 }] },
   gap(G2, T(11, 30)),
 ];
 const day = { date: '2026-12-17', running: true, bg: true, points: 700, segments: [], chain,
-  path: [[48.6, 12.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };
+  path: [[48.6, 11.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };
 const mock = `window.__day = ${JSON.stringify(day)}; window.__calls = [];
 window.Android = new Proxy({ day: () => JSON.stringify(__day), today: () => JSON.stringify(__day),
   days: () => '[]', packs: () => '[]', packTiles: () => '0',

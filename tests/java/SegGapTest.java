@@ -9,7 +9,7 @@ import java.util.List;
  */
 public class SegGapTest {
 
-    static final double LAT = 48.45, LON = 12.35;
+    static final double LAT = 49.45, LON = 11.05;
     static final double M_PER_DEG = 111320.0;
 
     static Seg.P p(long ts, double meters, double speed, int cad, double mot) {

@@ -32,7 +32,8 @@
     <!--
       Internet nur für Kartenpakete. Die Berechtigung vergibt Android beim
       Installieren, nicht je Download — deshalb steht sie hier. Genutzt wird sie
-      ausschließlich vom Paket-Download (Fetcher.java); Standorte werden nie gesendet.
+      von der Online-Karte und von Fetcher.java (Kartenpakete, Monatsprüfung der
+      Fahrpläne); Standorte werden nie gesendet.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
 

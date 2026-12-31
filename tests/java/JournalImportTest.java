@@ -86,7 +86,7 @@ public class JournalImportTest {
         // Copy and name
         Index index = new Index();
         long day = 1798200000000L;
-        JournalPaths.Row home = row("place", day, day + 600000, 48.45, 12.35);
+        JournalPaths.Row home = row("place", day, day + 600000, 49.45, 11.05);
         JournalPaths.Media a = JournalImport.store(index, files, staged(cache, "one"), home, "image", "jpg", winter);
         check("file lies in the place folder",
                 a.path.equals("journal/places/" + a.ownerId + "/images/20251217-130512.jpg"));

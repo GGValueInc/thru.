@@ -20,10 +20,10 @@ public class PlacesSourceTest {
         long next = 1;
 
         void add(String name, double lat, int radius, String source) {
-            favs.add(new OwnPlaces.Entry(next++, name, lat, 12.3, radius, source));
+            favs.add(new OwnPlaces.Entry(next++, name, lat, 11.3, radius, source));
         }
         void old(String name, double lat) {
-            old.add(new OwnPlaces.Entry(0, name, lat, 12.3, 0, null));
+            old.add(new OwnPlaces.Entry(0, name, lat, 11.3, 0, null));
         }
         public List<OwnPlaces.Entry> entries() { return new ArrayList<>(favs); }
         public void insert(String n, double lat, double lon, int r) { add(n, lat, r, OwnPlaces.AUTO); }
@@ -39,7 +39,7 @@ public class PlacesSourceTest {
         }
         public void markLegacy(OwnPlaces.Entry row) { taken.add(row); }
 
-        String name(double lat) { return OwnPlaces.nameAt(favs, old, lat, 12.3); }
+        String name(double lat) { return OwnPlaces.nameAt(favs, old, lat, 11.3); }
         int listed() { return OwnPlaces.listed(favs).size(); }
     }
 

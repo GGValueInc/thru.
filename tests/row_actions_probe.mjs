@@ -14,9 +14,9 @@ const T = (h, m) => new Date(`2026-12-17T${String(h).padStart(2, '0')}:${String(
 const leg = (mode, a, b, dist) => ({ stop: 0, mode, start: a, end: b, dist, steps: 900,
   parts: [{ mode, start: a, end: b, dist, auto: mode, conf: 0.82 }] });
 const chain = [
-  { stop: 1, name: 'Kindergarten St. Martin', conf: 0, kind: 'school', start: T(7, 46), end: T(9, 31), lat: 48.6, lon: 12.3, steps: 1842, visits: 2 },
+  { stop: 1, name: 'Kindergarten St. Martin', conf: 0, kind: 'school', start: T(7, 46), end: T(9, 31), lat: 48.6, lon: 11.3, steps: 1842, visits: 2 },
   leg('walk', T(9, 32), T(9, 40), 700),
-  { stop: 1, name: 'Penny', conf: 1, kind: 'shop', start: T(9, 42), end: T(9, 50), lat: 48.61, lon: 12.31, steps: 60, visits: 1 },
+  { stop: 1, name: 'Penny', conf: 1, kind: 'shop', start: T(9, 42), end: T(9, 50), lat: 48.61, lon: 11.31, steps: 60, visits: 1 },
   { stop: 0, mode: 'drive', start: T(10, 0), end: T(11, 9), dist: 72500, steps: 0, parts: [
     { mode: 'drive', start: T(10, 0), end: T(10, 30), dist: 40000, auto: 'walk' },
     { mode: 'drive', start: T(10, 35), end: T(11, 9), dist: 32500, auto: 'drive' }] },
@@ -24,7 +24,7 @@ const chain = [
     parts: [{ mode: 'unknown', auto: 'unknown', gap: true, start: T(11, 10), end: T(11, 30), dist: 0 }] },
 ];
 const day = { date: '2026-12-17', running: true, bg: true, points: 700, segments: [], chain,
-  path: [[48.6, 12.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };
+  path: [[48.6, 11.3]], totals: {}, stepsState: 'ok', stepsUnassigned: 0, corrected: 0, error: null };
 const mock = `window.__day = ${JSON.stringify(day)};
 window.Android = new Proxy({ day: () => JSON.stringify(__day), today: () => JSON.stringify(__day),
   days: () => '[]', packs: () => '[]', packTiles: () => '0',
