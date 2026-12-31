@@ -44,7 +44,7 @@ The groups are the intended target responsibilities (direction of 24 Dec). "Call
 | — | `days()` | array of historical day dates (caller went away with the 24 Dec calendar rework) |
 | — | `pointCount()` | `int` |
 | direct | `lastPoint()` | `{lat, lon, ts}` or `{}` (anchor for "Add here") |
-| direct | `setMode(start, end, mode)` | `"ok"` or `"badrange"` (`"auto"` reverts the correction) |
+| direct | `setMode(start, end, mode)` | `"ok"` or `"badrange"` (`"auto"` reverts the correction); a correction ends at the last recorded point of the day, so one of the last gap never reaches what is recorded later |
 | — | `autoMode(start, end)` | detected mode as text; `"error: <text>"` |
 | — | `clear()` | void |
 | — | `dayLabels(year, month, day)` | `{start: verdict}` or `{}` (day markers) |

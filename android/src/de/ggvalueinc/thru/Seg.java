@@ -127,6 +127,22 @@ public class Seg {
     }
 
     /**
+     * Where a correction ends. The last gap of a day is shown until midnight, but only what is
+     * recorded so far can be corrected; the day may go on. If nothing is recorded in the range,
+     * one millisecond remains: a mark for the gap that starts there, see {@link #marksGap}.
+     *
+     * @param last time of the last point of the day, 0 without points
+     */
+    public static long fixEnd(long start, long end, long last) {
+        return Math.min(end, Math.max(last, start + 1));
+    }
+
+    /** True for a correction that belongs to a gap only and never to a recorded section. */
+    public static boolean marksGap(long start, long end) {
+        return end - start <= 1;
+    }
+
+    /**
      * Mode set by hand for the time without GPS between two drawn points, or null.
      * Such a gap has no segment, so a correction never reaches it through the segments.
      * It counts only if it covers at least half of the longest silence in the stretch.
@@ -143,7 +159,9 @@ public class Seg {
         }
         if (hi <= lo) return null;
         for (String[] f : fixes) {
-            long covered = Math.min(hi, Long.parseLong(f[1])) - Math.max(lo, Long.parseLong(f[0]));
+            long fs = Long.parseLong(f[0]), fe = Long.parseLong(f[1]);
+            if (marksGap(fs, fe) && fs >= lo && fs < hi) return f[2];
+            long covered = Math.min(hi, fe) - Math.max(lo, fs);
             if (covered * 2 >= hi - lo) return f[2];
         }
         return null;

@@ -64,6 +64,25 @@ public class neo_LineThinnerTest {
         k = LineThinner.keep(l, new int[l.size()]);
         check("there and back on the same way", k.length == 3 && k[1] == 100, k.length);
 
+        // 2 km, 10 km without a fix, 2 km, all on one straight road; then a place between two gaps
+        l.clear();
+        for (int i = 0; i <= 40; i++) add(l, 0, i * 50);
+        for (int i = 0; i <= 40; i++) add(l, 0, 12000 + i * 50);
+        add(l, 0, 30000);
+        for (int i = 0; i <= 40; i++) add(l, 0, 50000 + i * 50);
+        for (int i = 0; i < l.size(); i++) l.get(i).ts += (i > 82 ? 3 : i == 82 ? 2 : i > 40 ? 1 : 0) * 1800000L;
+        check("points after a gap are no strays", LineThinner.withoutStrays(l).size() == l.size(), LineThinner.withoutStrays(l).size());
+        k = LineThinner.keep(l, new int[l.size()]);
+        List<double[]> path = new ArrayList<>();
+        for (int i : k) path.add(new double[]{l.get(i).lat, l.get(i).lon, 4});
+        StringBuilder got = new StringBuilder();
+        for (int[] p : LineThinner.pieces(path)) got.append(k[p[0]]).append('-').append(k[p[1]]).append(' ');
+        check("the day goes on after every gap", got.toString().equals("0-40 41-81 82-82 83-123 "), got);
+        check("no piece without points", LineThinner.pieces(new ArrayList<>()).isEmpty(), "some");
+        l.clear();
+        for (int i = 0; i <= 40; i++) add(l, i == 20 ? 9000 : 0, i * 50);
+        check("a single stray fix goes", LineThinner.withoutStrays(l).size() == 40, LineThinner.withoutStrays(l).size());
+
         Random r = new Random(4);
         l.clear();
         double n = 0, e = 0, dir = 0;

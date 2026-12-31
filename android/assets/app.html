@@ -1156,25 +1156,6 @@
   // ---- Karte: native MapLibre-Ansicht unter der Seite ----
   if (A && A.mapData) document.documentElement.classList.add('native');
 
-  /**
-   * Weg vom Springern befreien: Ein einzelner Fix mit 500 Metern Güte oder ein Ausreißer
-   * aus dem Funknetz zieht sonst eine gerade Linie quer über die Karte. Alles, was weiter
-   * als drei Kilometer vom vorigen Punkt entfernt liegt, wird als Sprung verworfen.
-   */
-  function cleanPath(path) {
-    if (!path || !path.length) return [];
-    const out = [path[0]];
-    for (let i = 1; i < path.length; i++) {
-      const a = out[out.length - 1], b = path[i];
-      if (!a || !b) continue;
-      const dLat = (b[0] - a[0]) * 111.32;
-      const dLon = (b[1] - a[1]) * 111.32 * Math.cos(a[0] * Math.PI / 180);
-      if (Math.hypot(dLat, dLon) > 3) continue;
-      out.push(b);
-    }
-    return out;
-  }
-
   const nf = n => n.toLocaleString('en-US');
   const ICON_HOME = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4.6l8 6.6"/><path d="M6.6 9.9V19h10.8V9.9"/></svg>';
   const ICON_SHOP = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.6 6 4.9h12l1.5 4.7"/><path d="M4.5 9.6h15V19h-15z"/><path d="M9.6 19v-4.4h4.8V19"/></svg>';
@@ -1902,7 +1883,7 @@
       hc.style.display = 'none';
     }
 
-    lastPath = cleanPath(d.path || []);
+    lastPath = d.path || [];
     lastStations = d.stations || [];
 
     const bgCard = $('bgCard');

@@ -72,6 +72,13 @@ await page.clock.runFor(4000);
 check('a new point is sent once', (await calls('mapData')).length === 1);
 
 await clear();
+await page.evaluate(() => { __day.path.push([49.60, 11.20, 4], [49.61, 11.21, 4]); __day.points += 2; });
+await page.clock.runFor(4000);
+const far = await calls('mapData');
+check('points after a gap of more than 3 km are sent too',
+  !!far.length && JSON.parse(far[far.length - 1][0]).path.length === 5);
+
+await clear();
 await page.evaluate(() => { __day.path[1][2] = 1; __day.stations = []; });   // hand-set the leg: transit -> walk
 await page.clock.runFor(4000);
 const recl = await calls('mapData');

@@ -106,7 +106,7 @@ device can appear to do nothing.
 | Probe | Covers |
 |---|---|
 | `tests/java/LinkTest.java` | `StopLinks.apply` and `LegLinks.apply` merging at the computer (packaged: run as `de.ggvalueinc.thru.LinkTest`) |
-| `tests/java/SegGapTest.java` | the day distance stays correct across bridged radio gaps (1998 m bridged, nothing discarded) |
+| `tests/java/SegGapTest.java` | the day distance stays correct across bridged radio gaps (1998 m bridged, nothing discarded); a correction of the last gap ends at the last recorded point |
 | `tests/java/PlacesSourceTest.java` | listed (manual) versus unlisted (auto) places, old-table fallback, classification of old rows |
 | `tests/java/StayNamesTest.java` | a name belongs to one stay: same spot, growing, merged and split rows, delete |
 | `tests/java/PlacesTest.java` | place matching from the package catalog (stay duration, points per place) |
@@ -119,7 +119,7 @@ device can appear to do nothing.
 | `tests/java/neo_PlaceIndexTest.java` | place names of a large package: reading, the same answers as a full search, outdated and damaged files (packaged: run as `de.ggvalueinc.thru.neo_PlaceIndexTest`) |
 | `tests/java/neo_ListAgeTest.java` | which of two station lists is older, from either side (packaged: run as `de.ggvalueinc.thru.neo_ListAgeTest`) |
 | `tests/java/FixFilterTest.java` | a resting phone draws no route; walk, drive, network-only ride and stay duration survive the filter |
-| `tests/java/neo_LineThinnerTest.java` | the thinned map line keeps its shape within a few metres, its ends, its colors and edges short enough for the page (packaged: run as `de.ggvalueinc.thru.neo_LineThinnerTest`) |
+| `tests/java/neo_LineThinnerTest.java` | the thinned map line keeps its shape within a few metres, its ends and its colors; the line breaks at a gap of more than 3 km and goes on after it, a single stray fix is left out (packaged: run as `de.ggvalueinc.thru.neo_LineThinnerTest`) |
 | `tests/java/TrackSmootherTest.java` | the drawn line: no spikes from network fixes, no lag on drives, drawn parts stay put, recorded points unchanged, distance measured along that line |
 | `tests/java/JournalTest.java` | journal folders, file names and media matching (packaged: run as `de.ggvalueinc.thru.JournalTest`) |
 | `tests/java/JournalImportTest.java` | imported files: names without overwriting, copy, EXIF time and fallbacks, target row, nothing left after a failure (packaged: run as `de.ggvalueinc.thru.JournalImportTest`) |

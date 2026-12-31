@@ -1,5 +1,6 @@
 package de.ggvalueinc.thru;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -14,12 +15,56 @@ final class LineThinner {
     static final double[] BUDGET = {3, 5, 8};
     /** Up to this many points the first budget is good enough. */
     static final int MANY = 800;
-    /** The page drops a point more than 3 km from the one before, so a straight road keeps some. */
+    /** Points further apart than this have a gap between them; no line is drawn across it. */
+    static final double GAP = 3000;
+    /** Below {@link #GAP}: a straight road keeps some points, or it would look like a gap. */
     static final double MAX_EDGE = 2500;
+    /** Metres per second; nothing on the ground is faster. */
+    private static final double IMPOSSIBLE = 100;
 
     private static final double M = Math.toRadians(1) * 6371000;
 
     private LineThinner() { }
+
+    /**
+     * The line without single stray fixes: far away, reached and left faster than anything
+     * travels, with the neighbours close together. A real place after a gap stays.
+     */
+    static List<Seg.P> withoutStrays(List<Seg.P> line) {
+        List<Seg.P> out = new ArrayList<>();
+        for (int i = 0; i < line.size(); i++) {
+            Seg.P p = line.get(i);
+            if (!out.isEmpty() && i + 1 < line.size()) {
+                Seg.P a = out.get(out.size() - 1), b = line.get(i + 1);
+                if (far(a, p) && far(p, b) && Seg.dist(a.lat, a.lon, b.lat, b.lon) <= GAP) continue;
+            }
+            out.add(p);
+        }
+        return out;
+    }
+
+    private static boolean far(Seg.P a, Seg.P b) {
+        double d = Seg.dist(a.lat, a.lon, b.lat, b.lon);
+        return d > GAP && d > IMPOSSIBLE * (b.ts - a.ts) / 1000.0;
+    }
+
+    /**
+     * Splits the drawn points {lat, lon, color} at every gap.
+     *
+     * @return {first, last} index of each piece; both are the same for a point between two gaps
+     */
+    static List<int[]> pieces(List<double[]> path) {
+        List<int[]> out = new ArrayList<>();
+        for (int i = 0, from = 0; i < path.size(); i++) {
+            if (i + 1 < path.size()) {
+                double[] a = path.get(i), b = path.get(i + 1);
+                if (Seg.dist(a[0], a[1], b[0], b[1]) <= GAP) continue;
+            }
+            out.add(new int[]{from, i});
+            from = i + 1;
+        }
+        return out;
+    }
 
     /**
      * Indices of the points to draw, in order, always with the first and the last.

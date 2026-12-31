@@ -54,6 +54,7 @@ public class SegGapTest {
         int fails = 0;
         if (Math.abs(car - 6000) > 300) { System.out.println("FEHLER: Fahrstrecke " + Math.round(car) + " statt 6000 m"); fails++; }
         fails += gapModes();
+        fails += fixEnds();
         System.out.println(fails == 0 ? "ERGEBNIS: Fahrstrecke stimmt" : "ERGEBNIS: " + fails + " Fehler");
         if (fails > 0) System.exit(1);
     }
@@ -74,6 +75,22 @@ public class SegGapTest {
                 + expect("fix on the leg, before it", null, Seg.gapMode(segs, leg, 0, 5000))
                 + expect("fix on the leg, after it", null, Seg.gapMode(segs, leg, 6000, 6010))
                 + expect("no fixes", null, Seg.gapMode(segs, new ArrayList<>(), 0, 5000));
+    }
+
+    /** A correction of the last gap, shown until midnight, must not reach what is recorded later. */
+    static int fixEnds() {
+        long midnight = 86400000;
+        List<Seg.S> segs = new ArrayList<>();
+        segs.add(seg(0, 1000, Seg.WALK));
+        segs.add(seg(5000, 6000, Seg.DRIVE));     // recorded after the correction at 1000
+        List<String[]> mark = new ArrayList<>();
+        mark.add(new String[]{"1000", "1001", Seg.WALK, Seg.UNKNOWN});
+        return expect("nothing recorded in the gap", "1001", "" + Seg.fixEnd(1000, midnight, 1000))
+                + expect("ends at the last point", "4000", "" + Seg.fixEnd(1000, midnight, 4000))
+                + expect("a closed range stays", "5000", "" + Seg.fixEnd(1000, 5000, 9000))
+                + expect("a mark is no section", "true false", Seg.marksGap(1000, 1001) + " " + Seg.marksGap(1000, 4000))
+                + expect("the mark colors its gap", Seg.WALK, Seg.gapMode(segs, mark, 1000, 5000))
+                + expect("and not the way after it", null, Seg.gapMode(segs, mark, 5000, 5500));
     }
 
     static Seg.S seg(long start, long end, String mode) {

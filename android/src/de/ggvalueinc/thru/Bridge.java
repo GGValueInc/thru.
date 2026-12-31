@@ -419,6 +419,9 @@ public class Bridge {
             if (!isMode(mode)) return "badmode";
             String auto = autoModeFor(start, end);
             db.clearFix(start, end);
+            long day = dayStartOf(start);
+            List<Seg.P> pts = db.range(day, Days.next(day));
+            end = Seg.fixEnd(start, end, pts.isEmpty() ? 0 : pts.get(pts.size() - 1).ts);
             db.putFix(start, end, mode, auto);
             invalidateDayCache();
             Log.w("MODE", "range " + start + "-" + end + " set to " + mode
@@ -1734,6 +1737,9 @@ public class Bridge {
         return dropped;
     }
 
+    /** A gap with steps is an entry of its own from this length on. */
+    private static final long MIN_GAP_MS = 60000;
+
     private String dayJsonUnsafe(int year, int month, int dayOfMonth) {
         Calendar from = Calendar.getInstance();
         from.set(year, month, dayOfMonth, 0, 0, 0);
@@ -1890,6 +1896,8 @@ public class Bridge {
             // hat, werden als eigener Eintrag angehängt (gap): Die Kette kennt
             // Orte und Wege, die Zeit dazwischen wäre sonst schlicht weg und die
             // Schritte unzugeordnet. Der Zeitraum bleibt sichtbar.
+            // Below MIN_GAP_MS it is only the time between two fixes: its steps go to the
+            // entry before, and from a ride on to the next one (moveDriveSteps).
             long dayEndMs = to.getTimeInMillis();
             int k = 0;
             while (k < chainList.size()) {
@@ -1920,6 +1928,13 @@ public class Bridge {
                         // Lücken-Schritte gehören in die zugeordnete Basis (F2): sonst
                         // liegt die Ausgabensumme über dem Health-Connect-Aggregat.
                         daySteps += s;
+                        if (ge - gs < MIN_GAP_MS) {
+                            long sum = Math.max(0, rawSteps.get(k)) + s;
+                            chainList.get(k).put("steps", sum);
+                            rawSteps.set(k, sum);
+                            k++;
+                            continue;
+                        }
                         org.json.JSONObject g = new org.json.JSONObject();
                         g.put("stop", 0);
                         // Ein Fix fuer genau diesen Zeitraum hat Vorrang. Ohne ihn bleibt
@@ -2009,7 +2024,7 @@ public class Bridge {
             o.put("corrected", corrected);
 
             org.json.JSONArray pathArr = new org.json.JSONArray();
-            List<Seg.P> line = Seg.drawable(pts);
+            List<Seg.P> line = LineThinner.withoutStrays(Seg.drawable(pts));
             List<String[]> fixes = db.fixes(start, end);
             // The map draws the line up to a point in this point's color.
             int[] color = new int[line.size()];
@@ -2081,7 +2096,7 @@ public class Bridge {
         for (String[] f : fixes) {
             long fs = Long.parseLong(f[0]), fe = Long.parseLong(f[1]);
             String mode = f[2];
-            if (mode == null || mode.isEmpty() || fe <= fs) continue;
+            if (mode == null || mode.isEmpty() || fe <= fs || Seg.marksGap(fs, fe)) continue;
             // Frueher wurde nur EIN Segment umgeschrieben (das mit der groessten
             // Ueberlappung). Lag die Korrektur nur ueber einem Teil eines laengeren
             // Abschnitts, traf sie damit den falschen — im Protokoll sichtbar als

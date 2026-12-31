@@ -290,20 +290,26 @@ final class MapController implements MapPort {
     private void drawTrack() {
         if (style == null || !style.isFullyLoaded()) return;
         List<Feature> lines = new ArrayList<>();
-        List<Point> run = new ArrayList<>();
-        for (int i = 1; i < path.size(); i++) {
-            double[] a = path.get(i - 1), b = path.get(i);
-            if (run.isEmpty()) run.add(Point.fromLngLat(a[1], a[0]));
-            run.add(Point.fromLngLat(b[1], b[0]));
-            // One line per stretch of the same movement mode (that of the segment's end).
-            if (i + 1 == path.size() || (int) path.get(i + 1)[2] != (int) b[2]) {
-                Feature f = Feature.fromGeometry(LineString.fromLngLats(run));
-                f.addStringProperty("color", color(b[2]));
-                lines.add(f);
-                run = new ArrayList<>();
+        List<Feature> ends = new ArrayList<>();
+        for (int[] piece : LineThinner.pieces(path)) {
+            List<Point> run = new ArrayList<>();
+            for (int i = piece[0] + 1; i <= piece[1]; i++) {
+                double[] a = path.get(i - 1), b = path.get(i);
+                if (run.isEmpty()) run.add(Point.fromLngLat(a[1], a[0]));
+                run.add(Point.fromLngLat(b[1], b[0]));
+                // One line per stretch of the same movement mode (that of the segment's end).
+                if (i == piece[1] || (int) path.get(i + 1)[2] != (int) b[2]) {
+                    Feature f = Feature.fromGeometry(LineString.fromLngLats(run));
+                    f.addStringProperty("color", color(b[2]));
+                    lines.add(f);
+                    run = new ArrayList<>();
+                }
+            }
+            // A place between two gaps has no line; the first and the last point get a dot below.
+            if (piece[0] == piece[1] && piece[0] > 0 && piece[1] + 1 < path.size()) {
+                ends.add(dot(path.get(piece[0]), 4, color(path.get(piece[0])[2]), 0));
             }
         }
-        List<Feature> ends = new ArrayList<>();
         if (path.size() == 1) {
             ends.add(dot(path.get(0), 5, color(path.get(0)[2]), 0));
         } else if (path.size() > 1) {
